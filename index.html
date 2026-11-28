@@ -1170,6 +1170,7 @@ table[style*="min-width:1606px"][style*="table-layout:fixed"] td:nth-child(4) * 
     <div class="sbi" onclick="sbGo(3,'Projetos')">🎯 Projetos</div>
     <div class="sbi" onclick="sbGo(4,'Lista de Material')">📝 Lista de Material</div>
     <div class="sbi" onclick="sbGo(40,'Equipe de Projetos')">👥 Equipe de Projetos</div>
+    <div class="sbi" id="sbi_41" onclick="sbGo(41,'Equipe e Pendências')">💬 Equipe e Pendências <span class="pj-badge" style="display:none"></span></div>
   </div>
 </div>
 <div id="sbpanel_producao" style="display:none;position:fixed;left:52px;top:56px;bottom:0;width:260px;background:#fff;border-right:1px solid #e0e0e0;z-index:16;box-shadow:4px 0 16px rgba(0,0,0,0.1);overflow-y:auto">
@@ -1299,6 +1300,20 @@ table[style*="min-width:1606px"][style*="table-layout:fixed"] td:nth-child(4) * 
   </div>
 </div>
 
+<div class="modal-bg" id="modalPjNova"><div class="modal" style="max-width:560px">
+  <div class="modal-header"><h3 id="modalPjNovaTitulo">Nova pendência</h3><div class="modal-header-actions"><button class="modal-header-btn" onclick="fecharModal('modalPjNova')">✕</button></div></div>
+  <div class="modal-body"><div class="form-grid">
+    <div class="form-group full" id="pjn_tipo_box"><label>Tipo</label><select id="pjn_tipo" onchange="pjTipoMudou()"><option value="individual">📌 Pendência (para uma pessoa)</option><option value="meta">🎯 Meta geral do projeto</option></select></div>
+    <div class="form-group full"><label>Título *</label><input id="pjn_titulo" maxlength="160" placeholder="Ex.: Revisar desenhos do PDV 70"></div>
+    <div class="form-group full"><label>Detalhes</label><textarea id="pjn_desc" rows="3" placeholder="Orientação, referência, o que precisa ser entregue…"></textarea></div>
+    <div class="form-group" id="pjn_resp_box"><label>Responsável</label><select id="pjn_resp"></select></div>
+    <div class="form-group" id="pjn_alvo_box"><label>Quantidade alvo (opcional)</label><input id="pjn_alvo" type="number" min="1" placeholder="Ex.: 40 desenhos"></div>
+    <div class="form-group"><label>Prazo</label><input id="pjn_prazo" type="date"></div>
+    <div class="form-group"><label>Prioridade</label><select id="pjn_prio"><option value="normal">Normal</option><option value="alta">🔴 Alta</option></select></div>
+    <div class="form-group full"><label>PDV relacionado</label><select id="pjn_pdv"></select></div>
+  </div></div>
+  <div class="modal-actions" style="padding:0 22px 22px"><button class="btn" onclick="fecharModal('modalPjNova')">Cancelar</button><button class="btn primary" onclick="pjSalvar()">Salvar</button></div>
+</div></div>
 <div class="modal-bg" id="modalMesaFim"><div class="modal" style="max-width:600px">
   <div class="modal-header"><h3>✔ Finalizar trabalho</h3><div class="modal-header-actions"><button class="modal-header-btn" onclick="fecharModal('modalMesaFim')">✕</button></div></div>
   <div class="modal-body" id="mesaFimCorpo"></div>
@@ -1327,6 +1342,21 @@ table[style*="min-width:1606px"][style*="table-layout:fixed"] td:nth-child(4) * 
 <div class="panel" id="tab40">
   <h3 style="margin:0 0 14px">👥 Equipe de Projetos <small style="font-weight:500;color:var(--gray);font-size:12px">· tempo real</small></h3>
   <div id="eqConteudo"><div class="empty">Carregando…</div></div>
+</div>
+
+<!-- TAB 41: EQUIPE E PENDÊNCIAS (pendências, metas, comentários e chat) -->
+<div class="panel" id="tab41" data-v="pend">
+  <h3 style="margin:0 0 12px">💬 Equipe e Pendências <small style="font-weight:500;color:var(--gray);font-size:12px">· recados, metas e conversa</small></h3>
+  <div class="pj-seg"><button data-a="pend" onclick="pjAba('pend')">📌 Pendências</button><button data-a="chat" onclick="pjAba('chat')">💬 Chat <b class="pj-badge" style="display:none"></b></button></div>
+  <div class="pj-wrap">
+    <div class="pj-col pj-pend" id="pjPend"><div class="empty">Carregando…</div></div>
+    <div class="pj-col pj-chat">
+      <div class="pj-card-h"><h4 id="pjChatTit">Geral — toda a equipe</h4></div>
+      <div class="pj-canais" id="pjCanais"></div>
+      <div class="pj-msgs" id="pjMsgs"></div>
+      <div class="pj-send"><textarea id="pjMsgIn" rows="1" placeholder="Escreva uma mensagem…" onkeydown="pjMsgKey(event)" oninput="this.style.height='auto';this.style.height=Math.min(110,this.scrollHeight)+'px'"></textarea><button class="btn primary" onclick="pjEnviar()">Enviar</button></div>
+    </div>
+  </div>
 </div>
 
 <!-- TAB 4: LISTA DE MATERIAL -->
@@ -2740,6 +2770,75 @@ html body #projDesenhos thead th{position:static!important;top:auto!important}
 #mesaFimCorpo .fim-num{font-size:54px;font-weight:800;color:var(--green-dark);font-variant-numeric:tabular-nums;margin:6px 0;font-family:var(--sl-disp,inherit)}
 #mesaFimCorpo .fim-ok-s{font-size:13.5px;color:var(--gray);margin-bottom:12px}
 @media(max-width:640px){#mesaFimCorpo .fim-2{grid-template-columns:1fr}#mesaFimCorpo .fim-num{font-size:42px}}
+/* ===== Equipe e Pendências (tab41) ===== */
+#tab41 .pj-seg{display:none;gap:6px;margin-bottom:10px}
+#tab41 .pj-seg button{flex:1;padding:10px;border:1px solid var(--border);background:#fff;border-radius:10px;font-weight:600;font-size:14px;color:var(--gray)}
+#tab41[data-v="pend"] .pj-seg [data-a="pend"],#tab41[data-v="chat"] .pj-seg [data-a="chat"]{background:var(--green-pale);color:var(--green-dark);border-color:var(--green-dark)}
+#tab41 .pj-wrap{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:16px;align-items:start}
+#tab41 .pj-col{background:#fff;border:1px solid var(--border);border-radius:16px;padding:14px;box-shadow:0 2px 8px rgba(0,0,0,.04)}
+#tab41 .pj-chat{display:flex;flex-direction:column;height:calc(100vh - 150px);min-height:420px;position:sticky;top:76px}
+#tab41 .pj-card-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+#tab41 .pj-card-h h4{margin:0;font-size:15px;color:var(--dark)}
+#tab41 .pj-chips,#tab41 .pj-canais{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:8px;scrollbar-width:thin}
+#tab41 .pj-chips button,#tab41 .pj-canais button{flex:none;display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid var(--border);background:#f7f9fa;border-radius:20px;font-size:13px;color:var(--dark);white-space:nowrap}
+#tab41 .pj-chips button.on,#tab41 .pj-canais button.on{background:var(--green-pale);border-color:var(--green-dark);color:var(--green-dark);font-weight:700}
+#tab41 .pj-chips button b,#tab41 .pj-canais button b{background:#e53935;color:#fff;border-radius:10px;font-size:11px;padding:1px 7px}
+#tab41 .pj-chips button.on b{background:var(--green-dark)}
+#tab41 .pj-canais i,#tab41 .pj-sec i,#tab41 .pj-com i{width:22px;height:22px;border-radius:50%;color:#fff;font-style:normal;font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex:none}
+#tab41 .pj-sec{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--gray);margin:14px 0 6px}
+#tab41 .pj-sec small{background:#eceff1;border-radius:10px;padding:1px 8px}
+#tab41 .pj-item{border:1px solid var(--border);border-left:4px solid #b0bec5;border-radius:12px;padding:10px 12px;margin-bottom:8px;background:#fff;transition:box-shadow .15s}
+#tab41 .pj-item.alta{border-left-color:#e53935}
+#tab41 .pj-item.aberta{box-shadow:0 4px 14px rgba(0,0,0,.1)}
+#tab41 .pj-item.conc{opacity:.6;background:#fafafa}
+#tab41 .pj-item.conc .pj-tit{text-decoration:line-through}
+#tab41 .pj-lin{display:flex;gap:10px;align-items:flex-start}
+#tab41 .pj-st{flex:none;width:30px;height:30px;border-radius:50%;border:2px solid #b0bec5;background:#fff;font-size:15px;line-height:1;color:#90a4ae;cursor:pointer;transition:transform .15s}
+#tab41 .pj-st:active{transform:scale(.88)}
+#tab41 .pj-st.andamento{border-color:#f5a524;color:#f5a524}
+#tab41 .pj-st.concluida{border-color:#2e9e5b;background:#2e9e5b;color:#fff}
+#tab41 .pj-st:disabled{cursor:default}
+#tab41 .pj-cx{flex:1;min-width:0;cursor:pointer}
+#tab41 .pj-tit{font-weight:600;color:var(--dark);font-size:14px;word-break:break-word}
+#tab41 .pj-novo{background:#e53935;color:#fff;border-radius:8px;font-size:10px;padding:1px 6px;text-transform:uppercase;vertical-align:middle}
+#tab41 .pj-meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px}
+#tab41 .pj-tag{font-size:11px;background:#eef1f4;color:#546e7a;border-radius:10px;padding:2px 8px}
+#tab41 .pj-tag.alta,#tab41 .pj-tag.venc{background:#fdecea;color:#c62828}
+#tab41 .pj-tag.hoje{background:#fff1d6;color:#b36b00}
+#tab41 .pj-tag.unread{background:#e3f2fd;color:#1565c0;font-weight:700}
+#tab41 .pj-prog{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px;color:var(--gray)}
+#tab41 .pj-bar{flex:1;height:8px;background:#eceff1;border-radius:6px;overflow:hidden}
+#tab41 .pj-bar i{display:block;height:100%;background:linear-gradient(90deg,#2e9e5b,#66bb6a);transition:width .4s}
+#tab41 .pj-prog button{width:26px;height:26px;border-radius:8px;border:1px solid var(--border);background:#fff;font-size:15px}
+#tab41 .pj-thread{display:none;margin-top:10px;padding-top:10px;border-top:1px dashed var(--border)}
+#tab41 .pj-item.aberta .pj-thread{display:block}
+#tab41 .pj-desc{font-size:13px;color:var(--dark);background:#f7f9fa;border-radius:8px;padding:8px 10px;margin-bottom:8px}
+#tab41 .pj-sub{font-size:12px;color:var(--gray);margin-bottom:8px}
+#tab41 .pj-coms{max-height:240px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;margin-bottom:8px}
+#tab41 .pj-com{display:flex;gap:8px;font-size:13px}
+#tab41 .pj-com small{color:var(--gray);font-size:11px;margin-left:4px}
+#tab41 .pj-cin{display:flex;gap:6px}
+#tab41 .pj-cin input{flex:1;min-width:0;border:1px solid var(--border);border-radius:10px;padding:8px 10px;font-size:14px}
+#tab41 .pj-acoes{display:flex;gap:8px;margin-top:10px}
+#tab41 .pj-conc{margin:12px 0 6px;background:none;border:none;color:var(--gray);font-size:13px;font-weight:600;cursor:pointer}
+#tab41 .pj-vazio{color:var(--gray);font-size:13px;text-align:center;padding:26px 10px}
+#tab41 .pj-msgs{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:8px 4px;background:#f4f7f6;border-radius:12px}
+#tab41 .pj-dia{align-self:center;font-size:11px;color:var(--gray);background:#e6ecea;border-radius:10px;padding:2px 10px;margin:6px 0}
+#tab41 .pj-msg{max-width:80%;align-self:flex-start;background:#fff;border:1px solid var(--border);border-radius:14px 14px 14px 4px;padding:7px 11px;font-size:14px;word-break:break-word;margin-left:6px}
+#tab41 .pj-msg b{display:block;font-size:11px;margin-bottom:1px}
+#tab41 .pj-msg small{display:block;text-align:right;font-size:10px;color:var(--gray);margin-top:2px}
+#tab41 .pj-msg.eu{align-self:flex-end;background:#dcf5e3;border-color:#bfe6cb;border-radius:14px 14px 4px 14px;margin-right:6px;margin-left:0}
+#tab41 .pj-send{display:flex;gap:8px;margin-top:10px;align-items:flex-end}
+#tab41 .pj-send textarea{flex:1;border:1px solid var(--border);border-radius:12px;padding:9px 12px;font-size:14px;resize:none;font-family:inherit;max-height:110px}
+.pj-badge{background:#e53935;color:#fff;border-radius:10px;font-size:11px;padding:1px 7px;margin-left:4px}
+#sbico_projetos[data-badge]::after{content:attr(data-badge);position:absolute;top:0;right:0;background:#e53935;color:#fff;font-size:9px;font-weight:700;min-width:16px;height:16px;line-height:16px;border-radius:8px;text-align:center;padding:0 3px}
+.sbi .pj-badge{float:right}
+@media(max-width:900px){
+  #tab41 .pj-seg{display:flex}
+  #tab41 .pj-wrap{display:block}
+  #tab41[data-v="pend"] .pj-chat,#tab41[data-v="chat"] .pj-pend{display:none}
+  #tab41 .pj-chat{height:calc(100vh - 230px);position:static}
+}
 #tab39 .pt-foot{position:sticky;bottom:0;padding-right:170px !important;background:rgba(255,255,255,.97);border:1px solid var(--border);border-radius:12px;padding:12px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:14px;box-shadow:0 -2px 10px rgba(0,0,0,.07)}
 </style>
   <div style="margin-bottom:16px">
@@ -5795,7 +5894,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-28 · build 495';
+const APP_BUILD='2026-11-28 · build 496';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -14602,6 +14701,310 @@ function renderEquipeProj(){
     <div class="eq-rod">Atualiza sozinho a cada 10 segundos · ${new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}</div>`;
 }
 // ===== FIM MINHA MESA / EQUIPE DE PROJETOS =====
+// ===== EQUIPE E PENDÊNCIAS (projetos): pendências por pessoa, metas, comentários e chat =====
+// Pendência = lembrete/direcionamento para uma pessoa (ou lembrete pessoal). Meta = pendência geral do projeto.
+// Chat: "Geral" (todos) ou individual (só os dois enxergam — garantido no banco). Atualiza sozinho (consulta leve a cada 3 s com o chat aberto).
+const _pj={usuarios:[],pend:[],coms:[],nl:{chat:{},pend:{},novas:0,total:0},canal:'geral',msgs:[],aba:'pend',filtro:'',aberta:null,mostrarConc:false,
+  draft:{},sig:'',tMsg:null,tPend:null,tBadge:null,ultBadge:null,carregando:false,editId:null};
+
+function _pjMe(){ return usuarioLogado&&usuarioLogado.id; }
+function _pjGestor(){ return isAprovador()||_cargoNorm().includes('chefe'); }
+function _pjParticipa(u){
+  if(!u||u.ativo===false) return false;
+  const cg=_eqNorm(u.cargo||String(u.perfil||'').split('|')[0]);
+  if(cg==='sistema') return false;
+  const email=String(u.email||'').toLowerCase();
+  if(['adm.geral@sloleos.com.br','roger@sloleos.com.br','sylvio@sloleos.com.br'].includes(email)) return true;
+  if(['admin','administrador','aprovador','gestor','gerente'].includes(cg)) return true;
+  const perms=String(u.perfil||'').includes('|PERMS:')?String(u.perfil).split('|PERMS:')[1].split(','):[];
+  return perms.includes('projetos')||/projet|chefe|engenharia/.test(cg);
+}
+function _pjPessoas(){ return _pj.usuarios.filter(_pjParticipa).sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt-BR')); }
+function _pjNome(id){ const u=_pj.usuarios.find(x=>x.id===id); return u?u.nome:''; }
+function _pjCor(n){ return (typeof getProjetista==='function'?getProjetista(n).cor:'#0f6e8c'); }
+function _pjIni(n){ return _pEsc(String(n||'?').trim().charAt(0).toUpperCase()); }
+function _pjHoje(){ const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+function _pjHora(iso){ const d=new Date(iso); return isNaN(d)?'':d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}); }
+function _pjDiaRot(iso){ const d=new Date(iso); if(isNaN(d)) return ''; const h=new Date(); const k=x=>x.toDateString(); const o=new Date(h); o.setDate(h.getDate()-1);
+  return k(d)===k(h)?'Hoje':k(d)===k(o)?'Ontem':d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'}); }
+function _pjPrazoHtml(p){
+  if(!p.prazo) return '';
+  const hoje=_pjHoje(), conc=p.status==='concluida';
+  const cls=conc?'':(p.prazo<hoje?'venc':(p.prazo===hoje?'hoje':''));
+  const [y,m,d]=p.prazo.split('-');
+  return `<span class="pj-tag ${cls}">📅 ${d}/${m}${!conc&&p.prazo<hoje?' · atrasada':(!conc&&p.prazo===hoje?' · hoje':'')}</span>`;
+}
+
+// ---------- carga ----------
+async function pjInit(){
+  if(!_pj.usuarios.length){ try{ _pj.usuarios=await api('GET','usuarios','','?select=id,nome,email,cargo,perfil,ativo&order=nome.asc'); }catch(e){ console.warn(e); } }
+  _pj.aba=_pj.aba||'pend';
+  if(!_pj.filtro) _pj.filtro=_pjGestor()?'todos':'minhas';
+  document.getElementById('tab41').dataset.v=_pj.aba;
+  await pjCarregarPend();
+  await pjAbrirCanal(_pj.canal);
+  _pjIniciarPolls();
+}
+function _pjIniciarPolls(){
+  if(!_pj.tMsg) _pj.tMsg=setInterval(()=>{ if(_pjAtivo()) pjPollMsgs(); },3000);
+  if(!_pj.tPend) _pj.tPend=setInterval(()=>{ if(_pjAtivo()) pjCarregarPend(true); },10000);
+}
+function _pjAtivo(){ return !document.hidden&&document.getElementById('tab41')?.classList.contains('active'); }
+
+async function pjCarregarPend(silencioso){
+  if(_pj.carregando) return; _pj.carregando=true;
+  try{
+    const [p,c,nl]=await Promise.all([
+      _desGet('proj_pendencias?select=*&order=created_at.desc&limit=500'),
+      _desGet('proj_comentarios?select=*&order=created_at.asc&limit=1500'),
+      _desRpc('proj_nao_lidos',{}).catch(()=>null)
+    ]);
+    const sig=JSON.stringify([p.rows.map(x=>[x.id,x.status,x.updated_at,x.progresso,x.lida_resp]),c.rows.length,nl&&nl.pend]);
+    _pj.pend=p.rows; _pj.coms=c.rows; if(nl) _pj.nl=nl;
+    pjAtualizaBadge();
+    const emFoco=document.activeElement&&document.querySelector('#pjPend')&&document.querySelector('#pjPend').contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+    if(!silencioso||(sig!==_pj.sig&&!emFoco)){ _pj.sig=sig; renderPjPend(); renderPjCanais(); }
+  }catch(e){ console.warn('pendencias:',e); }
+  finally{ _pj.carregando=false; }
+}
+
+// ---------- pendências ----------
+function pjFiltro(f){ _pj.filtro=f; renderPjPend(); }
+function pjAba(a){ _pj.aba=a; document.getElementById('tab41').dataset.v=a; if(a==='chat') pjRolarFim(true); }
+function pjToggleConc(){ _pj.mostrarConc=!_pj.mostrarConc; renderPjPend(); }
+
+function _pjVisiveis(){
+  const me=_pjMe(), f=_pj.filtro;
+  return _pj.pend.filter(p=>{
+    if(f==='metas') return p.tipo==='meta';
+    if(f==='minhas') return p.responsavel_id===me||p.criado_por_id===me&&p.tipo!=='meta'&&!p.responsavel_id;
+    if(f==='todos'||!f) return true;
+    return p.tipo!=='meta'&&p.responsavel_id===f;
+  });
+}
+function renderPjPend(){
+  const el=document.getElementById('pjPend'); if(!el) return;
+  const me=_pjMe(), gest=_pjGestor();
+  const abertas=_pj.pend.filter(p=>p.status!=='concluida');
+  const cont=id=>abertas.filter(p=>p.tipo!=='meta'&&p.responsavel_id===id).length;
+  const pessoas=_pjPessoas();
+  const chips=[['minhas','Minhas',abertas.filter(p=>p.responsavel_id===me).length],...(gest?[['todos','Todas',abertas.length]]:[]),['metas','🎯 Metas',abertas.filter(p=>p.tipo==='meta').length],...(gest?pessoas.filter(u=>u.id!==me).map(u=>[u.id,String(u.nome).split(' ')[0],cont(u.id)]):[])];
+  const vis=_pjVisiveis();
+  const ab=vis.filter(p=>p.status!=='concluida'), co=vis.filter(p=>p.status==='concluida');
+  const ordem=(a,b)=>(a.prioridade==='alta'?0:1)-(b.prioridade==='alta'?0:1)||String(a.prazo||'9999').localeCompare(String(b.prazo||'9999'))||String(b.created_at).localeCompare(String(a.created_at));
+  const metas=ab.filter(p=>p.tipo==='meta').sort(ordem), indiv=ab.filter(p=>p.tipo!=='meta').sort(ordem);
+  let corpo='';
+  if(metas.length) corpo+=`<div class="pj-sec">🎯 Metas do projeto</div>`+metas.map(pjCard).join('');
+  if(_pj.filtro==='todos'){
+    const grupos={}; indiv.forEach(p=>{ const k=p.responsavel_nome||'Sem responsável'; (grupos[k]=grupos[k]||[]).push(p); });
+    Object.keys(grupos).sort((a,b)=>a.localeCompare(b,'pt-BR')).forEach(k=>{ corpo+=`<div class="pj-sec"><i style="background:${_pjCor(k)}">${_pjIni(k)}</i>${_pEsc(k)} <small>${grupos[k].length}</small></div>`+grupos[k].map(pjCard).join(''); });
+  } else corpo+=indiv.map(pjCard).join('');
+  if(!corpo) corpo=`<div class="pj-vazio">${_pj.filtro==='metas'?'Nenhuma meta aberta.':'Nada pendente por aqui. 🎉'}</div>`;
+  if(co.length) corpo+=`<button class="pj-conc" onclick="pjToggleConc()">${_pj.mostrarConc?'▾':'▸'} Concluídas (${co.length})</button>`+(_pj.mostrarConc?co.slice(0,60).map(pjCard).join(''):'');
+  el.innerHTML=`<div class="pj-card-h"><h4>📌 Pendências</h4><button class="btn primary" onclick="pjNova()">+ Nova</button></div>
+    <div class="pj-chips">${chips.map(([id,l,n])=>`<button class="${_pj.filtro===id?'on':''}" onclick="pjFiltro('${id}')">${_pEsc(l)}${n?` <b>${n}</b>`:''}</button>`).join('')}</div>
+    <div class="pj-lista">${corpo}</div>`;
+  if(_pj.aberta) pjMontaThread(_pj.aberta);
+}
+
+function pjCard(p){
+  const me=_pjMe(), gest=_pjGestor(), meta=p.tipo==='meta', conc=p.status==='concluida';
+  const n=_pj.coms.filter(c=>c.pendencia_id===p.id).length, nl=(_pj.nl.pend||{})[p.id]||0;
+  const nova=p.responsavel_id===me&&!p.lida_resp&&!conc;
+  const pode=gest||p.responsavel_id===me||p.criado_por_id===me;
+  const ic=p.status==='aberta'?'○':p.status==='andamento'?'◐':'●';
+  const pc=(meta&&p.alvo)?Math.min(100,Math.round((p.progresso||0)/p.alvo*100)):0;
+  const pdv=p.pdv_id?(pdvs.find(x=>x.id===p.pdv_id)||{}).numero:'';
+  return `<div class="pj-item ${conc?'conc':''} ${p.prioridade==='alta'&&!conc?'alta':''} ${_pj.aberta===p.id?'aberta':''}" id="pji_${p.id}">
+    <div class="pj-lin">
+      <button class="pj-st ${p.status}" ${pode?`onclick="pjCiclo('${p.id}')"`:'disabled'} title="${pode?'Mudar status':''}">${ic}</button>
+      <div class="pj-cx" onclick="pjAbrir('${p.id}')">
+        <div class="pj-tit">${_pEsc(p.titulo)}${nova?' <span class="pj-novo">nova</span>':''}</div>
+        <div class="pj-meta">${p.prioridade==='alta'&&!conc?'<span class="pj-tag alta">🔴 alta</span>':''}${_pjPrazoHtml(p)}${pdv?`<span class="pj-tag">📦 ${_pEsc(pdv)}</span>`:''}${(!meta&&p.responsavel_nome&&_pj.filtro!==p.responsavel_id&&_pj.filtro!=='minhas'&&_pj.filtro!=='todos')?`<span class="pj-tag">👤 ${_pEsc(p.responsavel_nome.split(' ')[0])}</span>`:''}<span class="pj-tag ${nl?'unread':''}">💬 ${n}${nl?` · ${nl} nova${nl>1?'s':''}`:''}</span></div>
+        ${meta&&p.alvo?`<div class="pj-prog"><div class="pj-bar"><i style="width:${pc}%"></i></div><span>${p.progresso||0}/${p.alvo}</span>${gest?`<button onclick="event.stopPropagation();pjProg('${p.id}',-1)">−</button><button onclick="event.stopPropagation();pjProg('${p.id}',1)">+</button>`:''}</div>`:''}
+      </div>
+    </div>
+    <div class="pj-thread" id="pjt_${p.id}"></div>
+  </div>`;
+}
+async function pjCiclo(id){
+  const p=_pj.pend.find(x=>x.id===id); if(!p) return;
+  const prox={aberta:'andamento',andamento:'concluida',concluida:'aberta'}[p.status];
+  try{
+    const d={status:prox,updated_at:new Date().toISOString(),concluida_em:prox==='concluida'?new Date().toISOString():null,lida_resp:true};
+    const [r]=await api('PATCH','proj_pendencias',d,`?id=eq.${id}`); Object.assign(p,r||d);
+    renderPjPend(); showToast(prox==='concluida'?'✔ Pendência concluída':prox==='andamento'?'Em andamento':'Reaberta');
+  }catch(e){ console.error(e); showToast('Não foi possível atualizar.','err'); }
+}
+async function pjProg(id,dlt){
+  const p=_pj.pend.find(x=>x.id===id); if(!p) return;
+  const v=Math.max(0,(p.progresso||0)+dlt);
+  try{ const [r]=await api('PATCH','proj_pendencias',{progresso:v,updated_at:new Date().toISOString()},`?id=eq.${id}`); Object.assign(p,r||{progresso:v}); renderPjPend(); }catch(e){ showToast('Não foi possível atualizar.','err'); }
+}
+function pjAbrir(id){
+  _pj.aberta=(_pj.aberta===id)?null:id;
+  renderPjPend();
+  if(_pj.aberta){
+    const p=_pj.pend.find(x=>x.id===id);
+    if(p&&p.responsavel_id===_pjMe()&&!p.lida_resp){ p.lida_resp=true; api('PATCH','proj_pendencias',{lida_resp:true},`?id=eq.${id}`).catch(()=>{}); }
+    if((_pj.nl.pend||{})[id]||true){ _desRpc('proj_marcar_lido',{p_chave:'pend:'+id}).then(()=>{ if(_pj.nl.pend&&_pj.nl.pend[id]){ delete _pj.nl.pend[id]; pjAtualizaBadge(); renderPjPend(); } }).catch(()=>{}); }
+  }
+}
+function pjMontaThread(id){
+  const box=document.getElementById('pjt_'+id); const p=_pj.pend.find(x=>x.id===id); if(!box||!p) return;
+  const cs=_pj.coms.filter(c=>c.pendencia_id===id);
+  const gest=_pjGestor(), pode=gest||p.criado_por_id===_pjMe();
+  box.innerHTML=`${p.descricao?`<div class="pj-desc">${_pEsc(p.descricao).replace(/\n/g,'<br>')}</div>`:''}
+    <div class="pj-sub">Criada por ${_pEsc(p.criado_por||'—')} em ${new Date(p.created_at).toLocaleDateString('pt-BR')}${p.tipo!=='meta'&&p.responsavel_nome?` · para <b>${_pEsc(p.responsavel_nome)}</b>`:''}</div>
+    <div class="pj-coms">${cs.map(c=>`<div class="pj-com ${c.autor_id===_pjMe()?'eu':''}"><i style="background:${_pjCor(c.autor_nome)}">${_pjIni(c.autor_nome)}</i><div><b>${_pEsc(c.autor_nome||'')}</b> <small>${_pjDiaRot(c.created_at)} ${_pjHora(c.created_at)}</small><div>${_pEsc(c.texto).replace(/\n/g,'<br>')}</div></div></div>`).join('')||'<div class="pj-sub">Sem comentários ainda. Deixe um recado sobre esta pendência.</div>'}</div>
+    <div class="pj-cin"><input id="pjc_${id}" placeholder="Escreva um comentário…" value="${_pEsc(_pj.draft[id]||'')}" oninput="_pj.draft['${id}']=this.value" onkeydown="if(event.key==='Enter'){event.preventDefault();pjComentar('${id}')}"><button class="btn primary" onclick="pjComentar('${id}')">Enviar</button></div>
+    ${pode?`<div class="pj-acoes"><button class="btn" onclick="pjEditar('${id}')">✏️ Editar</button><button class="btn" style="color:#c62828" onclick="pjExcluir('${id}')">🗑 Excluir</button></div>`:''}`;
+  const sc=box.querySelector('.pj-coms'); if(sc) sc.scrollTop=sc.scrollHeight;
+}
+async function pjComentar(id){
+  const inp=document.getElementById('pjc_'+id); const t=(inp&&inp.value||'').trim(); if(!t) return;
+  inp.disabled=true;
+  try{
+    const [r]=await api('POST','proj_comentarios',{pendencia_id:id,autor_id:_pjMe(),autor_nome:usuarioLogado.nome,texto:t});
+    _pj.coms.push(r); _pj.draft[id]=''; await _desRpc('proj_marcar_lido',{p_chave:'pend:'+id}).catch(()=>{});
+    renderPjPend(); setTimeout(()=>document.getElementById('pjc_'+id)?.focus(),30);
+  }catch(e){ console.error(e); showToast('Não foi possível enviar o comentário.','err'); inp.disabled=false; }
+}
+async function pjExcluir(id){
+  if(!await uiConfirm('Excluir esta pendência e os comentários dela?')) return;
+  try{ await api('DELETE','proj_pendencias','',`?id=eq.${id}`); _pj.pend=_pj.pend.filter(x=>x.id!==id); _pj.coms=_pj.coms.filter(c=>c.pendencia_id!==id); _pj.aberta=null; renderPjPend(); showToast('Pendência excluída'); }
+  catch(e){ showToast('Não foi possível excluir.','err'); }
+}
+
+// ---------- nova / editar pendência ----------
+function pjNova(){ _pj.editId=null; pjAbreModal(null); }
+function pjEditar(id){ _pj.editId=id; pjAbreModal(_pj.pend.find(x=>x.id===id)); }
+function pjAbreModal(p){
+  const gest=_pjGestor(), me=_pjMe();
+  const g=id=>document.getElementById(id);
+  g('pjn_titulo').value=p?p.titulo:''; g('pjn_desc').value=p&&p.descricao||''; g('pjn_prazo').value=p&&p.prazo||''; g('pjn_prio').value=p?p.prioridade:'normal';
+  g('pjn_tipo').value=p?p.tipo:'individual'; g('pjn_alvo').value=p&&p.alvo||'';
+  g('pjn_tipo_box').style.display=gest?'':'none';
+  g('pjn_resp').innerHTML=(gest?_pjPessoas():_pjPessoas().filter(u=>u.id===me)).map(u=>`<option value="${u.id}">${_pEsc(u.nome)}${u.id===me?' (eu)':''}</option>`).join('');
+  g('pjn_resp').value=p&&p.responsavel_id||me;
+  g('pjn_pdv').innerHTML='<option value="">— sem PDV —</option>'+_pdvsOrdenadosProj().map(x=>`<option value="${x.id}">${_pEsc(x.numero)}${x.cliente?' — '+_pEsc(x.cliente):''}</option>`).join('');
+  g('pjn_pdv').value=p&&p.pdv_id||'';
+  g('modalPjNovaTitulo').textContent=p?'Editar pendência':'Nova pendência';
+  pjTipoMudou();
+  abrirModal('modalPjNova'); setTimeout(()=>g('pjn_titulo').focus(),80);
+}
+function pjTipoMudou(){ const meta=document.getElementById('pjn_tipo').value==='meta'; document.getElementById('pjn_resp_box').style.display=meta?'none':''; document.getElementById('pjn_alvo_box').style.display=meta?'':'none'; }
+async function pjSalvar(){
+  const g=id=>document.getElementById(id).value.trim();
+  const titulo=g('pjn_titulo'); if(!titulo){ showToast('Informe o título','err'); return; }
+  const gest=_pjGestor(); const tipo=gest?g('pjn_tipo'):'individual';
+  const respId=tipo==='meta'?null:(gest?g('pjn_resp'):_pjMe());
+  const dados={tipo,titulo,descricao:g('pjn_desc')||null,responsavel_id:respId||null,responsavel_nome:respId?_pjNome(respId):null,prazo:g('pjn_prazo')||null,prioridade:g('pjn_prio')||'normal',pdv_id:g('pjn_pdv')||null,
+    alvo:tipo==='meta'&&g('pjn_alvo')?parseInt(g('pjn_alvo'),10):null,updated_at:new Date().toISOString()};
+  try{
+    if(_pj.editId){ const [r]=await api('PATCH','proj_pendencias',dados,`?id=eq.${_pj.editId}`); Object.assign(_pj.pend.find(x=>x.id===_pj.editId),r||dados); }
+    else {
+      dados.criado_por_id=_pjMe(); dados.criado_por=usuarioLogado.nome; dados.lida_resp=(respId===_pjMe());
+      const [r]=await api('POST','proj_pendencias',dados); _pj.pend.unshift(r); _pj.aberta=r.id;
+      if(tipo!=='meta'&&respId!==_pjMe()&&_pj.filtro==='minhas') _pj.filtro='todos';
+    }
+    fecharModal('modalPjNova'); renderPjPend(); showToast(_pj.editId?'Pendência atualizada':'Pendência criada');
+  }catch(e){ console.error(e); showToast('Não foi possível salvar.','err'); }
+}
+
+// ---------- chat ----------
+function _pjChave(c){ return c==='geral'?'geral':'dm:'+c; }
+function renderPjCanais(){
+  const el=document.getElementById('pjCanais'); if(!el) return;
+  const me=_pjMe(), nl=_pj.nl.chat||{};
+  const pess=_pjPessoas().filter(u=>u.id!==me);
+  el.innerHTML=`<button class="${_pj.canal==='geral'?'on':''}" onclick="pjAbrirCanal('geral')">💬 Geral${nl.geral?` <b>${nl.geral}</b>`:''}</button>`+pess.map(u=>`<button class="${_pj.canal===u.id?'on':''}" onclick="pjAbrirCanal('${u.id}')"><i style="background:${_pjCor(u.nome)}">${_pjIni(u.nome)}</i>${_pEsc(String(u.nome).split(' ')[0])}${nl[u.id]?` <b>${nl[u.id]}</b>`:''}</button>`).join('');
+}
+function _pjQueryCanal(extra){
+  const me=_pjMe(), c=_pj.canal;
+  const base=c==='geral'?'para_id=is.null':`or=(and(de_id.eq.${me},para_id.eq.${c}),and(de_id.eq.${c},para_id.eq.${me}))`;
+  return `proj_mensagens?select=*&${base}${extra||''}`;
+}
+async function pjAbrirCanal(c){
+  _pj.canal=c; _pj.msgs=[]; renderPjCanais(); renderPjChat(true);
+  try{
+    const r=await _desGet(_pjQueryCanal('&order=created_at.desc&limit=120'));
+    _pj.msgs=r.rows.reverse(); renderPjChat(true);
+    await pjMarcaLido();
+  }catch(e){ console.warn('chat:',e); }
+}
+async function pjMarcaLido(){
+  const k=_pjChave(_pj.canal);
+  if((_pj.nl.chat||{})[_pj.canal]){ delete _pj.nl.chat[_pj.canal]; pjAtualizaBadge(); renderPjCanais(); }
+  try{ await _desRpc('proj_marcar_lido',{p_chave:k}); }catch(e){}
+}
+async function pjPollMsgs(){
+  if(!_pj.usuarios.length) return;
+  const ult=_pj.msgs.length?_pj.msgs[_pj.msgs.length-1].created_at:null;
+  const canal=_pj.canal;
+  try{
+    const r=await _desGet(_pjQueryCanal(ult?`&created_at=gt.${encodeURIComponent(ult)}&order=created_at.asc&limit=100`:'&order=created_at.desc&limit=50'));
+    if(canal!==_pj.canal) return;
+    const novos=(ult?r.rows:r.rows.reverse()).filter(m=>!_pj.msgs.some(x=>x.id===m.id));
+    if(novos.length){ _pj.msgs.push(...novos); renderPjChat(false,novos); if(_pj.aba==='chat'||window.innerWidth>900) pjMarcaLido(); }
+    // contadores dos outros canais
+    if(Date.now()-(_pj._ultNl||0)>9000){ _pj._ultNl=Date.now(); const nl=await _desRpc('proj_nao_lidos',{}).catch(()=>null); if(nl){ _pj.nl=nl; pjAtualizaBadge(); renderPjCanais(); } }
+  }catch(e){}
+}
+function _pjBolha(m,mostraNome){
+  const eu=m.de_id===_pjMe();
+  return `<div class="pj-msg ${eu?'eu':''}" data-id="${m.id}">${(!eu&&mostraNome)?`<b style="color:${_pjCor(m.de_nome)}">${_pEsc(m.de_nome||'')}</b>`:''}<div>${_pEsc(m.texto).replace(/\n/g,'<br>')}</div><small>${_pjHora(m.created_at)}</small></div>`;
+}
+function renderPjChat(tudo,novos){
+  const box=document.getElementById('pjMsgs'); if(!box) return;
+  const geral=_pj.canal==='geral';
+  const noFim=box.scrollHeight-box.scrollTop-box.clientHeight<80;
+  if(tudo){
+    let dia='';
+    box.innerHTML=_pj.msgs.map(m=>{ const d=_pjDiaRot(m.created_at); const sep=d!==dia?`<div class="pj-dia">${d}</div>`:''; dia=d; return sep+_pjBolha(m,geral); }).join('')||`<div class="pj-vazio">${geral?'Ninguém escreveu ainda. Diga um oi para a equipe 👋':'Comece a conversa.'}</div>`;
+    box.scrollTop=box.scrollHeight;
+  } else if(novos){
+    const vz=box.querySelector('.pj-vazio'); if(vz) vz.remove();
+    novos.forEach(m=>{ box.insertAdjacentHTML('beforeend',_pjBolha(m,geral)); });
+    if(noFim||novos.some(m=>m.de_id===_pjMe())) box.scrollTop=box.scrollHeight;
+  }
+  const t=document.getElementById('pjChatTit'); if(t) t.textContent=geral?'Geral — toda a equipe':'Conversa com '+(_pjNome(_pj.canal)||'');
+}
+function pjRolarFim(){ setTimeout(()=>{ const b=document.getElementById('pjMsgs'); if(b) b.scrollTop=b.scrollHeight; },30); }
+async function pjEnviar(){
+  const inp=document.getElementById('pjMsgIn'); const t=(inp.value||'').trim(); if(!t) return;
+  inp.value=''; inp.style.height='';
+  try{
+    const [r]=await api('POST','proj_mensagens',{de_id:_pjMe(),de_nome:usuarioLogado.nome,para_id:_pj.canal==='geral'?null:_pj.canal,texto:t});
+    if(!_pj.msgs.some(x=>x.id===r.id)){ _pj.msgs.push(r); renderPjChat(false,[r]); }
+  }catch(e){ console.error(e); inp.value=t; showToast('Mensagem não enviada. Tente de novo.','err'); }
+  inp.focus();
+}
+function pjMsgKey(e){ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); pjEnviar(); } }
+
+// ---------- selo de "não lido" (menu lateral) ----------
+function pjAtualizaBadge(){
+  const n=(_pj.nl&&_pj.nl.total)||0;
+  document.querySelectorAll('.pj-badge').forEach(e=>{ e.textContent=n>99?'99+':n; e.style.display=n?'':'none'; });
+  const ico=document.getElementById('sbico_projetos'); if(ico){ if(n) ico.setAttribute('data-badge',n>99?'99+':n); else ico.removeAttribute('data-badge'); }
+}
+async function pjBadgeIniciar(){
+  if(_pj.tBadge||!usuarioLogado) return;
+  const tem=isAprovador()||(window._tabsPermitidas&&window._tabsPermitidas.has(41));
+  if(!tem) return;
+  const f=async()=>{
+    if(document.hidden) return;
+    try{
+      const nl=await _desRpc('proj_nao_lidos',{}); if(!nl) return;
+      const antes=_pj.ultBadge; _pj.nl=nl; _pj.ultBadge=nl.total; pjAtualizaBadge();
+      if(antes!=null&&nl.total>antes&&!document.getElementById('tab41')?.classList.contains('active')) showToast('💬 Novidade na Equipe de Projetos','ok',4000);
+    }catch(e){}
+  };
+  f(); _pj.tBadge=setInterval(f,20000);
+}
+// ===== FIM EQUIPE E PENDÊNCIAS =====
+
+
 
 // ===== REGISTRO DE DESENHOS (substitui a planilha Registro_de_Desenhos.xlsx) =====
 // Número do desenho = <folha 1-5>-<sequência de 5 dígitos>. O que vale é a sequência: nunca repete, mesmo com outra folha.
@@ -17900,6 +18303,7 @@ function renderConteudoAba(n){
   if(n===38) { renderRetrabalhoAnalise(); }
   if(n===39) { pontoInit(); }
   if(n===40) { equipeProjInit(); }
+  if(n===41) { pjInit(); }
   if(n===32) { if(typeof pesosInit==='function') pesosInit(); }
   if(n===35) { if(typeof fundidosInit==='function') fundidosInit(); }
   if(n===34) { if(typeof renderOperadoresTerceirizados==='function') renderOperadoresTerceirizados(); }
@@ -18150,7 +18554,7 @@ function getPermissoesUsuario(u){
 // Mapeamento grupo → tabs que ele controla
 const GRUPO_TABS = {
   compras:    [1,2,24,33],
-  projetos:   [3],
+  projetos:   [3,41],
   equipe_proj:[40],
   material:   [4],
   producao:   [5,27,28,31,32,34],
@@ -18177,7 +18581,7 @@ const TAB_GRUPO_SIDEBAR = {
   //                   Compras Internas(9), Enviar Cotação(10), Pedido de Compra(15)
   1:'compras',2:'compras',6:'compras',7:'compras',9:'compras',10:'compras',15:'compras',24:'compras',
   // sbpanel_projetos: Projetos/PDVs(3), Lista de Material(4)
-  3:'projetos',4:'projetos',40:'projetos',
+  3:'projetos',4:'projetos',40:'projetos',41:'projetos',
   // sbpanel_producao: Ordens(5), Histórico de Tempos(27)
   5:'producao',27:'producao',28:'producao',31:'producao',32:'producao',34:'producao',37:'producao',
   // sbpanel_vendas: Clientes(14), PDV(13), Fiscal/NF-e(12)
@@ -18430,6 +18834,7 @@ function mostrarApp(){
   if(btnU) btnU.style.display=isAprovador()?'flex':'none';
   // Aplica permissões de acesso a módulos
   setTimeout(aplicarPermissoes, 300);
+  setTimeout(()=>{ try{ pjBadgeIniciar(); }catch(e){} },1500);
   // Mostra menu avançado do FC só para admin
   const menuAdv=document.getElementById('fcMenuAvancado');
   if(menuAdv) menuAdv.style.display=isAprovador()?'block':'none';
