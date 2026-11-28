@@ -5923,7 +5923,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-28 · build 497';
+const APP_BUILD='2026-11-28 · build 498';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -15510,7 +15510,8 @@ const TILE_DEFS_EXPEDICAO = [
 
 const TILE_DEFS_PROJETO = [
   [['Projetos','🎯',3,'linear-gradient(135deg,#2e7d32,#1b5e20)','tile-lg','Pedidos e desenhos'],
-   ['Lista de Material','📝',4,'linear-gradient(135deg,#1565c0,#4a148c)','tile-wide','Materiais dos projetos']]
+   ['Lista de Material','📝',4,'linear-gradient(135deg,#1565c0,#4a148c)','tile-wide','Materiais dos projetos']],
+  [['Equipe e Pendências','💬',41,'linear-gradient(135deg,#00838f,#006064)','tile-wide','Recados, metas e chat']]
 ];
 
 let homeInterval=null, wallpaperInterval=null, wallpaperIdx=0;
@@ -15594,7 +15595,9 @@ const DASH_GRUPOS = [
   {id:'dashboard',  label:'Dashboard',  icon:'📊', color:'linear-gradient(135deg,#37474f,#263238)', directTab:0,
    subs:[{label:'Dashboard',icon:'📊',tab:0}]},
   {id:'vendas',     label:'Vendas',     icon:'🏷️', color:'linear-gradient(135deg,#6a1b9a,#4a148c)',
-   subs:[{label:'Pedidos de Venda',icon:'🧾',tab:13},{label:'Clientes',icon:'👤',tab:14},{label:'Emissão de NF-e',icon:'📄',tab:12},{label:'Projetos',icon:'🎯',tab:3},{label:'Lista de Material',icon:'📝',tab:4}]},
+   subs:[{label:'Pedidos de Venda',icon:'🧾',tab:13},{label:'Clientes',icon:'👤',tab:14},{label:'Emissão de NF-e',icon:'📄',tab:12}]},
+  {id:'projetos',   label:'Projetos',   icon:'🎯', color:'linear-gradient(135deg,#2e7d32,#1b5e20)',
+   subs:[{label:'Projetos',icon:'🎯',tab:3},{label:'Lista de Material',icon:'📝',tab:4},{label:'Equipe de Projetos',icon:'👥',tab:40},{label:'Equipe e Pendências',icon:'💬',tab:41}]},
   {id:'compras',    label:'Compras',    icon:'🛒', color:'linear-gradient(135deg,#1565c0,#0d47a1)',
    subs:[{label:'Lista de Compras',icon:'📋',tab:1},{label:'Entrada de NF-e',icon:'🧾',tab:24},{label:'Cotações',icon:'💰',tab:6},{label:'Compras Internas',icon:'🛒',tab:9},{label:'Enviar Cotação',icon:'📧',tab:10},{label:'Comparar Orçamentos',icon:'⚖️',tab:7},{label:'Pedido de Compra',icon:'📑',tab:15},{label:'Fornecedores',icon:'🏢',tab:2},{label:'Relatório Contábil',icon:'📊',tab:33}]},
   {id:'producao',   label:'Produção',   icon:'🏭', color:'linear-gradient(135deg,#558b2f,#33691e)',
@@ -15635,7 +15638,7 @@ function renderHomeTiles(){
     const ciPend=comprasInternas.filter(i=>!i.comprado).length;
     const badges={6:semCot,9:ciPend};
     div.innerHTML=tileDefs.map(row=>{
-      const rowF=row.filter(([l,ic,tab])=>!tabsP||tab===0||tabsP.includes(tab));
+      const rowF=row.filter(([l,ic,tab])=>!tabsP||tab===0||tabsP.includes(tab===41?3:tab));
       if(!rowF.length) return '';
       return '<div class="tiles-row">'+rowF.map(([label,icon,tab,color,size,sub])=>{
         const badge=badges[tab]>0?'<div class="tile-badge">'+badges[tab]+'</div>':'';
@@ -15653,7 +15656,7 @@ function renderHomeTiles(){
 
   const perms=getPermissoesUsuario(usuarioLogado);
   const tabsP=(!usuarioLogado||isAprovador())?null:perms.map(p=>{const m=MODULOS_SISTEMA.find(x=>x.id===p);return m?m.tab:null;}).filter(t=>t!==null);
-  const podeVer=(tab)=>!tabsP||tab===0||tabsP.includes(tab);
+  const podeVer=(tab)=>!tabsP||tab===0||tabsP.includes(tab===41?3:tab);
   // Módulos ocultos do dashboard/sidebar (usa a constante global MODULOS_OCULTOS)
   const grupos=DASH_GRUPOS.filter(g=>!MODULOS_OCULTOS.includes(g.id) && g.subs.some(s=>podeVer(s.tab)));
   MODULOS_OCULTOS.forEach(id=>{ const ic=document.getElementById('sbico_'+id); if(ic) ic.style.display='none'; });
@@ -15723,7 +15726,7 @@ function dashToggleGrupo(gId){
   const bMap={1:semCot,9:ciPend,5:opAt,19:cpV};
   const perms=getPermissoesUsuario(usuarioLogado);
   const tabsP=(!usuarioLogado||isAprovador())?null:perms.map(p=>{const m=MODULOS_SISTEMA.find(x=>x.id===p);return m?m.tab:null;}).filter(t=>t!==null);
-  const podeVer=(tab)=>!tabsP||tab===0||tabsP.includes(tab);
+  const podeVer=(tab)=>!tabsP||tab===0||tabsP.includes(tab===41?3:tab);
 
   document.querySelectorAll('.dash-main-tile').forEach(t=>{
     t.classList.toggle('dim', t.id!=='tile_grp_'+gId);
@@ -18688,7 +18691,7 @@ function aplicarPermissoes(){
   });
 
   // 4. Oculta/mostra botões da barra de navegação mobile (mobnav_*)
-  const mobMapPerm={'compras':'mobnav_comp','projetos':'mobnav_comp','producao':'mobnav_prod','vendas':'mobnav_vend','estoque':'mobnav_est','financeiro':'mobnav_fin','expedicao':'mobnav_exp'};
+  const mobMapPerm={'compras':'mobnav_comp','projetos':'mobnav_proj','producao':'mobnav_prod','vendas':'mobnav_vend','estoque':'mobnav_est','financeiro':'mobnav_fin','expedicao':'mobnav_exp'};
   Object.entries(mobMapPerm).forEach(([g,btnId])=>{
     const btn=document.getElementById(btnId);
     if(!btn) return;
@@ -19248,7 +19251,7 @@ function sbToggle(group){
   var ico=document.getElementById('sbico_'+group);
   if(ico){ico.style.background='#2e7d32';ico.style.color='#fff';}
   // Highlight mobile nav button
-  var mobMap={'compras':'mobnav_comp','projetos':'mobnav_comp','producao':'mobnav_prod','vendas':'mobnav_vend','estoque':'mobnav_est','financeiro':'mobnav_fin','expedicao':'mobnav_exp'};
+  var mobMap={'compras':'mobnav_comp','projetos':'mobnav_proj','producao':'mobnav_prod','vendas':'mobnav_vend','estoque':'mobnav_est','financeiro':'mobnav_fin','expedicao':'mobnav_exp'};
   var mobBtn=document.getElementById(mobMap[group]||'');
   if(mobBtn) mobBtn.classList.add('active');
   sbAgendarRecolhimento(group);
@@ -33326,6 +33329,9 @@ function salvarConfigNFe(){
 <div id="mobileNav">
   <div class="mob-nav-btn" id="mobnav_dash" onclick="sbGo(0,'Dashboard')">
     <span class="mob-icon">🏠</span><span>Início</span>
+  </div>
+  <div class="mob-nav-btn" id="mobnav_proj" onclick="sbToggle('projetos')">
+    <span class="mob-icon">🎯</span><span>Projetos</span>
   </div>
   <div class="mob-nav-btn" id="mobnav_comp" onclick="sbToggle('compras')">
     <span class="mob-icon">📋</span><span>Compras</span>
