@@ -1097,6 +1097,7 @@ table[style*="min-width:1606px"][style*="table-layout:fixed"] td:nth-child(4) * 
 
 <div class="user-menu" id="userMenu">
   <div class="user-menu-item" onclick="abrirModalPerfil()">👤 Meu perfil</div>
+  <div class="user-menu-item" id="menuBtnFx" onclick="slFx.alterna()">✨ Animações: ligadas</div>
   <div class="user-menu-item" id="menuBtnUsuarios" onclick="abrirGestaoUsuarios()" style="display:none">👥 Gestão de Usuários</div>
     <div class="user-menu-item" onclick="abrirDiagnostico()">🩺 Diagnóstico do sistema</div>
   <div class="user-menu-item danger" onclick="fazerLogout()">🚪 Sair</div>
@@ -2839,6 +2840,34 @@ html body #projDesenhos thead th{position:static!important;top:auto!important}
   #tab41[data-v="pend"] .pj-chat,#tab41[data-v="chat"] .pj-pend{display:none}
   #tab41 .pj-chat{height:calc(100vh - 230px);position:static}
 }
+/* ===== Animações de confirmação ===== */
+.slfx{position:fixed;z-index:99990;pointer-events:none}
+.slfx-check{left:50%;top:42%;width:92px;height:92px;margin:-46px 0 0 -46px;animation:slfxPop 1.4s ease both}
+.slfx-check svg{width:100%;height:100%;filter:drop-shadow(0 6px 14px rgba(46,158,91,.45))}
+.slfx-check circle{fill:#2e9e5b;stroke:none}
+.slfx-check path{fill:none;stroke:#fff;stroke-width:5;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:50;stroke-dashoffset:50;animation:slfxDraw .45s .3s ease forwards}
+@keyframes slfxPop{0%{transform:scale(.2);opacity:0}25%{transform:scale(1.12);opacity:1}40%{transform:scale(1)}80%{opacity:1}100%{transform:scale(1);opacity:0}}
+@keyframes slfxDraw{to{stroke-dashoffset:0}}
+.slfx-truck{left:0;right:0;bottom:90px;text-align:center;animation:slfxFade 2.3s ease both}
+.slfx-road{position:relative;height:56px;margin:0 0 6px;border-bottom:3px dashed rgba(15,110,140,.35)}
+.slfx-tr{position:absolute;left:-80px;bottom:2px;font-size:44px;animation:slfxDrive 1.9s cubic-bezier(.4,.1,.5,1) both;transform:scaleX(-1)}
+.slfx-cap{display:inline-block;background:#0f6e8c;color:#fff;border-radius:20px;padding:6px 16px;font-size:14px;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+@keyframes slfxDrive{0%{left:-80px}100%{left:calc(100% + 20px)}}
+@keyframes slfxFade{0%{opacity:0;transform:translateY(14px)}12%{opacity:1;transform:none}85%{opacity:1}100%{opacity:0}}
+.slfx-saldo{left:50%;top:38%;width:260px;margin-left:-130px;background:#fff;border-radius:18px;padding:16px 20px;text-align:center;box-shadow:0 14px 40px rgba(0,0,0,.28);animation:slfxCard 2.3s ease both;border-top:6px solid #2e9e5b}
+.slfx-saldo.sai{border-top-color:#e65100}
+.slfx-nm{font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:#78909c;font-weight:700}
+.slfx-it{font-size:15px;font-weight:700;color:#263238;margin:4px 0 6px;word-break:break-word}
+.slfx-num{font-size:44px;font-weight:800;font-variant-numeric:tabular-nums;color:#2e9e5b;line-height:1.1}
+.slfx-saldo.sai .slfx-num{color:#e65100}
+.slfx-num small{font-size:15px;color:#78909c;font-weight:600}
+.slfx-bar{height:8px;background:#eceff1;border-radius:6px;margin-top:10px;overflow:hidden}
+.slfx-bar i{display:block;height:100%;background:#2e9e5b;transform-origin:left;animation:slfxBar 1.15s .25s cubic-bezier(.2,.7,.2,1) both}
+.slfx-saldo.sai .slfx-bar i{background:#e65100}
+@keyframes slfxBar{from{transform:scaleX(1.0);filter:brightness(1.3)}to{transform:scaleX(1)}}
+@keyframes slfxCard{0%{opacity:0;transform:translateY(18px) scale(.95)}12%{opacity:1;transform:none}85%{opacity:1}100%{opacity:0;transform:translateY(-8px)}}
+.slfx-conf{position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:99991;pointer-events:none}
+@media(prefers-reduced-motion:reduce){.slfx{display:none!important}}
 #tab39 .pt-foot{position:sticky;bottom:0;padding-right:170px !important;background:rgba(255,255,255,.97);border:1px solid var(--border);border-radius:12px;padding:12px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:14px;box-shadow:0 -2px 10px rgba(0,0,0,.07)}
 </style>
   <div style="margin-bottom:16px">
@@ -5894,7 +5923,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-28 · build 496';
+const APP_BUILD='2026-11-28 · build 497';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -10652,7 +10681,7 @@ async function confirmarFinalizarOp(){
       duracao_minutos:minutos,
       retrabalho: !!document.getElementById('op_fim_retrabalho')?.checked
     },`?id=eq.${tempoOpAtualId}`);
-    showToast('Operação concluída! Tempo: '+calcularHorasUteis(ini,fim,_fdsExtras('op')).texto);
+    showToast('Operação concluída! Tempo: '+calcularHorasUteis(ini,fim,_fdsExtras('op')).texto); _fxSafe(()=>slFx.check());
     fecharModal('modalFinalizarOp');
     await loadAll();
   }catch(e){showToast('Não foi possível concluir a operação. Tente novamente.','err');console.error(e);}
@@ -12757,7 +12786,7 @@ async function finalizarOrdemForcado(id){
   if(!await uiConfirm(`Finalizar a ordem Nº ${o.numero} à força?\n\nIsso marca a ordem como concluída e fecha qualquer etapa que ainda esteja em aberto (sem hora de término), mesmo que o tempo não tenha sido registrado certinho. Use só quando tiver certeza que a peça já foi produzida.\n\nEssa ação não tem um "desfazer" automático.`)) return;
   try{
     await _forcarConclusaoOrdemSemConfirmar(o);
-    showToast('Ordem finalizada!');
+    showToast('Ordem finalizada!'); _fxSafe(()=>slFx.confete());
     await loadAll();
   }catch(e){ showToast('Erro ao finalizar ordem','err'); }
 }
@@ -14352,7 +14381,7 @@ async function confirmarFinalizarSemMateriais(){
     if(sessao) await api('PATCH','sessoes_trabalho',{status:'finalizado',finalizado_em:new Date().toISOString()},`?id=eq.${sessao.id}`);
     await api('PATCH','pecas_projeto',{status:'concluido'},`?id=eq.${pecaAtual}`);
     if(timers[pecaAtual]) clearInterval(timers[pecaAtual]);
-    showToast('Peça finalizada!'); await loadAll();
+    showToast('Peça finalizada!'); _fxSafe(()=>slFx.confete()); await loadAll();
   }catch(e){showToast('Não foi possível concluir a operação. Tente novamente.','err');}
 }
 
@@ -16409,6 +16438,7 @@ async function confirmarEstMov(){
     subtipoMov = 'producao';
   }
 
+  const _saldoAntes=_fxSafeVal(()=>_saldoEstoque(estMovItemId));
   try{
     await api('POST','estoque_movimentacoes',{
       item_id: estMovItemId,
@@ -16425,6 +16455,7 @@ async function confirmarEstMov(){
     });
 
     showToast(estMovTipo==='entrada'?`✅ Entrada de ${qtd} ${und} registrada!`:`✅ Saída de ${qtd} ${und}${pdvLabel?' para '+pdvLabel:''} registrada!`);
+    _fxSafe(()=>{ const sai=estMovTipo!=='entrada'; const u=item&&(item.unidade||item.und); const ok=_saldoAntes!=null&&(!u||u===und); slFx.saldo(item?(item.descricao||item.tipo_peca||'Item'):'Item',ok?_saldoAntes:null,ok?_saldoAntes+(sai?-qtd:qtd):null,und,sai); });
     fecharEstMovRapido();
     await loadAll();
   }catch(e){showToast('Erro ao registrar movimentação','err');console.error(e);}
@@ -19064,6 +19095,53 @@ function _uiTipoDe(msg){ return /\b(exclu|remov|apag|delet|zerar|cancelar|lixeir
 function uiConfirm(msg,opts){ return _uiDialog({tipo:(opts&&opts.tipo)||_uiTipoDe(msg),msg,...(opts||{})}); }
 function uiAlert(msg,opts){ return _uiDialog({tipo:(opts&&opts.tipo)||'aviso',msg,mostrarCancelar:false,...(opts||{})}); }
 function uiPrompt(msg,valor,opts){ return _uiDialog({tipo:'info',msg,input:{valor:valor||'',...((opts&&opts.input)||{})},...(opts||{})}); }
+
+// ===== ANIMAÇÕES DE CONFIRMAÇÃO (slFx) =====
+// Curtas (≤ 2 s), não bloqueiam cliques e respeitam "reduzir movimento" do aparelho. Dá para desligar no menu do usuário.
+const slFx=(function(){
+  const off=()=>{ try{ if(localStorage.getItem('sl_fx_off')==='1') return true; }catch(e){} return window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches; };
+  const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  function box(cls,html,ms){
+    const d=document.createElement('div'); d.className='slfx '+cls; d.innerHTML=html; document.body.appendChild(d);
+    setTimeout(()=>d.remove(),ms); return d;
+  }
+  function check(){
+    if(off()) return;
+    box('slfx-check','<svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M14 27l8 8 16-17"/></svg>',1400);
+  }
+  function truck(nome){
+    if(off()) return;
+    box('slfx-truck',`<div class="slfx-road"><span class="slfx-tr">🚚</span></div><div class="slfx-cap">Enviado para <b>${esc(nome)}</b></div>`,2300);
+  }
+  function saldo(nome,de,para,und,saida){
+    if(off()) return;
+    const n=Number(de), m=Number(para), temNum=isFinite(n)&&isFinite(m)&&m>=0;
+    const d=box('slfx-saldo '+(saida?'sai':'entra'),`<div class="slfx-nm">${saida?'📤 Baixa de estoque':'📥 Entrada em estoque'}</div><div class="slfx-it">${esc(nome)}</div>`+
+      (temNum?`<div class="slfx-num"><span id="slfxN">${n}</span> <small>${esc(und||'')}</small></div><div class="slfx-bar"><i style="width:${n>0?Math.min(100,m/Math.max(n,m)*100):100}%"></i></div>`:''),2300);
+    if(temNum){
+      const el=d.querySelector('#slfxN'), t0=performance.now(), dur=900;
+      const f=t=>{ const k=Math.min(1,(t-t0-250)/dur); const e=k<0?0:1-Math.pow(1-k,3); if(el) el.textContent=Math.round(n+(m-n)*e); if(k<1&&document.body.contains(d)) requestAnimationFrame(f); };
+      requestAnimationFrame(f);
+    }
+  }
+  function confete(){
+    if(off()) return;
+    const c=document.createElement('canvas'); c.className='slfx-conf'; c.width=innerWidth; c.height=innerHeight; document.body.appendChild(c);
+    const g=c.getContext('2d'), cores=['#2e9e5b','#0f6e8c','#f5a524','#e53935','#8e24aa','#66bb6a'];
+    const ps=Array.from({length:90},()=>({x:innerWidth/2+(Math.random()-.5)*160,y:innerHeight*.55,vx:(Math.random()-.5)*11,vy:-Math.random()*13-4,r:Math.random()*6+3,c:cores[(Math.random()*cores.length)|0],a:Math.random()*6,va:(Math.random()-.5)*.4}));
+    const t0=performance.now();
+    (function f(t){ const el=t-t0; g.clearRect(0,0,c.width,c.height);
+      ps.forEach(p=>{ p.vy+=.35; p.x+=p.vx; p.y+=p.vy; p.a+=p.va; g.save(); g.translate(p.x,p.y); g.rotate(p.a); g.globalAlpha=Math.max(0,1-el/1900); g.fillStyle=p.c; g.fillRect(-p.r,-p.r/2,p.r*2,p.r); g.restore(); });
+      if(el<1900) requestAnimationFrame(f); else c.remove(); })(t0);
+  }
+  function alterna(){ let v=false; try{ v=localStorage.getItem('sl_fx_off')==='1'; localStorage.setItem('sl_fx_off',v?'0':'1'); }catch(e){} rotulo(); if(v) check(); return !v; }
+  function rotulo(){ const e=document.getElementById('menuBtnFx'); if(!e) return; let o=false; try{ o=localStorage.getItem('sl_fx_off')==='1'; }catch(x){} e.textContent=o?'✨ Animações: desligadas':'✨ Animações: ligadas'; }
+  setTimeout(rotulo,1500);
+  return {check,truck,saldo,confete,alterna,rotulo};
+})();
+function _fxSafeVal(fn){ try{ return fn(); }catch(e){ return null; } }
+function _fxSafe(fn){ try{ fn(); }catch(e){ console.warn('[fx]',e); } }
+// ===== FIM ANIMAÇÕES =====
 
 function showToast(msg,type='ok',duracao){
   const t=document.getElementById('toast');
@@ -24666,7 +24744,7 @@ async function confirmarTerceirizar(){
     fecharModal('modalTerceirizar');
     await loadAll();
     renderOrdens();
-    showToast(`🚚 Ordem enviada para ${nome}!`);
+    showToast(`🚚 Ordem enviada para ${nome}!`); _fxSafe(()=>slFx.truck(nome));
     // Veio do painel do scanner — reabre mostrando o status "🚚 Terceirizado"
     // já confirmado, em vez de deixar a pessoa na dúvida se funcionou.
     if(_tercVoltaParaScan){ const id=_tercVoltaParaScan; _tercVoltaParaScan=null; abrirAcoesOrdemPorScan(id); }
@@ -25201,6 +25279,7 @@ async function salvarTempoManual(){
 
     await loadAll();
     fecharModal('modalAdicionarTempo');
+    _fxSafe(()=>slFx.check());
     showToast(`✅ Tempo salvo! ${desenho} — ${operacao} — ${Math.floor((duracaoMin||0)/60)}h${String((duracaoMin||0)%60).padStart(2,'0')}min`);
     // Se o detalhe da ordem estiver aberto, atualiza na hora
     const modalDet=document.getElementById('modalRelatorioOrdem');
@@ -34035,7 +34114,7 @@ html body #dashStats > *{padding-bottom:14px!important}
 @keyframes spZoom{from{transform:scale(1.14)}to{transform:scale(1)}}
 @keyframes spBrilho{to{left:125%}}
 @keyframes spHalo{0%,100%{transform:scale(.9);opacity:.7}50%{transform:scale(1.12);opacity:1}}
-@keyframes spGota{from{opacity:0;transform:translateY(18px) scale(.6);filter:blur(10px) drop-shadow(0 0 0 rgba(60,200,238,0))}to{opacity:1;transform:none}}
+@keyframes spGota{from{opacity:0;transform:translateY(18px) scale(.6)}to{opacity:1;transform:none}}
 @keyframes spTxt{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes spBarra{to{width:100%}}
 @media(max-width:640px){#slSplash .sp-halo{width:300px;height:300px;top:-40px}}
