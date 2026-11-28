@@ -2556,6 +2556,7 @@ table[style*="min-width:1606px"][style*="table-layout:fixed"] td:nth-child(4) * 
 #tab39 .pt-emp details[open]>summary::before{content:"▾ ";}
 #tab39 .pt-tb{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
 #tab39 .pt-tb th{background:#f6f9f6;color:var(--gray);font-size:10.5px;text-transform:uppercase;letter-spacing:.4px;padding:8px 12px;text-align:left;font-weight:600}
+html body #tab39 .pt-tb thead th{position:static!important;top:auto!important}
 #tab39 .pt-tb td{padding:7px 12px;border-top:1px solid #edf1ed;vertical-align:middle}
 #tab39 .pt-tb tr.dom td{background:#e8f5e9}
 #tab39 .pt-tb tr.mut td{color:#9aa7ad}
@@ -5622,7 +5623,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-28 · build 490';
+const APP_BUILD='2026-11-28 · build 491';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -24023,7 +24024,8 @@ function pontoParsePagina(items){
 // Aplica as regras de arredondamento. pontos = array de 8 posições (strings ou undefined).
 function pontoRegras(dow,pontos){
   const avisos=[]; const lanc=[null,null,null,null];
-  const real=pontos.map(_pMin);
+  // Array.from: posições vazias do array esparso viram null (map() deixaria undefined e geraria NaN:NaN).
+  const real=Array.from({length:8},(_,i)=>_pMin(pontos[i]));
   const marcados=real.filter(v=>v!==null).length;
   // Entrada da manhã: antes das 07:00 vale 07:00; depois, vale o horário real.
   if(real[0]!==null) lanc[0]=Math.max(real[0],7*60);
