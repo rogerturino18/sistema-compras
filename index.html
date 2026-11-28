@@ -1169,6 +1169,7 @@ table[style*="min-width:1606px"][style*="table-layout:fixed"] td:nth-child(4) * 
   <div style="padding:6px 0">
     <div class="sbi" onclick="sbGo(3,'Projetos')">🎯 Projetos</div>
     <div class="sbi" onclick="sbGo(4,'Lista de Material')">📝 Lista de Material</div>
+    <div class="sbi" onclick="sbGo(40,'Equipe de Projetos')">👥 Equipe de Projetos</div>
   </div>
 </div>
 <div id="sbpanel_producao" style="display:none;position:fixed;left:52px;top:56px;bottom:0;width:260px;background:#fff;border-right:1px solid #e0e0e0;z-index:16;box-shadow:4px 0 16px rgba(0,0,0,0.1);overflow-y:auto">
@@ -1282,6 +1283,9 @@ table[style*="min-width:1606px"][style*="table-layout:fixed"] td:nth-child(4) * 
 
 <!-- TAB 3: PROJETOS (PDV + Gestão) -->
 <div class="panel" id="tab3">
+  <div class="proj-modos"><button id="projModoMesa" onclick="projSetModo('mesa')">▶ Minha mesa</button><button id="projModoQuadro" onclick="projSetModo('quadro')">📋 Quadro de PDVs</button></div>
+  <div id="projMesa" style="display:none"></div>
+  <div id="projQuadro">
   <div class="toolbar">
     <input type="text" id="buscaProjeto" placeholder="Buscar PDV, cliente ou setor..." oninput="renderProjetos()" style="flex:1;min-width:150px">
     <select id="filtroProjPDV" onchange="renderProjetos()"><option value="">Todos os PDVs</option></select>
@@ -1289,6 +1293,13 @@ table[style*="min-width:1606px"][style*="table-layout:fixed"] td:nth-child(4) * 
     <button class="btn" onclick="abrirMesclarPDVs()" style="background:#fce4ec;border-color:#f8bbd0;color:#ad1457" title="Unifica PDVs duplicados que têm o mesmo número">🔗 Mesclar PDVs duplicados</button>
   </div>
   <div id="listaProjetos"></div>
+  </div>
+</div>
+
+<!-- TAB 40: EQUIPE DE PROJETOS (gestão, tempo real) -->
+<div class="panel" id="tab40">
+  <h3 style="margin:0 0 14px">👥 Equipe de Projetos <small style="font-weight:500;color:var(--gray);font-size:12px">· tempo real</small></h3>
+  <div id="eqConteudo"><div class="empty">Carregando…</div></div>
 </div>
 
 <!-- TAB 4: LISTA DE MATERIAL -->
@@ -2570,6 +2581,75 @@ html body #tab39 .pt-tb thead th{position:static!important;top:auto!important}
 #tab39 .pt-leg{display:flex;flex-wrap:wrap;gap:12px;font-size:11.5px;color:var(--gray);padding:10px 16px}
 #tab39 .pt-leg i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:5px}
 #tab39 .pt-aw{color:#e65100;font-size:11px;margin-left:6px}
+
+/* ── Projetos: Minha mesa + Equipe de Projetos ── */
+#tab3 .proj-modos{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+#tab3 .proj-modos button{padding:9px 18px;border:1px solid var(--border);border-radius:10px;background:#fff;font-weight:600;font-size:13px;cursor:pointer;color:var(--gray)}
+#tab3 .proj-modos button.on{background:var(--green);color:#fff;border-color:var(--green)}
+#projMesa{max-width:720px;margin:0 auto}
+#projMesa .mesa-form,#projMesa .mesa-now,#projMesa .mesa-hoje{background:#fff;border:1px solid var(--border);border-radius:16px;padding:22px;box-shadow:0 2px 10px rgba(0,0,0,.05);margin-bottom:16px}
+#projMesa .mesa-h{font-size:18px;font-weight:700;color:var(--dark);margin-bottom:14px}
+#projMesa .mesa-h2{font-size:14px;color:var(--gray);margin-bottom:10px}
+#projMesa .mesa-h2 b{color:var(--dark);font-size:16px;margin-left:4px}
+#projMesa select{width:100%;padding:14px;font-size:16px;border:1.5px solid var(--border);border-radius:12px;background:#fff;color:var(--dark)}
+#projMesa .mesa-sel{margin:12px 0;padding:12px 14px;background:var(--green-pale);border-radius:12px;display:flex;flex-direction:column;gap:2px;font-size:14px;color:var(--dark)}
+#projMesa .mesa-sel span{color:var(--gray)}
+#projMesa .mesa-l{display:block;margin:14px 0 6px;font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--gray);font-weight:600}
+#projMesa .mesa-btn{flex:1;min-width:140px;padding:16px 20px;font-size:17px;font-weight:700;border:0;border-radius:14px;cursor:pointer;color:#fff;transition:transform .12s,filter .12s}
+#projMesa .mesa-btn:active{transform:scale(.97)}
+#projMesa .mesa-btn:disabled{opacity:.45;cursor:not-allowed}
+#projMesa .mesa-btn.go{background:linear-gradient(135deg,#2e9e5b,#1b7a44)}
+#projMesa .mesa-btn.pz{background:linear-gradient(135deg,#f5a524,#e08600)}
+#projMesa .mesa-btn.fim{background:linear-gradient(135deg,#0f6e8c,#0a566f)}
+#projMesa .mesa-btn.big{width:100%;margin-top:18px}
+#projMesa .mesa-now{text-align:center;border-top:5px solid #2e9e5b}
+#projMesa .mesa-now.pz{border-top-color:#f5a524;background:#fffaf0}
+#projMesa .mesa-chip{display:inline-block;padding:5px 14px;border-radius:20px;font-size:13px;font-weight:700;background:#e3f6ea;color:#1b7a44}
+#projMesa .mesa-now.pz .mesa-chip{background:#fff1d6;color:#b36b00}
+#projMesa .mesa-pdv{font-size:30px;font-weight:800;color:var(--dark);margin-top:12px;font-family:var(--sl-disp,inherit)}
+#projMesa .mesa-cli{font-size:16px;font-weight:600;color:var(--dark)}
+#projMesa .mesa-eqp{font-size:14px;color:var(--gray);margin-top:2px}
+#projMesa .mesa-timer{font-size:52px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--dark);margin:16px 0 2px;letter-spacing:1px}
+#projMesa .mesa-sub{font-size:13px;color:var(--gray)}
+#projMesa .mesa-acoes{display:flex;gap:12px;margin-top:20px;flex-wrap:wrap}
+#projMesa .mesa-motivos{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;margin-top:16px;padding-top:14px;border-top:1px dashed var(--border)}
+#projMesa .mesa-motivos span{font-size:13px;color:var(--gray);width:100%}
+#projMesa .mesa-motivos button{padding:11px 16px;border:1.5px solid #f5a524;background:#fff;border-radius:12px;font-size:14px;font-weight:600;cursor:pointer;color:#8a5200}
+#projMesa .mesa-lin{display:grid;grid-template-columns:1fr auto auto;gap:14px;padding:9px 0;border-top:1px solid #eef1f4;font-size:13.5px;color:var(--dark);align-items:center}
+#projMesa .mesa-lin small{color:var(--gray)}
+#projMesa .mesa-vazio,#tab40 .mesa-vazio{color:var(--gray);font-size:13px;padding:6px 0}
+#tab40 .eq-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+#tab40 .eq-kpis>div{background:#fff;border:1px solid var(--border);border-radius:14px;padding:14px 16px}
+#tab40 .eq-kpis b{display:block;font-size:26px;color:var(--dark)}
+#tab40 .eq-kpis b small{font-size:15px;color:var(--gray)}
+#tab40 .eq-kpis span{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--gray);font-weight:600}
+#tab40 .eq-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:14px;margin-bottom:16px}
+#tab40 .eq-card{background:#fff;border:1px solid var(--border);border-radius:16px;padding:16px;border-top:5px solid #b0bec5;box-shadow:0 2px 8px rgba(0,0,0,.05)}
+#tab40 .eq-card.ativo{border-top-color:#2e9e5b}
+#tab40 .eq-card.pausa{border-top-color:#f5a524;background:#fffcf5}
+#tab40 .eq-top{display:flex;align-items:center;gap:10px}
+#tab40 .eq-av{width:38px;height:38px;border-radius:50%;background:var(--green-pale);color:var(--green-dark);display:flex;align-items:center;justify-content:center;font-weight:700}
+#tab40 .eq-nm{font-weight:700;color:var(--dark)}
+#tab40 .eq-cg{font-size:11px;color:var(--gray)}
+#tab40 .eq-st{margin-left:auto;font-size:11px;font-weight:700;padding:4px 10px;border-radius:20px;background:#eceff1;color:#546e7a;white-space:nowrap}
+#tab40 .eq-st.ativo{background:#e3f6ea;color:#1b7a44}
+#tab40 .eq-st.pausa{background:#fff1d6;color:#b36b00}
+#tab40 .eq-now{margin:14px 0 8px;min-height:96px}
+#tab40 .eq-pdv{font-size:19px;font-weight:800;color:var(--dark)}
+#tab40 .eq-pdv small{font-size:12px;font-weight:600;color:var(--gray)}
+#tab40 .eq-eqp{font-size:12.5px;color:var(--gray)}
+#tab40 .eq-timer{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--dark);margin-top:6px}
+#tab40 .eq-sub{font-size:12px;color:var(--gray)}
+#tab40 .eq-livre{font-size:15px;font-weight:600;color:var(--gray);padding-top:14px}
+#tab40 .eq-al{background:#fff3e0;color:#b36b00;border-radius:8px;padding:6px 10px;font-size:12px;margin-bottom:8px}
+#tab40 .eq-kp{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;border-top:1px solid #eef1f4;padding-top:10px;text-align:center}
+#tab40 .eq-kp b{display:block;font-size:14px;color:var(--dark)}
+#tab40 .eq-kp span{font-size:10px;text-transform:uppercase;color:var(--gray);letter-spacing:.3px}
+#tab40 .eq-ev{display:grid;grid-template-columns:48px 20px 1fr;gap:8px;padding:6px 0;border-top:1px solid #eef1f4;font-size:13px;color:var(--dark)}
+#tab40 .eq-ev span{color:var(--gray);font-variant-numeric:tabular-nums}
+#tab40 .eq-ev em{font-style:normal}
+#tab40 .eq-rod{text-align:center;font-size:11px;color:var(--gray);margin-top:10px}
+@media(max-width:640px){#projMesa .mesa-timer{font-size:44px}#projMesa .mesa-btn{min-width:100%}}
 #tab39 .pt-foot{position:sticky;bottom:0;padding-right:170px !important;background:rgba(255,255,255,.97);border:1px solid var(--border);border-radius:12px;padding:12px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:14px;box-shadow:0 -2px 10px rgba(0,0,0,.07)}
 </style>
   <div style="margin-bottom:16px">
@@ -5625,7 +5705,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-28 · build 493';
+const APP_BUILD='2026-11-28 · build 494';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -7763,7 +7843,7 @@ async function deletarPDV(id){
 // saber que isso não junta os dois). Todas as tabelas que guardam pdv_id
 // precisam ser atualizadas pra apontar pro PDV escolhido como "principal".
 // ═══════════════════════════════════════════
-const TABELAS_COM_PDV_ID=['ordens_producao','pecas_projeto','produtos_pdv','setores_pdv','estoque_movimentacoes','contas_receber','desenhos_recebidos','entradas_nfe'];
+const TABELAS_COM_PDV_ID=['ordens_producao','pecas_projeto','sessoes_trabalho','produtos_pdv','setores_pdv','estoque_movimentacoes','contas_receber','desenhos_recebidos','entradas_nfe'];
 
 function abrirMesclarPDVs(){
   const grupos={};
@@ -13524,6 +13604,7 @@ function renderProjetos(){
   const filtroPDV=document.getElementById('filtroProjPDV')?.value||'';
   const div=document.getElementById('listaProjetos');
   if(!div) return;
+  if(_projAplicaModo()){ renderMesa(); return; } // "Minha mesa": tela simples (PDV → iniciar / pausar / finalizar)
 
   const btnNovoPDV=document.getElementById('btnNovoPDV');
   if(btnNovoPDV) btnNovoPDV.style.display=isProjetista()?'none':'flex';
@@ -13792,7 +13873,7 @@ const timers={};
 function iniciarTimer(pecaId, iniciadoEm, elId){
   const key=elId||('timer_'+pecaId);
   if(timers[key]) clearInterval(timers[key]);
-  const inicio=iniciadoEm?new Date(iniciadoEm).getTime():Date.now();
+  const inicio=iniciadoEm?(_eqTs(iniciadoEm)||Date.now()):Date.now();
   const atualizar=()=>{
     const el=document.getElementById(key);
     if(!el){clearInterval(timers[key]);return;}
@@ -14114,6 +14195,325 @@ async function reabrirPeca(id){
     showToast('Peça reaberta!'); await loadAll();
   }catch(e){showToast('Não foi possível concluir a operação. Tente novamente.','err');}
 }
+
+// ===== MINHA MESA (projetista) + EQUIPE DE PROJETOS (visão da gestão) =====
+// Fluxo do projetista: escolhe o PDV (cliente + equipamento) → Iniciar → Pausar (almoço, banheiro…) → Finalizar.
+// Cada bloco de trabalho é uma linha em sessoes_trabalho (pdv_id, peca_id opcional, pausas[] com motivo).
+// O painel da gestão (tab 40) lê essas mesmas linhas e se atualiza sozinho.
+
+// Horários vêm do banco como "timestamp sem fuso" (dígitos em UTC, sem o 'Z'). Sem o 'Z' o navegador lê como
+// horário local e erra em 3 h — por isso todo horário de sessão passa por aqui.
+function _eqTs(s){
+  if(!s) return NaN;
+  let t=String(s).trim().replace(' ','T');
+  if(!/(Z|[+-]\d\d(:?\d\d)?)$/.test(t)) t+='Z';
+  return new Date(t).getTime();
+}
+function _eqNorm(s){ return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim(); }
+function _eqMesmoNome(a,b){
+  const x=_eqNorm(a), y=_eqNorm(b); if(!x||!y) return false;
+  if(x===y) return true;
+  return x.split(' ')[0]===y.split(' ')[0] && (x.split(' ').length===1||y.split(' ').length===1);
+}
+function _eqHMS(sec){ sec=Math.max(0,Math.floor(sec)); const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60; return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0'); }
+function _eqDur(sec){ sec=Math.max(0,Math.round(sec/60)); const h=Math.floor(sec/60),m=sec%60; return h?(h+'h '+String(m).padStart(2,'0')+'min'):(m+'min'); }
+function _eqHora(ts){ if(isNaN(ts)) return '—'; return new Date(ts).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}); }
+function _eqInicioDia(){ const d=new Date(); d.setHours(0,0,0,0); return d.getTime(); }
+function _eqInicioSemana(){ const d=new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate()-((d.getDay()+6)%7)); return d.getTime(); }
+
+// Segundos efetivamente trabalhados (tempo total menos as pausas), entre ini/fim opcionais.
+function _sessNetSec(s,agora,de,ate){
+  const ini0=_eqTs(s.iniciado_em); if(isNaN(ini0)) return 0;
+  const fimReal=s.finalizado_em?_eqTs(s.finalizado_em):agora;
+  const ini=Math.max(ini0,de||0), fim=Math.min(fimReal,ate||Infinity);
+  if(fim<=ini) return 0;
+  let pausado=0;
+  const ps=Array.isArray(s.pausas)?s.pausas:[];
+  if(ps.length){
+    ps.forEach(p=>{
+      const a=_eqTs(p.em); if(isNaN(a)) return;
+      const b=p.fim?_eqTs(p.fim):(s.status==='pausado'?agora:fimReal);
+      pausado+=Math.max(0,Math.min(b,fim)-Math.max(a,ini));
+    });
+  } else if(s.status==='pausado' && s.pausado_em){
+    pausado=Math.max(0,fim-Math.max(_eqTs(s.pausado_em),ini));
+  }
+  return Math.max(0,Math.round((fim-ini-pausado)/1000));
+}
+function _sessPausaAtual(s){ const ps=Array.isArray(s.pausas)?s.pausas:[]; const u=ps[ps.length-1]; return (u&&!u.fim)?u:null; }
+
+// Sessão "viva" de uma pessoa: ativa/pausada e, se ligada a uma peça, que a peça não esteja concluída.
+function _sessAberta(lista,nome){
+  const v=(lista||[]).filter(s=>(s.status==='ativo'||s.status==='pausado') && _eqMesmoNome(s.usuario,nome) && !(s.peca_id && (pecasProjeto.find(p=>p.id===s.peca_id)||{}).status==='concluido'));
+  v.sort((a,b)=>_eqTs(b.iniciado_em)-_eqTs(a.iniciado_em));
+  return v[0]||null;
+}
+
+// Cronômetros na tela: um único relógio de 1 s atualiza todos os [data-tick].
+const _tickSess={};
+let _tickInt=null;
+function _tickIniciar(){
+  if(_tickInt) return;
+  _tickInt=setInterval(()=>{
+    const agora=Date.now();
+    document.querySelectorAll('[data-tick]').forEach(el=>{
+      const k=el.dataset.tick, s=_tickSess[el.dataset.sid];
+      if(k==='net'&&s) el.textContent=_eqHMS(_sessNetSec(s,agora));
+      else if(k==='pausa'){ const a=_eqTs(el.dataset.ini); if(!isNaN(a)) el.textContent=_eqHMS((agora-a)/1000); }
+    });
+  },1000);
+}
+
+// ---------- Minha mesa ----------
+let _mesaModo=null, _mesaPdv='', _mesaPeca='', _mesaBusy=false, _mesaMotivosAberto=false;
+
+function _projModoPadrao(){
+  const c=_eqNorm(usuarioLogado&&(usuarioLogado.cargo||String(usuarioLogado.perfil||'').split('|')[0]));
+  return (isProjetista()||c.includes('chefe')||c.includes('projetista'))?'mesa':'quadro';
+}
+function projSetModo(m){ _mesaModo=m; renderProjetos(); }
+
+function _projAplicaModo(){
+  if(!_mesaModo) _mesaModo=_projModoPadrao();
+  const mesa=_mesaModo==='mesa';
+  const q=document.getElementById('projQuadro'), m=document.getElementById('projMesa');
+  if(q) q.style.display=mesa?'none':'';
+  if(m) m.style.display=mesa?'':'none';
+  const b1=document.getElementById('projModoMesa'), b2=document.getElementById('projModoQuadro');
+  if(b1) b1.classList.toggle('on',mesa);
+  if(b2) b2.classList.toggle('on',!mesa);
+  return mesa;
+}
+
+function renderMesa(){
+  const el=document.getElementById('projMesa'); if(!el||!usuarioLogado) return;
+  _tickIniciar();
+  const agora=Date.now();
+  const nome=usuarioLogado.nome;
+  const s=_sessAberta(sessoesTrab,nome);
+  const pdvDe=x=>pdvs.find(p=>p.id===(x.pdv_id||(pecasProjeto.find(pc=>pc.id===x.peca_id)||{}).pdv_id));
+  let html='';
+  if(s){
+    const pdv=pdvDe(s)||{}, peca=pecasProjeto.find(p=>p.id===s.peca_id);
+    const pausado=s.status==='pausado', pa=_sessPausaAtual(s);
+    _tickSess[s.id]=s;
+    html+=`<div class="mesa-now ${pausado?'pz':'ok'}">
+      <div class="mesa-chip">${pausado?'⏸ Em pausa'+(s.motivo_pausa?' — '+_pEsc(s.motivo_pausa):''):'● Trabalhando agora'}</div>
+      <div class="mesa-pdv">${_pEsc(pdv.numero||'PDV')}</div>
+      <div class="mesa-cli">${_pEsc(pdv.cliente||'')}</div>
+      <div class="mesa-eqp">${_pEsc(pdv.equipamento||'')}${peca?` · <b>${_pEsc(peca.nome||'')}</b>${peca.numero_desenho?' ('+_pEsc(peca.numero_desenho)+')':''}`:''}</div>
+      <div class="mesa-timer" data-tick="net" data-sid="${s.id}">${_eqHMS(_sessNetSec(s,agora))}</div>
+      <div class="mesa-sub">tempo trabalhado · iniciou às ${_eqHora(_eqTs(s.iniciado_em))}${pausado&&pa?` · pausa há <span data-tick="pausa" data-ini="${_pEsc(pa.em)}">${_eqHMS((agora-_eqTs(pa.em))/1000)}</span>`:''}</div>
+      <div class="mesa-acoes">
+        ${pausado
+          ? `<button class="mesa-btn go" onclick="mesaRetomar('${s.id}')">▶ Retomar</button>`
+          : `<button class="mesa-btn pz" onclick="mesaTogglePausa()">⏸ Pausar</button>`}
+        <button class="mesa-btn fim" onclick="mesaFinalizar('${s.id}')">✔ Finalizar</button>
+      </div>
+      ${(!pausado&&_mesaMotivosAberto)?`<div class="mesa-motivos"><span>Pausar para:</span>
+        ${['Almoço','Banheiro','Reunião','Outro'].map(mo=>`<button onclick="mesaPausar('${s.id}','${mo}')">${{'Almoço':'🍽','Banheiro':'🚻','Reunião':'👥','Outro':'⋯'}[mo]} ${mo}</button>`).join('')}
+      </div>`:''}
+    </div>`;
+  } else {
+    const lista=_pdvsOrdenadosProj();
+    const pdvSel=pdvs.find(p=>p.id===_mesaPdv);
+    const pecas=_mesaPdv?pecasProjeto.filter(p=>p.pdv_id===_mesaPdv&&p.status!=='concluido'):[];
+    html+=`<div class="mesa-form">
+      <div class="mesa-h">Em qual projeto você vai trabalhar?</div>
+      <select id="mesaPdv" onchange="_mesaPdv=this.value;_mesaPeca='';renderMesa()">
+        <option value="">Escolha o PDV (cliente e equipamento)…</option>
+        ${lista.map(p=>`<option value="${p.id}" ${p.id===_mesaPdv?'selected':''}>${_pEsc(p.numero)}${p.cliente?' — '+_pEsc(p.cliente):''}${p.equipamento?' — '+_pEsc(p.equipamento):''}</option>`).join('')}
+      </select>
+      ${pdvSel?`<div class="mesa-sel"><b>${_pEsc(pdvSel.cliente||'')}</b><span>${_pEsc(pdvSel.equipamento||'')}</span></div>`:''}
+      ${(pdvSel&&pecas.length)?`<label class="mesa-l">Peça (opcional)</label>
+        <select id="mesaPeca" onchange="_mesaPeca=this.value">
+          <option value="">Projeto geral do PDV</option>
+          ${pecas.map(p=>`<option value="${p.id}" ${p.id===_mesaPeca?'selected':''}>${_pEsc(p.nome||'')}${p.numero_desenho?' — '+_pEsc(p.numero_desenho):''}</option>`).join('')}
+        </select>`:''}
+      <button class="mesa-btn go big" ${pdvSel?'':'disabled'} onclick="mesaIniciar()">▶ Iniciar</button>
+    </div>`;
+  }
+  // Resumo de hoje
+  const hoje0=_eqInicioDia();
+  const blocos=sessoesTrab.filter(x=>_eqMesmoNome(x.usuario,nome)&&_eqTs(x.iniciado_em)>=hoje0).sort((a,b)=>_eqTs(b.iniciado_em)-_eqTs(a.iniciado_em));
+  const totalHoje=blocos.reduce((t,x)=>t+_sessNetSec(x,agora,hoje0),0);
+  html+=`<div class="mesa-hoje"><div class="mesa-h2">Hoje <b>${_eqDur(totalHoje)}</b> trabalhados</div>
+    ${blocos.length?blocos.map(x=>{ const p=pdvDe(x)||{}; const ab=(x.status==='ativo'||x.status==='pausado');
+      return `<div class="mesa-lin"><span>${_pEsc(p.numero||'—')} <small>${_pEsc(p.cliente||'')}</small></span><span>${_eqHora(_eqTs(x.iniciado_em))}–${ab?'…':_eqHora(_eqTs(x.finalizado_em))}</span><b>${_eqDur(_sessNetSec(x,agora))}</b></div>`;}).join(''):'<div class="mesa-vazio">Nenhum trabalho registrado hoje ainda.</div>'}
+  </div>`;
+  el.innerHTML=html;
+}
+
+function mesaTogglePausa(){ _mesaMotivosAberto=!_mesaMotivosAberto; renderMesa(); }
+
+function _mesaMesclar(row){
+  if(!row) return;
+  const i=sessoesTrab.findIndex(x=>x.id===row.id);
+  if(i>=0) sessoesTrab[i]=row; else sessoesTrab.unshift(row);
+}
+async function _mesaExec(fn){
+  if(_mesaBusy) return; _mesaBusy=true;
+  try{ await fn(); }
+  catch(e){ console.error(e); showToast('Não foi possível concluir. Tente novamente.','err'); }
+  finally{ _mesaBusy=false; renderMesa(); }
+}
+
+async function mesaIniciar(){
+  if(!_mesaPdv){ showToast('Escolha o PDV primeiro','err'); return; }
+  await _mesaExec(async()=>{
+    const nome=usuarioLogado.nome;
+    // Evita dois trabalhos abertos ao mesmo tempo (ex.: outra janela/aba do mesmo usuário).
+    const abertas=await api('GET','sessoes_trabalho','',`?usuario=eq.${encodeURIComponent(nome)}&status=in.(ativo,pausado)&select=id,peca_id,status,pdv_id,iniciado_em,usuario,pausas,pausado_em,motivo_pausa,finalizado_em`);
+    const vivas=abertas.filter(x=>!(x.peca_id&&(pecasProjeto.find(p=>p.id===x.peca_id)||{}).status==='concluido'));
+    if(vivas.length){ vivas.forEach(_mesaMesclar); showToast('Você já tem um trabalho em andamento','err'); return; }
+    const peca=_mesaPeca||null;
+    const [row]=await api('POST','sessoes_trabalho',{usuario:nome,pdv_id:_mesaPdv,peca_id:peca,iniciado_em:new Date().toISOString(),status:'ativo',pausas:[]});
+    _mesaMesclar(row);
+    if(peca){ await api('PATCH','pecas_projeto',{status:'trabalhando',responsavel:nome},`?id=eq.${peca}`); const pc=pecasProjeto.find(p=>p.id===peca); if(pc){ pc.status='trabalhando'; pc.responsavel=nome; } }
+    _mesaMotivosAberto=false; _mesaPeca='';
+    showToast('Trabalho iniciado');
+  });
+}
+
+async function mesaPausar(id,motivo){
+  await _mesaExec(async()=>{
+    const s=sessoesTrab.find(x=>x.id===id); if(!s) return;
+    const agora=new Date().toISOString();
+    const pausas=[...(Array.isArray(s.pausas)?s.pausas:[]),{em:agora,fim:null,motivo}];
+    const [row]=await api('PATCH','sessoes_trabalho',{status:'pausado',pausado_em:agora,motivo_pausa:motivo,pausas},`?id=eq.${id}`);
+    _mesaMesclar(row);
+    if(s.peca_id){ await api('PATCH','pecas_projeto',{status:'pausado'},`?id=eq.${s.peca_id}`); const pc=pecasProjeto.find(p=>p.id===s.peca_id); if(pc) pc.status='pausado'; }
+    _mesaMotivosAberto=false;
+    showToast('Pausado — '+motivo);
+  });
+}
+
+async function mesaRetomar(id){
+  await _mesaExec(async()=>{
+    const s=sessoesTrab.find(x=>x.id===id); if(!s) return;
+    const agora=new Date().toISOString();
+    const pausas=(Array.isArray(s.pausas)?s.pausas:[]).map((p,i,a)=>(i===a.length-1&&!p.fim)?{...p,fim:agora}:p);
+    const [row]=await api('PATCH','sessoes_trabalho',{status:'ativo',pausado_em:null,motivo_pausa:null,pausas},`?id=eq.${id}`);
+    _mesaMesclar(row);
+    if(s.peca_id){ await api('PATCH','pecas_projeto',{status:'trabalhando'},`?id=eq.${s.peca_id}`); const pc=pecasProjeto.find(p=>p.id===s.peca_id); if(pc) pc.status='trabalhando'; }
+    showToast('Trabalho retomado');
+  });
+}
+
+async function mesaFinalizar(id){
+  const s=sessoesTrab.find(x=>x.id===id); if(!s) return;
+  // Com peça: usa a tela de finalização que já existe (conclui a peça e lança a lista de material).
+  if(s.peca_id){ abrirFinalizarTrabalho(s.peca_id); return; }
+  if(!await uiConfirm('Finalizar este trabalho?')) return;
+  await _mesaExec(async()=>{
+    const agora=new Date().toISOString();
+    const pausas=(Array.isArray(s.pausas)?s.pausas:[]).map((p,i,a)=>(i===a.length-1&&!p.fim)?{...p,fim:agora}:p);
+    const [row]=await api('PATCH','sessoes_trabalho',{status:'finalizado',finalizado_em:agora,pausado_em:null,pausas},`?id=eq.${id}`);
+    _mesaMesclar(row);
+    _mesaMotivosAberto=false;
+    showToast('Trabalho finalizado');
+  });
+}
+
+// ---------- Equipe de Projetos (gestão, tempo real) ----------
+const _eq={usuarios:[],sess:[],ult:0,carregando:false,timer:null};
+
+async function equipeProjInit(){
+  await equipeProjAtualizar(true);
+  if(!_eq.timer) _eq.timer=setInterval(()=>{
+    const t=document.getElementById('tab40');
+    if(t&&t.classList.contains('active')&&!document.hidden) equipeProjAtualizar(false);
+  },10000);
+}
+async function equipeProjAtualizar(forcaUsuarios){
+  if(_eq.carregando) return; _eq.carregando=true;
+  try{
+    const sem=new Date(_eqInicioSemana()).toISOString();
+    const [us,ss]=await Promise.all([
+      (forcaUsuarios||!_eq.usuarios.length||Date.now()-_eq.ult>120000)?api('GET','usuarios','','?select=id,nome,email,cargo,perfil,ativo&order=nome.asc'):Promise.resolve(_eq.usuarios),
+      api('GET','sessoes_trabalho','',`?or=(status.in.(ativo,pausado),iniciado_em.gte.${sem})&order=iniciado_em.desc&limit=800`)
+    ]);
+    if(us!==_eq.usuarios){ _eq.usuarios=us; _eq.ult=Date.now(); }
+    _eq.sess=ss;
+    const el=document.getElementById('eqConteudo'); const rolando=el?el.scrollTop:0;
+    renderEquipeProj();
+  }catch(e){
+    console.warn('equipe projetos:',e);
+    const el=document.getElementById('eqConteudo'); if(el&&!_eq.sess.length) el.innerHTML='<div class="empty">Não foi possível carregar agora. Tente de novo em instantes.</div>';
+  }finally{ _eq.carregando=false; }
+}
+function _eqEhProjetista(u){
+  const c=_eqNorm(u.cargo||String(u.perfil||'').split('|')[0]);
+  return u.ativo!==false && (c.includes('projet')||c.includes('chefe'));
+}
+function renderEquipeProj(){
+  const el=document.getElementById('eqConteudo'); if(!el) return;
+  _tickIniciar();
+  const agora=Date.now(), hoje0=_eqInicioDia(), sem0=_eqInicioSemana();
+  const membros=_eq.usuarios.filter(_eqEhProjetista);
+  const sessoesDe=n=>_eq.sess.filter(s=>_eqMesmoNome(s.usuario,n));
+  const pdvDe=x=>pdvs.find(p=>p.id===(x.pdv_id||(pecasProjeto.find(pc=>pc.id===x.peca_id)||{}).pdv_id))||{};
+  const cards=membros.map(u=>{
+    const mine=sessoesDe(u.nome);
+    const s=_sessAberta(mine,u.nome);
+    const estado=!s?'livre':(s.status==='pausado'?'pausa':'ativo');
+    const netHoje=mine.reduce((t,x)=>t+_sessNetSec(x,agora,hoje0),0);
+    const netSem=mine.reduce((t,x)=>t+_sessNetSec(x,agora,sem0),0);
+    const fin=new Set(mine.filter(x=>x.status==='finalizado'&&_eqTs(x.finalizado_em)>=hoje0&&x.peca_id).map(x=>x.peca_id)).size;
+    const fila=pecasProjeto.filter(p=>p.status==='aguardando'&&_eqMesmoNome(p.responsavel,u.nome)).length;
+    const ult=mine.map(x=>_eqTs(x.finalizado_em||x.pausado_em||x.iniciado_em)).filter(n=>!isNaN(n)).sort((a,b)=>b-a)[0];
+    let agoraHtml='';
+    let alerta='';
+    if(s){
+      _tickSess[s.id]=s;
+      const p=pdvDe(s), peca=pecasProjeto.find(x=>x.id===s.peca_id), pa=_sessPausaAtual(s);
+      agoraHtml=`<div class="eq-pdv">${_pEsc(p.numero||'—')} <small>${_pEsc(p.cliente||'')}</small></div>
+        <div class="eq-eqp">${_pEsc(p.equipamento||'')}${peca?' · '+_pEsc(peca.nome||''):''}</div>
+        <div class="eq-timer" data-tick="net" data-sid="${s.id}">${_eqHMS(_sessNetSec(s,agora))}</div>
+        <div class="eq-sub">${s.status==='pausado'?`pausa${s.motivo_pausa?' ('+_pEsc(s.motivo_pausa)+')':''} há <span data-tick="pausa" data-ini="${_pEsc(pa?pa.em:s.pausado_em)}">${_eqHMS((agora-_eqTs(pa?pa.em:s.pausado_em))/1000)}</span>`:'desde '+_eqHora(_eqTs(s.iniciado_em))}</div>`;
+      if(s.status==='pausado'){ const dur=(agora-_eqTs(pa?pa.em:s.pausado_em))/60000; if(dur>75) alerta=`⚠ Pausado há ${_eqDur(dur*60)}`; }
+      else if((agora-_eqTs(s.iniciado_em))/3600000>9) alerta='⚠ Sessão aberta há muito tempo — confira se esqueceu de finalizar';
+    } else {
+      agoraHtml=`<div class="eq-livre">Sem trabalho em andamento</div><div class="eq-sub">${ult?'última atividade às '+_eqHora(ult):'sem atividade esta semana'}</div>`;
+      const h=new Date().getHours(), dow=new Date().getDay();
+      if(fila>0&&dow>=1&&dow<=5&&h>=8&&h<17) alerta=`⚠ Livre com ${fila} peça(s) na fila`;
+    }
+    const ini=_pEsc((u.nome||'?').trim().charAt(0).toUpperCase());
+    return `<div class="eq-card ${estado}">
+      <div class="eq-top"><div class="eq-av">${ini}</div><div><div class="eq-nm">${_pEsc(u.nome)}</div><div class="eq-cg">${_pEsc(u.cargo||'')}</div></div>
+        <span class="eq-st ${estado}">${estado==='ativo'?'● Trabalhando':estado==='pausa'?'⏸ Pausado':'○ Livre'}</span></div>
+      <div class="eq-now">${agoraHtml}</div>
+      ${alerta?`<div class="eq-al">${alerta}</div>`:''}
+      <div class="eq-kp"><div><b>${_eqDur(netHoje)}</b><span>hoje</span></div><div><b>${_eqDur(netSem)}</b><span>na semana</span></div><div><b>${fin}</b><span>peças hoje</span></div><div><b>${fila}</b><span>na fila</span></div></div>
+    </div>`;
+  });
+  const ativos=membros.filter(u=>{const s=_sessAberta(sessoesDe(u.nome),u.nome);return s&&s.status==='ativo';}).length;
+  const pausados=membros.filter(u=>{const s=_sessAberta(sessoesDe(u.nome),u.nome);return s&&s.status==='pausado';}).length;
+  const totHoje=membros.reduce((t,u)=>t+sessoesDe(u.nome).reduce((a,x)=>a+_sessNetSec(x,agora,hoje0),0),0);
+  // Atividade recente (hoje)
+  const ev=[];
+  _eq.sess.forEach(x=>{
+    if(!membros.some(u=>_eqMesmoNome(u.nome,x.usuario))) return;
+    const p=pdvDe(x); const rot=(p.numero||'—')+(p.cliente?' · '+p.cliente:'');
+    const a=_eqTs(x.iniciado_em); if(a>=hoje0) ev.push({t:a,ic:'▶',tx:`${x.usuario} iniciou ${rot}`});
+    (Array.isArray(x.pausas)?x.pausas:[]).forEach(pa=>{ const b=_eqTs(pa.em); if(b>=hoje0) ev.push({t:b,ic:'⏸',tx:`${x.usuario} pausou${pa.motivo?' ('+pa.motivo+')':''}`}); const c=pa.fim?_eqTs(pa.fim):NaN; if(!isNaN(c)&&c>=hoje0) ev.push({t:c,ic:'↻',tx:`${x.usuario} retomou ${rot}`}); });
+    const f=_eqTs(x.finalizado_em); if(!isNaN(f)&&f>=hoje0) ev.push({t:f,ic:'✔',tx:`${x.usuario} finalizou ${rot}`});
+  });
+  ev.sort((a,b)=>b.t-a.t);
+  el.innerHTML=`
+    <div class="eq-kpis">
+      <div><b>${ativos}<small>/${membros.length}</small></b><span>trabalhando agora</span></div>
+      <div><b>${pausados}</b><span>em pausa</span></div>
+      <div><b>${membros.length-ativos-pausados}</b><span>livres</span></div>
+      <div><b>${_eqDur(totHoje)}</b><span>trabalhados hoje (equipe)</span></div>
+    </div>
+    ${membros.length?`<div class="eq-grid">${cards.join('')}</div>`:'<div class="empty">Nenhum projetista cadastrado. Cadastre os usuários com o cargo "Projetista" ou "Chefe de Projeto".</div>'}
+    <div class="card eq-feed"><h3>🕒 Atividade de hoje</h3>
+      ${ev.length?ev.slice(0,15).map(e=>`<div class="eq-ev"><span>${_eqHora(e.t)}</span><i>${e.ic}</i><em>${_pEsc(e.tx)}</em></div>`).join(''):'<div class="mesa-vazio">Nenhuma atividade registrada hoje.</div>'}
+    </div>
+    <div class="eq-rod">Atualiza sozinho a cada 10 segundos · ${new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}</div>`;
+}
+// ===== FIM MINHA MESA / EQUIPE DE PROJETOS =====
 
 // ===== LISTA DE MATERIAL =====
 function renderListaMaterial(){
@@ -17073,6 +17473,7 @@ function renderConteudoAba(n){
   if(n===31) { if(typeof custoProdInit==='function') custoProdInit(); }
   if(n===38) { renderRetrabalhoAnalise(); }
   if(n===39) { pontoInit(); }
+  if(n===40) { equipeProjInit(); }
   if(n===32) { if(typeof pesosInit==='function') pesosInit(); }
   if(n===35) { if(typeof fundidosInit==='function') fundidosInit(); }
   if(n===34) { if(typeof renderOperadoresTerceirizados==='function') renderOperadoresTerceirizados(); }
@@ -17234,12 +17635,16 @@ function isAprovador(){
   return false;
 }
 
+// Cargo exatamente "Projetista" (sem acento/maiúsculas) = perfil de projetista. Os e-mails antigos continuam valendo.
+function _cargoNorm(){
+  return String(usuarioLogado&&(usuarioLogado.cargo||String(usuarioLogado.perfil||'').split('|')[0])||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+}
 function isProjeto(){
-  return usuarioLogado&&['projeto@sloleos.com.br','projetista1@sloleos.com.br','projetista2@sloleos.com.br'].includes(usuarioLogado.email);
+  return !!usuarioLogado&&(['projeto@sloleos.com.br','projetista1@sloleos.com.br','projetista2@sloleos.com.br'].includes(usuarioLogado.email)||_cargoNorm()==='projetista');
 }
 
 function isProjetista(){
-  return usuarioLogado&&['projetista1@sloleos.com.br','projetista2@sloleos.com.br'].includes(usuarioLogado.email);
+  return !!usuarioLogado&&(['projetista1@sloleos.com.br','projetista2@sloleos.com.br'].includes(usuarioLogado.email)||_cargoNorm()==='projetista');
 }
 
 function isPerfilSimplificadoCI(){
@@ -17269,6 +17674,7 @@ const MODULOS_SISTEMA = [
   {id:'admin',      label:'⚙️ Administração',        tab:18},
   {id:'epi',        label:'🦺 Controle EPI',           tab:29},
   {id:'expedicao',  label:'📦 Expedição',             tab:36},
+  {id:'equipe_proj', label:'👥 Equipe de Projetos',   tab:40},
   {id:'central_pendencias', label:'✨ Central de Pendências', tab:0},
 ];
 
@@ -17279,7 +17685,9 @@ const MODULOS_SISTEMA = [
 const GRUPOS_PERMISSAO = [
   {id:'g_compras',    label:'Compras',    icon:'🛒', cor:'#1565c0', modulos:['compras','cotacoes','compint','envio']},
   {id:'g_producao',   label:'Produção',   icon:'🏭', cor:'#558b2f', modulos:['producao','desenhos']},
-  {id:'g_vendas',     label:'Vendas',     icon:'🏷️', cor:'#6a1b9a', modulos:['pdv','clientes','fiscal','projetos','material']},
+  {id:'g_vendas',     label:'Vendas',     icon:'🏷️', cor:'#6a1b9a', modulos:['pdv','clientes','fiscal']},
+  {id:'g_projetos',   label:'Projetos',   icon:'🎯', cor:'#2e7d32', modulos:['projetos','material']},
+  {id:'g_equipe_proj',label:'Painel da Equipe de Projetos', icon:'👥', cor:'#0f6e8c', modulos:['equipe_proj']},
   {id:'g_financeiro', label:'Financeiro', icon:'💰', cor:'#c62828', modulos:['financeiro','receber','fluxo']},
   {id:'g_estoque',    label:'Estoque',    icon:'📦', cor:'#00695c', modulos:['estoque','requisicoes','admin']},
   {id:'g_epi',        label:'EPI',        icon:'🦺', cor:'#e65100', modulos:['epi']},
@@ -17317,6 +17725,7 @@ function getPermissoesUsuario(u){
 const GRUPO_TABS = {
   compras:    [1,2,24,33],
   projetos:   [3],
+  equipe_proj:[40],
   material:   [4],
   producao:   [5,27,28,31,32,34],
   cotacoes:   [6,7],
@@ -17342,7 +17751,7 @@ const TAB_GRUPO_SIDEBAR = {
   //                   Compras Internas(9), Enviar Cotação(10), Pedido de Compra(15)
   1:'compras',2:'compras',6:'compras',7:'compras',9:'compras',10:'compras',15:'compras',24:'compras',
   // sbpanel_projetos: Projetos/PDVs(3), Lista de Material(4)
-  3:'projetos',4:'projetos',
+  3:'projetos',4:'projetos',40:'projetos',
   // sbpanel_producao: Ordens(5), Histórico de Tempos(27)
   5:'producao',27:'producao',28:'producao',31:'producao',32:'producao',34:'producao',37:'producao',
   // sbpanel_vendas: Clientes(14), PDV(13), Fiscal/NF-e(12)
