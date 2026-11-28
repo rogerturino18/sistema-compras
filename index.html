@@ -1285,9 +1285,10 @@ table[style*="min-width:1606px"][style*="table-layout:fixed"] td:nth-child(4) * 
 
 <!-- TAB 3: PROJETOS (PDV + Gestão) -->
 <div class="panel" id="tab3">
-  <div class="proj-modos"><button id="projModoMesa" onclick="projSetModo('mesa')">▶ Minha mesa</button><button id="projModoQuadro" onclick="projSetModo('quadro')">📋 Quadro de PDVs</button><button id="projModoDesenhos" onclick="projSetModo('desenhos')">📐 Desenhos</button></div>
+  <div class="proj-modos"><button id="projModoMesa" onclick="projSetModo('mesa')">▶ Minha mesa</button><button id="projModoQuadro" onclick="projSetModo('quadro')">📋 Quadro de PDVs</button><button id="projModoDesenhos" onclick="projSetModo('desenhos')">📐 Desenhos</button><button id="projModoPainel" onclick="projSetModo('painel')">📈 Painel</button></div>
   <div id="projMesa" style="display:none"></div>
   <div id="projDesenhos" style="display:none"></div>
+  <div id="projPainel" style="display:none"></div>
   <div id="projQuadro">
   <div class="toolbar">
     <input type="text" id="buscaProjeto" placeholder="Buscar PDV, cliente ou setor..." oninput="renderProjetos()" style="flex:1;min-width:150px">
@@ -2868,6 +2869,55 @@ html body #projDesenhos thead th{position:static!important;top:auto!important}
 @keyframes slfxCard{0%{opacity:0;transform:translateY(18px) scale(.95)}12%{opacity:1;transform:none}85%{opacity:1}100%{opacity:0;transform:translateY(-8px)}}
 .slfx-conf{position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:99991;pointer-events:none}
 @media(prefers-reduced-motion:reduce){.slfx{display:none!important}}
+/* ===== Painel de Projetos ===== */
+#projPainel .pnl-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-bottom:14px}
+#projPainel .pnl-kpis>div{background:#fff;border:1px solid var(--border);border-radius:14px;padding:12px 16px}
+#projPainel .pnl-kpis b{display:block;font-size:26px;color:var(--dark)}
+#projPainel .pnl-kpis .k-r b{color:#e53935}#projPainel .pnl-kpis .k-a b{color:#d98200}
+#projPainel .pnl-kpis span{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--gray);font-weight:600}
+#projPainel .pnl-graf{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px;margin-bottom:18px}
+#projPainel .pnl-box{background:#fff;border:1px solid var(--border);border-radius:16px;padding:14px 16px}
+#projPainel .pnl-box h4{margin:0 0 10px;font-size:14px;color:var(--dark)}
+#projPainel .pnl-dn{display:flex;align-items:center;gap:14px}
+#projPainel .pnl-dn svg{width:128px;flex:none}
+#projPainel .pnl-c1{font-size:24px;font-weight:800;fill:#263238}#projPainel .pnl-c2{font-size:9px;fill:#78909c;text-transform:uppercase}
+#projPainel .pnl-dn ul{list-style:none;margin:0;padding:0;font-size:13px;color:var(--dark);display:flex;flex-direction:column;gap:5px}
+#projPainel .pnl-dn li{display:flex;align-items:center;gap:7px}
+#projPainel .pnl-dn li i,#projPainel .pnl-cnt i{width:10px;height:10px;border-radius:3px;display:inline-block;flex:none}
+#projPainel .pnl-dn li b{margin-left:auto;padding-left:8px}
+#projPainel .pnl-hb{display:grid;grid-template-columns:90px 1fr 52px;gap:8px;align-items:center;font-size:13px;margin-bottom:8px}
+#projPainel .pnl-hb div{background:#eceff1;border-radius:6px;height:12px;overflow:hidden}
+#projPainel .pnl-hb div i{display:block;height:100%;background:#0f6e8c;border-radius:6px}
+#projPainel .pnl-hb b{text-align:right}
+#projPainel .pnl-vz{color:var(--gray);font-size:13px;padding:20px 0}
+#projPainel .pnl-filtro{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+#projPainel .pnl-filtro h4{margin:0;font-size:15px}
+#projPainel .pnl-filtro button{padding:6px 14px;border:1px solid var(--border);background:#fff;border-radius:20px;font-size:13px;margin-left:6px;cursor:pointer;color:var(--gray)}
+#projPainel .pnl-filtro button.on{background:var(--green-pale);color:var(--green-dark);border-color:var(--green-dark);font-weight:700}
+#projPainel .pnl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+#projPainel .pnl-card{background:#fff;border:1px solid var(--border);border-top:5px solid #b0bec5;border-radius:14px;padding:14px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.05);transition:transform .15s,box-shadow .15s}
+#projPainel .pnl-card:hover{transform:translateY(-3px);box-shadow:0 8px 20px rgba(0,0,0,.1)}
+#projPainel .pnl-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#projPainel .pnl-top b{font-size:20px;color:var(--dark)}
+#projPainel .pnl-st{font-size:11px;font-weight:700;border-radius:20px;padding:3px 10px;white-space:nowrap}
+#projPainel .pnl-cli{font-size:13px;font-weight:600;color:var(--dark);margin-top:4px;word-break:break-word}
+#projPainel .pnl-eqp{font-size:12px;color:var(--gray)}
+#projPainel .pnl-prazo{font-size:12.5px;font-weight:700;margin:8px 0}
+#projPainel .pnl-lb{display:flex;justify-content:space-between;font-size:12px;color:var(--gray);margin-top:8px}
+#projPainel .pnl-lb b{color:var(--dark)}#projPainel .pnl-lb a{cursor:pointer;margin-left:4px}
+#projPainel .pnl-bar{height:8px;background:#eceff1;border-radius:6px;overflow:hidden;margin-top:4px}
+#projPainel .pnl-bar i{display:block;height:100%;background:linear-gradient(90deg,#2e9e5b,#66bb6a);border-radius:6px}
+#projPainel .pnl-bar.h i{background:#0f6e8c}#projPainel .pnl-bar.h.x i{background:#e53935}
+#projPainel .pnl-cnt{display:flex;gap:14px;margin-top:6px;font-size:12px;color:var(--dark)}
+#projPainel .pnl-cnt span{display:inline-flex;align-items:center;gap:5px}
+#projPainel .pnl-sub{font-size:11px;color:#90a4ae;margin-top:4px}
+#projPainel .pnl-gente{display:flex;align-items:center;gap:4px;margin-top:10px}
+#projPainel .pnl-gente i{width:24px;height:24px;border-radius:50%;background:#2e9e5b;color:#fff;font-style:normal;font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+#projPainel .pnl-gente.off i{background:#b0bec5}
+#projPainel .pnl-gente small{font-size:11px;color:#2e9e5b;margin-left:4px}
+#projPainel .pnl-nota{font-size:11.5px;color:var(--gray);margin-top:16px}
+#tab3 .mos-prazo{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;margin-top:6px}
+#tab3 .mos-prazo i{width:8px;height:8px;border-radius:50%;flex:none}
 #tab39 .pt-foot{position:sticky;bottom:0;padding-right:170px !important;background:rgba(255,255,255,.97);border:1px solid var(--border);border-radius:12px;padding:12px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:14px;box-shadow:0 -2px 10px rgba(0,0,0,.07)}
 </style>
   <div style="margin-bottom:16px">
@@ -5923,7 +5973,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-28 · build 499';
+const APP_BUILD='2026-11-28 · build 500';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -13825,6 +13875,7 @@ function renderProjetos(){
   const _modo=_projAplicaModo();
   if(_modo==='mesa'){ renderMesa(); return; } // "Minha mesa": tela simples (PDV → iniciar / pausar / finalizar)
   if(_modo==='desenhos'){ renderDesenhosModo(); return; }
+  if(_modo==='painel'){ renderPainel(); return; }
 
   const btnNovoPDV=document.getElementById('btnNovoPDV');
   if(btnNovoPDV) btnNovoPDV.style.display=isProjetista()?'none':'flex';
@@ -14505,9 +14556,9 @@ function projSetModo(m){ _mesaModo=m; renderProjetos(); }
 
 function _projAplicaModo(){
   if(!_mesaModo) _mesaModo=_projModoPadrao();
-  const vis={mesa:'projMesa',quadro:'projQuadro',desenhos:'projDesenhos'};
+  const vis={mesa:'projMesa',quadro:'projQuadro',desenhos:'projDesenhos',painel:'projPainel'};
   Object.entries(vis).forEach(([m,id])=>{ const e=document.getElementById(id); if(e) e.style.display=(_mesaModo===m)?'':'none'; });
-  [['mesa','projModoMesa'],['quadro','projModoQuadro'],['desenhos','projModoDesenhos']].forEach(([m,id])=>{ const b=document.getElementById(id); if(b) b.classList.toggle('on',_mesaModo===m); });
+  [['mesa','projModoMesa'],['quadro','projModoQuadro'],['desenhos','projModoDesenhos'],['painel','projModoPainel']].forEach(([m,id])=>{ const b=document.getElementById(id); if(b) b.classList.toggle('on',_mesaModo===m); });
   return _mesaModo;
 }
 
@@ -14729,6 +14780,107 @@ function renderEquipeProj(){
     </div>
     <div class="eq-rod">Atualiza sozinho a cada 10 segundos · ${new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}</div>`;
 }
+// ===== PAINEL DE PROJETOS (gráficos + cartões de PDV com prazo e horas) =====
+// Prazo = previsão de faturamento do pedido de venda de mesmo número do PDV (PV 70 ↔ PDV 70).
+const _pnl={pend:[],pendTs:0,busy:false,so:'ativos'};
+const _PNL_SIT={atrasado:['Atrasado','#e53935'],risco:['Risco de atraso','#f5a524'],noprazo:['No prazo','#2e9e5b'],semprazo:['Sem previsão','#90a4ae'],concluido:['Projeto pronto','#1565c0'],entregue:['Entregue','#b0bec5']};
+function _pnlPV(p){
+  const n=_pdvNumOrd(p); if(!n) return null;
+  const l=(pedidosVenda||[]).filter(x=>Number(x.numero)===n); if(!l.length) return null;
+  const aberto=l.filter(x=>!['Entregue','Faturado','Cancelado'].includes(x.status)&&x.prev_faturamento).sort((a,b)=>String(a.prev_faturamento).localeCompare(String(b.prev_faturamento)));
+  return aberto[0]||l.sort((a,b)=>String(b.prev_faturamento||'').localeCompare(String(a.prev_faturamento||'')))[0];
+}
+function _pnlDias(iso){ if(!iso) return null; const a=new Date(iso+'T00:00:00'), h=new Date(); h.setHours(0,0,0,0); return Math.round((a-h)/864e5); }
+function _pnlInfo(p,agora){
+  const pcs=pecasProjeto.filter(x=>x.pdv_id===p.id), conc=pcs.filter(x=>x.status==='concluido').length;
+  const pv=_pnlPV(p), prazo=pv&&pv.prev_faturamento||null, dias=_pnlDias(prazo);
+  const fechado=!!pv&&['Entregue','Faturado','Cancelado'].includes(pv.status);
+  let sit;
+  if(fechado) sit='entregue'; else if(pcs.length&&conc===pcs.length) sit='concluido'; else if(dias==null) sit='semprazo'; else if(dias<0) sit='atrasado'; else if(dias<=7) sit='risco'; else sit='noprazo';
+  const sess=sessoesTrab.filter(s=>_pdvIdDaSessao(s)===p.id);
+  const real=sess.reduce((t,s)=>t+_sessNetSec(s,agora),0)/3600;
+  const gente=[...new Set(sess.filter(s=>s.status==='ativo'||s.status==='pausado').map(s=>s.usuario))];
+  const quem=[...new Set(sess.map(s=>s.usuario).filter(Boolean))];
+  return {pcs:pcs.length,conc,and:pcs.filter(x=>x.status==='trabalhando'||x.status==='pausado').length,aguard:pcs.filter(x=>x.status==='aguardando').length,pv,prazo,dias,sit,real,prev:Number(p.horas_previstas)||0,gente,quem};
+}
+function _pnlPrazoTxt(i){
+  if(!i.prazo) return 'sem previsão';
+  const [y,m,d]=i.prazo.split('-'), dt=`${d}/${m}`;
+  if(i.sit==='entregue'||i.sit==='concluido') return dt;
+  return i.dias<0?`${dt} · ${-i.dias} dia${-i.dias>1?'s':''} de atraso`:i.dias===0?`${dt} · hoje`:`${dt} · em ${i.dias} dia${i.dias>1?'s':''}`;
+}
+function _pnlChip(p){ const i=_pnlInfo(p,Date.now()); if(!i.prazo&&i.sit==='semprazo') return ''; const [t,c]=_PNL_SIT[i.sit]; return `<div class="mos-prazo" style="color:${c}"><i style="background:${c}"></i>${_pEsc(_pnlPrazoTxt(i))}</div>`; }
+function _pnlDonut(partes,centro,sub){
+  const tot=partes.reduce((s,x)=>s+x.v,0), R=42, C=2*Math.PI*R; let off=0;
+  const arcos=tot?partes.filter(x=>x.v>0).map(x=>{ const l=x.v/tot*C; const a=`<circle cx="60" cy="60" r="${R}" fill="none" stroke="${x.cor}" stroke-width="16" stroke-dasharray="${l.toFixed(2)} ${(C-l).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 60 60)"><title>${_pEsc(x.rot)}: ${x.v}</title></circle>`; off+=l; return a; }).join(''):`<circle cx="60" cy="60" r="${R}" fill="none" stroke="#eceff1" stroke-width="16"/>`;
+  return `<div class="pnl-dn"><svg viewBox="0 0 120 120" role="img" aria-label="${_pEsc(sub||'')}">${arcos}<text x="60" y="58" text-anchor="middle" class="pnl-c1">${centro}</text><text x="60" y="74" text-anchor="middle" class="pnl-c2">${_pEsc(sub||'')}</text></svg>
+    <ul>${partes.map(x=>`<li><i style="background:${x.cor}"></i>${_pEsc(x.rot)} <b>${x.v}</b></li>`).join('')}</ul></div>`;
+}
+async function _pnlCarregarPend(){
+  if(_pnl.busy||Date.now()-_pnl.pendTs<20000) return; _pnl.busy=true;
+  try{ const r=await _desGet('proj_pendencias?select=status,tipo,responsavel_nome&status=neq.concluida&limit=1000'); _pnl.pend=r.rows; _pnl.pendTs=Date.now(); renderPainel(true); }catch(e){}
+  finally{ _pnl.busy=false; }
+}
+function pnlFiltro(v){ _pnl.so=v; renderPainel(true); }
+function renderPainel(noFetch){
+  const el=document.getElementById('projPainel'); if(!el) return;
+  const agora=Date.now(), ger=_desPodeGerir();
+  const todos=_pdvsOrdenadosProj().filter(p=>p.ativo!==false&&!['TESTE','INDUSTRIA'].includes(String(p.numero).toUpperCase()));
+  const L=todos.map(p=>({p,i:_pnlInfo(p,agora)}));
+  const ativos=L.filter(x=>x.i.sit!=='entregue'&&(x.i.pcs||x.i.pv));
+  const cont=k=>ativos.filter(x=>x.i.sit===k).length;
+  const pc=s=>pecasProjeto.filter(x=>{ const o=ativos.find(a=>a.p.id===x.pdv_id); return o&&(s==='aguardando'?x.status==='aguardando':s==='andamento'?(x.status==='trabalhando'||x.status==='pausado'):x.status==='concluido'); }).length;
+  const sem0=_eqInicioSemana(); const porPessoa={};
+  sessoesTrab.forEach(s=>{ const h=_sessNetSec(s,agora,sem0)/3600; if(h>0&&s.usuario) porPessoa[s.usuario]=(porPessoa[s.usuario]||0)+h; });
+  const pessoas=Object.entries(porPessoa).sort((a,b)=>b[1]-a[1]), mx=Math.max(1,...pessoas.map(x=>x[1]));
+  const pend={}; _pnl.pend.forEach(x=>{ const k=x.tipo==='meta'?'🎯 Metas':(x.responsavel_nome||'Sem responsável'); pend[k]=(pend[k]||0)+1; });
+  const cores=['#0f6e8c','#2e9e5b','#f5a524','#8e24aa','#e53935','#00838f'];
+  const pendP=Object.entries(pend).sort((a,b)=>b[1]-a[1]).map(([k,v],n)=>({rot:k,v,cor:cores[n%cores.length]}));
+  const filtro=_pnl.so;
+  let lista=filtro==='todos'?L.filter(x=>x.i.pcs||x.i.pv):filtro==='atencao'?ativos.filter(x=>x.i.sit==='atrasado'||x.i.sit==='risco'):ativos;
+  const ordem={atrasado:0,risco:1,noprazo:2,semprazo:3,concluido:4,entregue:5};
+  lista=[...lista].sort((a,b)=>ordem[a.i.sit]-ordem[b.i.sit]||String(a.i.prazo||'9999').localeCompare(String(b.i.prazo||'9999')));
+  const card=({p,i})=>{
+    const [rot,cor]=_PNL_SIT[i.sit], pct=i.pcs?Math.round(i.conc/i.pcs*100):0;
+    const hb=i.prev?Math.min(100,i.real/i.prev*100):0, estour=i.prev&&i.real>i.prev;
+    return `<div class="pnl-card" style="border-top-color:${cor}" onclick="projAbrirPdv('${p.id}')">
+      <div class="pnl-top"><b>${_pEsc(p.numero||'—')}</b><span class="pnl-st" style="background:${cor}1f;color:${cor}">${rot}</span></div>
+      <div class="pnl-cli">${_pEsc(p.cliente||'')}</div><div class="pnl-eqp">${_pEsc(p.equipamento||'')}</div>
+      <div class="pnl-prazo" style="color:${cor}">📅 ${_pEsc(_pnlPrazoTxt(i))}</div>
+      <div class="pnl-lb"><span>Andamento</span><b>${i.pcs?pct+'%':'sem peças'}</b></div>
+      ${i.pcs?`<div class="pnl-bar"><i style="width:${pct}%"></i></div>`:''}
+      <div class="pnl-cnt"><span title="Aguardando"><i style="background:#90a4ae"></i>${i.aguard}</span><span title="Em andamento"><i style="background:#f5a524"></i>${i.and}</span><span title="Concluídas"><i style="background:#2e9e5b"></i>${i.conc}</span></div>
+      <div class="pnl-lb"><span>Horas</span><b${estour?' style="color:#e53935"':''}>${i.real.toFixed(1)}h${i.prev?' / '+i.prev+'h':''}${ger?` <a onclick="event.stopPropagation();pnlPrevistas('${p.id}')" title="Definir horas previstas">✏️</a>`:''}</b></div>
+      ${i.prev?`<div class="pnl-bar h${estour?' x':''}"><i style="width:${hb}%"></i></div>`:`<div class="pnl-sub">${ger?'defina as horas previstas (✏️)':'sem horas previstas'}</div>`}
+      ${i.gente.length?`<div class="pnl-gente">${i.gente.map(g=>`<i title="${_pEsc(g)} trabalhando agora">${_pEsc(String(g).charAt(0).toUpperCase())}</i>`).join('')}<small>trabalhando agora</small></div>`:(i.quem.length?`<div class="pnl-gente off">${i.quem.slice(0,4).map(g=>`<i title="${_pEsc(g)}">${_pEsc(String(g).charAt(0).toUpperCase())}</i>`).join('')}</div>`:'')}
+    </div>`;
+  };
+  el.innerHTML=`
+    <div class="pnl-kpis"><div><b>${ativos.length}</b><span>PDVs em andamento</span></div><div class="k-r"><b>${cont('atrasado')}</b><span>atrasados</span></div><div class="k-a"><b>${cont('risco')}</b><span>risco (≤ 7 dias)</span></div><div><b>${new Set(sessoesTrab.filter(s=>s.status==='ativo').map(s=>_eqNorm(s.usuario))).size}</b><span>projetistas trabalhando</span></div><div><b>${pessoas.reduce((t,x)=>t+x[1],0).toFixed(1)}h</b><span>horas na semana</span></div></div>
+    <div class="pnl-graf">
+      <div class="pnl-box"><h4>PDVs por situação</h4>${_pnlDonut(['atrasado','risco','noprazo','semprazo','concluido'].map(k=>({rot:_PNL_SIT[k][0],v:cont(k),cor:_PNL_SIT[k][1]})),ativos.length,'PDVs')}</div>
+      <div class="pnl-box"><h4>Peças por status</h4>${_pnlDonut([{rot:'Aguardando',v:pc('aguardando'),cor:'#90a4ae'},{rot:'Em andamento',v:pc('andamento'),cor:'#f5a524'},{rot:'Concluídas',v:pc('concluido'),cor:'#2e9e5b'}],pc('aguardando')+pc('andamento')+pc('concluido'),'peças')}</div>
+      <div class="pnl-box"><h4>Pendências abertas por pessoa</h4>${pendP.length?_pnlDonut(pendP,pendP.reduce((t,x)=>t+x.v,0),'pendências'):'<div class="pnl-vz">Nenhuma pendência aberta 🎉</div>'}</div>
+      <div class="pnl-box"><h4>Horas na semana por projetista</h4>${pessoas.length?pessoas.map(([n,h])=>`<div class="pnl-hb"><span>${_pEsc(n)}</span><div><i style="width:${(h/mx*100).toFixed(0)}%"></i></div><b>${h.toFixed(1)}h</b></div>`).join(''):'<div class="pnl-vz">Sem trabalho registrado esta semana.</div>'}</div>
+    </div>
+    <div class="pnl-filtro"><h4>PDVs</h4><div><button class="${filtro==='ativos'?'on':''}" onclick="pnlFiltro('ativos')">Em andamento</button><button class="${filtro==='atencao'?'on':''}" onclick="pnlFiltro('atencao')">⚠️ Atenção</button><button class="${filtro==='todos'?'on':''}" onclick="pnlFiltro('todos')">Todos</button></div></div>
+    <div class="pnl-grid">${lista.map(card).join('')||'<div class="empty">Nenhum PDV nesta visão.</div>'}</div>
+    <div class="pnl-nota">Prazo = previsão de faturamento do pedido de venda de mesmo número. “Em andamento” = PDV com pedido ainda não entregue ou peças cadastradas. Horas = tempo líquido (sem pausas) registrado na Minha mesa.</div>`;
+  if(!noFetch) _pnlCarregarPend();
+  if(!_pnl.aut) _pnl.aut=setInterval(async()=>{
+    if(_mesaModo!=='painel'||!document.getElementById('tab3')?.classList.contains('active')||document.hidden) return;
+    try{ const rs=await api('GET','sessoes_trabalho','','?order=iniciado_em.desc&limit=200'); rs.forEach(_mesaMesclar); _pnl.pendTs=0; renderPainel(); }catch(e){}
+  },15000);
+}
+async function pnlPrevistas(id){
+  const p=pdvs.find(x=>x.id===id); if(!p) return;
+  const v=await uiPrompt(`Horas previstas de projeto para ${p.numero}${p.cliente?' — '+p.cliente:''} (use 0 para limpar):`,String(p.horas_previstas??''));
+  if(v==null) return; const n=parseFloat(String(v).replace(',','.')); if(isNaN(n)||n<0){ showToast('Informe um número de horas válido','err'); return; }
+  try{ await api('PATCH','pdvs',{horas_previstas:n||null},`?id=eq.${id}`); p.horas_previstas=n||null; renderPainel(true); showToast('Horas previstas salvas'); }
+  catch(e){ console.error(e); showToast('Não foi possível salvar.','err'); }
+}
+// ===== FIM PAINEL DE PROJETOS =====
+
 // ===== FIM MINHA MESA / EQUIPE DE PROJETOS =====
 // ===== EQUIPE E PENDÊNCIAS (projetos): pendências por pessoa, metas, comentários e chat =====
 // Pendência = lembrete/direcionamento para uma pessoa (ou lembrete pessoal). Meta = pendência geral do projeto.
@@ -15357,6 +15509,7 @@ function renderMosaico(){
     return `<div class="mos-card ${tem?(pz?'pz':'ok'):''}" onclick="projAbrirPdv('${p.id}')">
       <div class="mos-top"><b>${_pEsc(p.numero||'—')}</b><span>${i.pcs?`${i.conc}/${i.pcs} peças`:'sem peças'}</span></div>
       <div class="mos-cli">${_pEsc(p.cliente||'')}</div><div class="mos-eqp">${_pEsc(p.equipamento||'')}</div>
+      ${_pnlChip(p)}
       ${i.pcs?`<div class="mos-bar"><i style="width:${pc}%"></i></div>`:''}
       <div class="mos-sub">${i.aguard?`${i.aguard} aguardando`:''}${i.aguard&&i.and?' · ':''}${i.and?`${i.and} em andamento`:''}${!i.aguard&&!i.and&&i.pcs?'tudo concluído ✔':''}</div>
       ${tem?`<div class="mos-pro">${i.gente.map(g=>`<span class="mos-chip ${g.status==='pausado'?'pz':'ok'}" title="${_pEsc(_sessDen(g)||'')}"><i>${_pEsc(String(g.usuario||'?').charAt(0).toUpperCase())}</i>${_pEsc(String(g.usuario||'').split(' ')[0])}${g.status==='pausado'?' ⏸':''}</span>`).join('')}</div>`:''}
