@@ -2918,6 +2918,25 @@ html body #projDesenhos thead th{position:static!important;top:auto!important}
 #projPainel .pnl-nota{font-size:11.5px;color:var(--gray);margin-top:16px}
 #tab3 .mos-prazo{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;margin-top:6px}
 #tab3 .mos-prazo i{width:8px;height:8px;border-radius:50%;flex:none}
+#projPainel .pnl-fun{background:#fff;border:1px solid var(--border);border-radius:16px;padding:14px 16px;margin-bottom:14px}
+#projPainel .pnl-fun h4{margin:0 0 10px;font-size:14px;color:var(--dark)}
+#projPainel .pnl-fun>div{display:flex;align-items:stretch;gap:6px}
+#projPainel .pnl-fun>div>div{flex:1;min-width:0;text-align:center;background:#f4f7f6;border-radius:12px;padding:10px 6px}
+#projPainel .pnl-fun>div>div.on{background:#e3f6ea}
+#projPainel .pnl-fun b{display:block;font-size:24px;color:var(--dark)}
+#projPainel .pnl-fun span{font-size:11px;text-transform:uppercase;letter-spacing:.4px;color:var(--gray);font-weight:700}
+#projPainel .pnl-fun small{display:block;font-size:11px;color:#2e7d32;margin-top:3px;word-break:break-word}
+#projPainel .pnl-fun em{align-self:center;color:#b0bec5;font-style:normal;font-size:20px}
+#projPainel .pnl-ciclo{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin:10px 0 4px}
+#projPainel .pnl-ciclo div{text-align:center}
+#projPainel .pnl-ciclo i{display:block;height:7px;border-radius:5px;background:linear-gradient(90deg,var(--c,#90a4ae) var(--p),#eceff1 var(--p))}
+#projPainel .pnl-ciclo .c-feito{--c:#2e9e5b}#projPainel .pnl-ciclo .c-ok{--c:#2e9e5b}#projPainel .pnl-ciclo .c-and,#projPainel .pnl-ciclo .c-ini{--c:#f5a524}
+#projPainel .pnl-ciclo .c-vazio i{background:#eceff1}
+#projPainel .pnl-ciclo span{font-size:9.5px;color:var(--gray);text-transform:uppercase;letter-spacing:.2px}
+#projPainel .pnl-ctx{display:flex;flex-direction:column;gap:1px;font-size:11px;color:var(--gray);margin-bottom:2px}
+#projPainel .pnl-ctx b{color:var(--dark);font-weight:600;display:inline-block;min-width:62px}
+#projPainel .pnl-ctx .c-vazio{opacity:.6}
+@media(max-width:700px){#projPainel .pnl-fun small{display:none}#projPainel .pnl-fun b{font-size:20px}}
 #tab39 .pt-foot{position:sticky;bottom:0;padding-right:170px !important;background:rgba(255,255,255,.97);border:1px solid var(--border);border-radius:12px;padding:12px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:14px;box-shadow:0 -2px 10px rgba(0,0,0,.07)}
 </style>
   <div style="margin-bottom:16px">
@@ -5973,7 +5992,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-28 · build 500';
+const APP_BUILD='2026-11-28 · build 503';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -14782,7 +14801,7 @@ function renderEquipeProj(){
 }
 // ===== PAINEL DE PROJETOS (gráficos + cartões de PDV com prazo e horas) =====
 // Prazo = previsão de faturamento do pedido de venda de mesmo número do PDV (PV 70 ↔ PDV 70).
-const _pnl={pend:[],pendTs:0,busy:false,so:'ativos'};
+const _pnl={pend:[],carr:[],pendTs:0,busy:false,so:'ativos'};
 const _PNL_SIT={atrasado:['Atrasado','#e53935'],risco:['Risco de atraso','#f5a524'],noprazo:['No prazo','#2e9e5b'],semprazo:['Sem previsão','#90a4ae'],concluido:['Projeto pronto','#1565c0'],entregue:['Entregue','#b0bec5']};
 function _pnlPV(p){
   const n=_pdvNumOrd(p); if(!n) return null;
@@ -14791,17 +14810,38 @@ function _pnlPV(p){
   return aberto[0]||l.sort((a,b)=>String(b.prev_faturamento||'').localeCompare(String(a.prev_faturamento||'')))[0];
 }
 function _pnlDias(iso){ if(!iso) return null; const a=new Date(iso+'T00:00:00'), h=new Date(); h.setHours(0,0,0,0); return Math.round((a-h)/864e5); }
+const _CIC=[['ped','Pedido'],['proj','Projeto'],['mat','Material'],['prod','Produção'],['exp','Expedição']];
+const _dig=x=>parseInt(String(x==null?'':x).replace(/\D/g,''),10)||0;
+// Ciclo do PDV: pedido de venda → projeto → material (compras/estoque) → produção → expedição.
+function _cicloPdv(p,pv,pcs,conc){
+  const n=_pdvNumOrd(p), r={};
+  r.ped=pv?{est:['Entregue','Faturado'].includes(pv.status)?'feito':'ok',pct:100,txt:`PV ${pv.numero} · ${pv.status}`}:{est:'vazio',pct:0,txt:'sem pedido de venda'};
+  r.proj=!pcs?{est:'vazio',pct:0,txt:'sem peças cadastradas'}:{est:conc===pcs?'feito':(conc||pecasProjeto.some(x=>x.pdv_id===p.id&&x.status!=='aguardando')?'and':'ini'),pct:Math.round(conc/pcs*100),txt:`${conc}/${pcs} peças`};
+  const its=n?itens.filter(i=>i.origem_projeto&&_dig(i.pdv)===n):[], comp=its.filter(i=>i.comprado).length;
+  const sai=(estoqueMov||[]).filter(m=>m.tipo==='saida'&&m.pdv_id===p.id).length;
+  r.mat=!its.length?{est:sai?'and':'vazio',pct:0,txt:sai?`${sai} saída(s) de estoque`:'sem lista de material'}:{est:comp===its.length?'feito':(comp||sai?'and':'ini'),pct:Math.round(comp/its.length*100),txt:`${comp}/${its.length} itens comprados${sai?` · ${sai} saída(s) estoque`:''}`};
+  const os=ordens.filter(o=>o.pdv_id===p.id&&!o.excluida_em), oc=os.filter(o=>o.status==='concluido').length, ot=os.filter(o=>o.status==='terceirizado').length;
+  r.prod=!os.length?{est:'vazio',pct:0,txt:'sem ordens de produção'}:{est:oc===os.length?'feito':(oc||ot||os.some(o=>o.status!=='aguardando')?'and':'ini'),pct:Math.round(oc/os.length*100),txt:`${oc}/${os.length} ordens${ot?` · ${ot} terceirizada(s)`:''}`};
+  const cs=(_pnl.carr.length?_pnl.carr:(carregamentos||[])).filter(c=>c.pdv_id===p.id||(n&&_dig(c.pdv_numero)===n));
+  const env=cs.filter(c=>c.status==='Enviado').length;
+  r.exp=!cs.length?{est:'vazio',pct:0,txt:'sem carregamento'}:{est:env===cs.length?'feito':'and',pct:Math.round(env/cs.length*100),txt:env===cs.length?`${env} enviado(s)`:`${env}/${cs.length} enviado(s) · ${cs.filter(c=>c.status==='Pronto p/ Envio').length?'pronto p/ envio':'em separação'}`};
+  const atual=_CIC.find(([k])=>r[k].est!=='feito'&&k!=='ped');
+  r._atual=atual?atual[0]:'exp';
+  return r;
+}
 function _pnlInfo(p,agora){
   const pcs=pecasProjeto.filter(x=>x.pdv_id===p.id), conc=pcs.filter(x=>x.status==='concluido').length;
   const pv=_pnlPV(p), prazo=pv&&pv.prev_faturamento||null, dias=_pnlDias(prazo);
-  const fechado=!!pv&&['Entregue','Faturado','Cancelado'].includes(pv.status);
+  const cic=_cicloPdv(p,pv,pcs.length,conc);
+  // se a expedição já enviou tudo, o PDV está entregue mesmo que o status do pedido não tenha sido atualizado
+  const fechado=(!!pv&&['Entregue','Faturado','Cancelado'].includes(pv.status))||cic.exp.est==='feito';
   let sit;
   if(fechado) sit='entregue'; else if(pcs.length&&conc===pcs.length) sit='concluido'; else if(dias==null) sit='semprazo'; else if(dias<0) sit='atrasado'; else if(dias<=7) sit='risco'; else sit='noprazo';
   const sess=sessoesTrab.filter(s=>_pdvIdDaSessao(s)===p.id);
   const real=sess.reduce((t,s)=>t+_sessNetSec(s,agora),0)/3600;
   const gente=[...new Set(sess.filter(s=>s.status==='ativo'||s.status==='pausado').map(s=>s.usuario))];
   const quem=[...new Set(sess.map(s=>s.usuario).filter(Boolean))];
-  return {pcs:pcs.length,conc,and:pcs.filter(x=>x.status==='trabalhando'||x.status==='pausado').length,aguard:pcs.filter(x=>x.status==='aguardando').length,pv,prazo,dias,sit,real,prev:Number(p.horas_previstas)||0,gente,quem};
+  return {pcs:pcs.length,conc,and:pcs.filter(x=>x.status==='trabalhando'||x.status==='pausado').length,cic,aguard:pcs.filter(x=>x.status==='aguardando').length,pv,prazo,dias,sit,real,prev:Number(p.horas_previstas)||0,gente,quem};
 }
 function _pnlPrazoTxt(i){
   if(!i.prazo) return 'sem previsão';
@@ -14818,7 +14858,10 @@ function _pnlDonut(partes,centro,sub){
 }
 async function _pnlCarregarPend(){
   if(_pnl.busy||Date.now()-_pnl.pendTs<20000) return; _pnl.busy=true;
-  try{ const r=await _desGet('proj_pendencias?select=status,tipo,responsavel_nome&status=neq.concluida&limit=1000'); _pnl.pend=r.rows; _pnl.pendTs=Date.now(); renderPainel(true); }catch(e){}
+  try{
+    const [r,c]=await Promise.all([_desGet('proj_pendencias?select=status,tipo,responsavel_nome&status=neq.concluida&limit=1000').catch(()=>({rows:_pnl.pend})),_desGet('carregamentos?select=id,pdv_id,pdv_numero,status&limit=2000').catch(()=>({rows:_pnl.carr}))]);
+    _pnl.pend=r.rows; _pnl.carr=c.rows; _pnl.pendTs=Date.now(); renderPainel(true);
+  }catch(e){}
   finally{ _pnl.busy=false; }
 }
 function pnlFiltro(v){ _pnl.so=v; renderPainel(true); }
@@ -14847,6 +14890,8 @@ function renderPainel(noFetch){
       <div class="pnl-top"><b>${_pEsc(p.numero||'—')}</b><span class="pnl-st" style="background:${cor}1f;color:${cor}">${rot}</span></div>
       <div class="pnl-cli">${_pEsc(p.cliente||'')}</div><div class="pnl-eqp">${_pEsc(p.equipamento||'')}</div>
       <div class="pnl-prazo" style="color:${cor}">📅 ${_pEsc(_pnlPrazoTxt(i))}</div>
+      <div class="pnl-ciclo">${_CIC.map(([k,l])=>`<div class="c-${i.cic[k].est}" title="${_pEsc(l+': '+i.cic[k].txt)}"><i style="--p:${i.cic[k].est==='feito'?100:i.cic[k].pct}%"></i><span>${l.slice(0,4)}</span></div>`).join('')}</div>
+      <div class="pnl-ctx">${_CIC.filter(([k])=>k!=='ped').map(([k,l])=>`<span class="c-${i.cic[k].est}"><b>${l}</b> ${_pEsc(i.cic[k].txt)}</span>`).join('')}</div>
       <div class="pnl-lb"><span>Andamento</span><b>${i.pcs?pct+'%':'sem peças'}</b></div>
       ${i.pcs?`<div class="pnl-bar"><i style="width:${pct}%"></i></div>`:''}
       <div class="pnl-cnt"><span title="Aguardando"><i style="background:#90a4ae"></i>${i.aguard}</span><span title="Em andamento"><i style="background:#f5a524"></i>${i.and}</span><span title="Concluídas"><i style="background:#2e9e5b"></i>${i.conc}</span></div>
@@ -14857,6 +14902,7 @@ function renderPainel(noFetch){
   };
   el.innerHTML=`
     <div class="pnl-kpis"><div><b>${ativos.length}</b><span>PDVs em andamento</span></div><div class="k-r"><b>${cont('atrasado')}</b><span>atrasados</span></div><div class="k-a"><b>${cont('risco')}</b><span>risco (≤ 7 dias)</span></div><div><b>${new Set(sessoesTrab.filter(s=>s.status==='ativo').map(s=>_eqNorm(s.usuario))).size}</b><span>projetistas trabalhando</span></div><div><b>${pessoas.reduce((t,x)=>t+x[1],0).toFixed(1)}h</b><span>horas na semana</span></div></div>
+    <div class="pnl-fun"><h4>Etapas com trabalho em aberto <small style="font-weight:500;color:var(--gray)">(um PDV pode estar em mais de uma etapa)</small></h4><div>${_CIC.filter(([k])=>k!=='ped').map(([k,l])=>{ const q=ativos.filter(x=>x.i.cic[k].est==='and'||x.i.cic[k].est==='ini'); return `<div class="${q.length?'on':''}"><b>${q.length}</b><span>${l}</span><small>${q.slice(0,6).map(x=>_pEsc(String(x.p.numero).replace(/^PDV\s*/i,''))).join(', ')}${q.length>6?'…':''}</small></div>`; }).join('<em>›</em>')}</div></div>
     <div class="pnl-graf">
       <div class="pnl-box"><h4>PDVs por situação</h4>${_pnlDonut(['atrasado','risco','noprazo','semprazo','concluido'].map(k=>({rot:_PNL_SIT[k][0],v:cont(k),cor:_PNL_SIT[k][1]})),ativos.length,'PDVs')}</div>
       <div class="pnl-box"><h4>Peças por status</h4>${_pnlDonut([{rot:'Aguardando',v:pc('aguardando'),cor:'#90a4ae'},{rot:'Em andamento',v:pc('andamento'),cor:'#f5a524'},{rot:'Concluídas',v:pc('concluido'),cor:'#2e9e5b'}],pc('aguardando')+pc('andamento')+pc('concluido'),'peças')}</div>
@@ -14865,7 +14911,7 @@ function renderPainel(noFetch){
     </div>
     <div class="pnl-filtro"><h4>PDVs</h4><div><button class="${filtro==='ativos'?'on':''}" onclick="pnlFiltro('ativos')">Em andamento</button><button class="${filtro==='atencao'?'on':''}" onclick="pnlFiltro('atencao')">⚠️ Atenção</button><button class="${filtro==='todos'?'on':''}" onclick="pnlFiltro('todos')">Todos</button></div></div>
     <div class="pnl-grid">${lista.map(card).join('')||'<div class="empty">Nenhum PDV nesta visão.</div>'}</div>
-    <div class="pnl-nota">Prazo = previsão de faturamento do pedido de venda de mesmo número. “Em andamento” = PDV com pedido ainda não entregue ou peças cadastradas. Horas = tempo líquido (sem pausas) registrado na Minha mesa.</div>`;
+    <div class="pnl-nota">Ciclo: Projeto = peças concluídas · Material = itens da lista comprados · Produção = ordens concluídas · Expedição = carregamentos enviados. Se a expedição enviou tudo, o PDV conta como entregue mesmo que o pedido não tenha sido atualizado. Prazo = previsão de faturamento do pedido de venda de mesmo número. “Em andamento” = PDV com pedido ainda não entregue ou peças cadastradas. Horas = tempo líquido (sem pausas) registrado na Minha mesa.</div>`;
   if(!noFetch) _pnlCarregarPend();
   if(!_pnl.aut) _pnl.aut=setInterval(async()=>{
     if(_mesaModo!=='painel'||!document.getElementById('tab3')?.classList.contains('active')||document.hidden) return;
