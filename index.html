@@ -1198,35 +1198,23 @@ table[style*="min-width:1606px"][style*="table-layout:fixed"] td:nth-child(4) * 
 <!-- TAB 0: DASHBOARD -->
 <div class="panel active" id="tab0">
   <div class="stat-row" id="dashStats"></div>
-  <div class="grid3" id="dashGraficos" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-bottom:20px">
+  <div id="dashGraficos" class="dash-layout">
     <div class="card" style="margin:0;background:#fafbf9">
       <h3>📦 Estoque abaixo do mínimo</h3>
-      <div id="dashGraficoEstoqueMin"></div>
+      <div id="dashGraficoEstoqueMin" class="dash-scroll"></div>
     </div>
-    <div class="card" style="margin:0" data-modulo="expedicao">
-      <h3 style="display:flex;justify-content:space-between;align-items:center">📦 Expedição — a enviar <a href="javascript:void(0)" onclick="showTab(36)" style="font-size:11px;font-weight:600;color:#1565c0">abrir →</a></h3>
-      <div id="dashExpedicao"><div class="empty">Nenhum carregamento pendente</div></div>
-    </div>
-    <div class="card" style="margin:0" data-modulo="financeiro">
-      <h3 style="display:flex;justify-content:space-between;align-items:center">💸 Contas a pagar — vencimentos <a href="javascript:void(0)" onclick="showTab(19)" style="font-size:11px;font-weight:600;color:#1565c0">abrir →</a></h3>
-      <div id="dashContasPagar"><div class="empty">Nenhuma conta em aberto</div></div>
-    </div>
-  </div>
-  <div class="grid2">
-    <div>
-      <div class="card">
-        <h3>🔔 Notificações</h3>
-        <div id="dashNotifs"><div class="empty">Nenhuma notificação</div></div>
+    <div class="dash-col">
+      <div class="card" style="margin:0;border-left:3px solid #ef6c00">
+        <h3>🚚 Terceirizado — ordens ativas</h3>
+        <div id="dashTerceirizado"><div class="empty">Nenhuma ordem terceirizada no momento</div></div>
       </div>
-      <div class="card">
+      <div class="card" style="margin:0">
         <h3>🛒 Compras Internas Pendentes</h3>
         <div id="dashCI"><div class="empty">Nenhuma solicitação pendente</div></div>
       </div>
-    </div>
-    <div>
-      <div class="card" style="border-left:3px solid #ef6c00">
-        <h3>🚚 Terceirizado — ordens ativas</h3>
-        <div id="dashTerceirizado"><div class="empty">Nenhuma ordem terceirizada no momento</div></div>
+      <div class="card" style="margin:0">
+        <h3>🔔 Notificações</h3>
+        <div id="dashNotifs"><div class="empty">Nenhuma notificação</div></div>
       </div>
     </div>
   </div>
@@ -5634,7 +5622,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-28 · build 487';
+const APP_BUILD='2026-11-28 · build 488';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -32774,6 +32762,14 @@ html body .toast[style*="198, 40, 40"]::before{content:"!";color:#c62828}
 
 html body .toast:not(.show){opacity:0!important;animation:none!important;visibility:hidden}
 @media(max-width:640px){html body .panel.active{margin-top:0!important;margin-right:0!important;margin-bottom:0!important;padding-top:86px!important;min-height:0!important}}
+
+/* --- Dashboard: duas colunas (estoque à esquerda; terceirizado, compras internas e notificações à direita) --- */
+html body .dash-layout{display:grid!important;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)!important;gap:18px!important;align-items:start;margin-bottom:20px}
+html body .dash-col{display:flex;flex-direction:column;gap:18px;min-width:0}
+html body .dash-scroll{max-height:calc(100vh - 330px);min-height:220px;overflow-y:auto;padding-right:6px}
+@media (max-width:900px){html body .dash-layout{grid-template-columns:1fr!important}html body .dash-scroll{max-height:none}}
+html body #dashStats *{white-space:normal!important;text-overflow:clip!important;overflow:visible!important}
+html body #dashStats > *{padding-bottom:14px!important}
 </style>
 <script id="sl-skin-js">
 /* Busca rápida do menu (Ctrl+K): lista os mesmos itens do menu lateral e executa o mesmo clique. Não cria acessos novos. */
