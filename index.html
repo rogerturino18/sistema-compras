@@ -5923,7 +5923,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-28 · build 498';
+const APP_BUILD='2026-11-28 · build 499';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -15077,6 +15077,9 @@ async function desCarregar(silencioso){
     const [lista,ct]=await Promise.all([_desGet(_desQuery(_des.pag),true),_desGet('desenho_contador?select=ultimo').catch(()=>null)]);
     _des.rows=lista.rows; _des.total=lista.total; _des.erro=null;
     if(ct&&ct.rows[0]) _des.ultimo=ct.rows[0].ultimo;
+    // folha do último número (ex.: 3-19771), para ninguém se perder na sequência
+    _des.ultNum=null;
+    if(_des.ultimo!=null){ try{ const u=await _desGet('desenhos?select=numero,folha,seq&seq=eq.'+_des.ultimo+'&order=data.desc.nullslast,created_at.desc&limit=1'); if(u.rows[0]) _des.ultNum=u.rows[0].numero||((u.rows[0].folha?u.rows[0].folha+'-':'')+String(_des.ultimo).padStart(5,'0')); }catch(e){} }
   }catch(e){ console.warn('desenhos:',e); _des.erro=String(e.message||e); }
   finally{ _des.carregando=false; renderDesenhos(); }
 }
@@ -15092,7 +15095,7 @@ function renderDesenhos(){
   const projs=(_eq.usuarios||[]).filter(u=>typeof _eqEhProjetista==='function'&&_eqEhProjetista(u)).map(u=>u.nome);
   el.innerHTML=`
     <div class="des-topo">
-      <div class="des-prox"><span>Último número usado</span><b>${_des.ultimo!=null?String(_des.ultimo).padStart(5,'0'):'—'}</b>
+      <div class="des-prox"><span>Último número usado</span><b>${_des.ultNum?_pEsc(_des.ultNum):(_des.ultimo!=null?String(_des.ultimo).padStart(5,'0'):'—')}</b>
         <small>o próximo sai ao finalizar um trabalho (mesa)</small></div>
       ${ger?`<div class="des-adm"><button class="btn" onclick="desDefinirUltimo()">✏️ Ajustar último nº</button><button class="btn primary" onclick="desImportarAbrir()">📥 Importar planilha</button></div>`:''}
     </div>
