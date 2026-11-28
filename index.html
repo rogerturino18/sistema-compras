@@ -5622,7 +5622,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-28 · build 488';
+const APP_BUILD='2026-11-28 · build 489';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -32770,6 +32770,27 @@ html body .dash-scroll{max-height:calc(100vh - 330px);min-height:220px;overflow-
 @media (max-width:900px){html body .dash-layout{grid-template-columns:1fr!important}html body .dash-scroll{max-height:none}}
 html body #dashStats *{white-space:normal!important;text-overflow:clip!important;overflow:visible!important}
 html body #dashStats > *{padding-bottom:14px!important}
+
+/* ===================== Abertura animada (4 s) ===================== */
+#slSplash{position:fixed;inset:0;z-index:100000;display:grid;place-items:center;background:radial-gradient(900px 520px at 50% 45%,#12304a 0%,#0a1625 62%,#060d18 100%);overflow:hidden;transition:opacity .6s ease,visibility .6s;cursor:pointer}
+#slSplash.sai{opacity:0;visibility:hidden;pointer-events:none}
+#slSplash .sp-foto{position:absolute;inset:-4%;background:url("fundo-fabrica.jpg") center/cover no-repeat;opacity:.30;filter:saturate(.9) blur(1px);animation:spZoom 4.6s ease-out forwards}
+#slSplash .sp-brilho{position:absolute;top:0;bottom:0;width:38%;left:-45%;background:linear-gradient(100deg,transparent,rgba(127,220,245,.16),transparent);transform:skewX(-14deg);animation:spBrilho 1.6s 1.1s ease-in-out forwards}
+#slSplash .sp-in{position:relative;display:flex;flex-direction:column;align-items:center;gap:0}
+#slSplash .sp-halo{position:absolute;top:-30px;width:300px;height:300px;border-radius:50%;background:radial-gradient(circle,rgba(60,200,238,.30),rgba(60,200,238,0) 68%);animation:spHalo 2.4s ease-in-out infinite}
+#slSplash img{position:relative;height:190px;width:auto;filter:drop-shadow(0 12px 34px rgba(60,200,238,.35));animation:spGota .95s cubic-bezier(.2,.9,.25,1) both}
+#slSplash .sp-nome{margin-top:22px;color:#fff;font:600 34px/1 "Space Grotesk",Inter,sans-serif;letter-spacing:.42em;padding-left:.42em;animation:spTxt .8s .65s both}
+#slSplash .sp-sub{margin-top:12px;color:rgba(190,222,236,.85);font:500 12px/1 Inter,sans-serif;letter-spacing:.38em;padding-left:.38em;text-transform:uppercase;animation:spTxt .8s .95s both}
+#slSplash .sp-barra{margin-top:34px;width:190px;height:3px;border-radius:9px;background:rgba(255,255,255,.14);overflow:hidden;animation:spTxt .6s 1s both}
+#slSplash .sp-barra i{display:block;height:100%;width:0;border-radius:9px;background:linear-gradient(90deg,#3cc8ee,#7fdcf5);box-shadow:0 0 14px rgba(60,200,238,.8);animation:spBarra 2.5s 1.05s cubic-bezier(.4,.1,.3,1) forwards}
+@keyframes spZoom{from{transform:scale(1.14)}to{transform:scale(1)}}
+@keyframes spBrilho{to{left:125%}}
+@keyframes spHalo{0%,100%{transform:scale(.9);opacity:.7}50%{transform:scale(1.12);opacity:1}}
+@keyframes spGota{from{opacity:0;transform:translateY(18px) scale(.6);filter:blur(10px) drop-shadow(0 0 0 rgba(60,200,238,0))}to{opacity:1;transform:none}}
+@keyframes spTxt{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes spBarra{to{width:100%}}
+@media(max-width:640px){#slSplash img{height:150px}#slSplash .sp-nome{font-size:26px}}
+@media(prefers-reduced-motion:reduce){html body #slSplash *{animation:none!important}#slSplash .sp-barra i{width:100%}}
 </style>
 <script id="sl-skin-js">
 /* Busca rápida do menu (Ctrl+K): lista os mesmos itens do menu lateral e executa o mesmo clique. Não cria acessos novos. */
@@ -32829,6 +32850,24 @@ html body #dashStats > *{padding-bottom:14px!important}
   }
   relogio();setInterval(relogio,15000);
   if(document.readyState!=='loading')montar();else document.addEventListener('DOMContentLoaded',montar);
+})();
+
+/* Abertura animada de 4 s (uma vez por sessão do navegador; clique para pular; ?splash na barra de endereço força) */
+(function(){
+  try{
+    const forcar=/[?&]splash\b/.test(location.search);
+    if(!forcar&&sessionStorage.getItem('sl_splash'))return;
+    sessionStorage.setItem('sl_splash','1');
+  }catch(e){}
+  if(!document.body||document.getElementById('slSplash'))return;
+  const d=document.createElement('div');d.id='slSplash';
+  d.innerHTML='<div class="sp-foto"></div><div class="sp-brilho"></div><div class="sp-in"><div class="sp-halo"></div><img src="logo-gota.png" alt="SL Óleos"><div class="sp-nome">SL ÓLEOS</div><div class="sp-sub">Gestão industrial</div><div class="sp-barra"><i></i></div></div>';
+  document.body.appendChild(d);
+  let saiu=false;
+  const sair=()=>{if(saiu)return;saiu=true;d.classList.add('sai');setTimeout(()=>d.remove(),700)};
+  d.addEventListener('click',sair);
+  addEventListener('keydown',sair,{once:true});
+  setTimeout(sair,matchMedia('(prefers-reduced-motion: reduce)').matches?1200:3600);
 })();
 </script>
 </body>
