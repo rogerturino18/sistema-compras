@@ -5634,7 +5634,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-27 · build 482';
+const APP_BUILD='2026-11-28 · build 483';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -17835,12 +17835,14 @@ function uiConfirm(msg,opts){ return _uiDialog({tipo:(opts&&opts.tipo)||_uiTipoD
 function uiAlert(msg,opts){ return _uiDialog({tipo:(opts&&opts.tipo)||'aviso',msg,mostrarCancelar:false,...(opts||{})}); }
 function uiPrompt(msg,valor,opts){ return _uiDialog({tipo:'info',msg,input:{valor:valor||'',...((opts&&opts.input)||{})},...(opts||{})}); }
 
-function showToast(msg,type='ok',duracao=3000){
+function showToast(msg,type='ok',duracao){
   const t=document.getElementById('toast');
   t.textContent=msg;t.style.background=type==='err'?'#c62828':'var(--green)';
   t.classList.add('show');
   clearTimeout(t._toastTimer);
-  t._toastTimer=setTimeout(()=>t.classList.remove('show'),Math.max(duracao,2000));
+  // Tempo na tela: 5s no mínimo (7s para erro), crescendo com o tamanho da mensagem (até 12s).
+  const base=(type==='err'?7000:5000)+Math.min(String(msg||'').length*30,5000);
+  t._toastTimer=setTimeout(()=>t.classList.remove('show'),Math.max(Number(duracao)||0,base));
 }
 
 // Verificar sessão ao carregar
