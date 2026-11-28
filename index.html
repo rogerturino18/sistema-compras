@@ -1283,8 +1283,9 @@ table[style*="min-width:1606px"][style*="table-layout:fixed"] td:nth-child(4) * 
 
 <!-- TAB 3: PROJETOS (PDV + Gestão) -->
 <div class="panel" id="tab3">
-  <div class="proj-modos"><button id="projModoMesa" onclick="projSetModo('mesa')">▶ Minha mesa</button><button id="projModoQuadro" onclick="projSetModo('quadro')">📋 Quadro de PDVs</button></div>
+  <div class="proj-modos"><button id="projModoMesa" onclick="projSetModo('mesa')">▶ Minha mesa</button><button id="projModoQuadro" onclick="projSetModo('quadro')">📋 Quadro de PDVs</button><button id="projModoDesenhos" onclick="projSetModo('desenhos')">📐 Desenhos</button></div>
   <div id="projMesa" style="display:none"></div>
+  <div id="projDesenhos" style="display:none"></div>
   <div id="projQuadro">
   <div class="toolbar">
     <input type="text" id="buscaProjeto" placeholder="Buscar PDV, cliente ou setor..." oninput="renderProjetos()" style="flex:1;min-width:150px">
@@ -1292,9 +1293,35 @@ table[style*="min-width:1606px"][style*="table-layout:fixed"] td:nth-child(4) * 
     <button class="btn primary" onclick="abrirModalPDV(null)" id="btnNovoPDV">+ Novo PDV</button>
     <button class="btn" onclick="abrirMesclarPDVs()" style="background:#fce4ec;border-color:#f8bbd0;color:#ad1457" title="Unifica PDVs duplicados que têm o mesmo número">🔗 Mesclar PDVs duplicados</button>
   </div>
+  <div id="projMosaico"></div>
+  <button class="btn" id="projVoltarMosaico" style="display:none;margin-bottom:12px" onclick="projVoltarMosaico()">‹ Voltar ao mosaico de PDVs</button>
   <div id="listaProjetos"></div>
   </div>
 </div>
+
+<div class="modal-bg" id="modalMesaFim"><div class="modal" style="max-width:600px">
+  <div class="modal-header"><h3>✔ Finalizar trabalho</h3><div class="modal-header-actions"><button class="modal-header-btn" onclick="fecharModal('modalMesaFim')">✕</button></div></div>
+  <div class="modal-body" id="mesaFimCorpo"></div>
+</div></div>
+<div class="modal-bg" id="modalDesImport"><div class="modal" style="max-width:640px">
+  <div class="modal-header"><h3>📥 Importar planilha de desenhos</h3><div class="modal-header-actions"><button class="modal-header-btn" onclick="fecharModal('modalDesImport')">✕</button></div></div>
+  <div class="modal-body" id="desImportCorpo"></div>
+</div></div>
+<div class="modal-bg" id="modalDesEdit"><div class="modal" style="max-width:640px">
+  <div class="modal-header"><h3>✏️ Editar desenho</h3><div class="modal-header-actions"><button class="modal-header-btn" onclick="fecharModal('modalDesEdit')">✕</button></div></div>
+  <div class="modal-body"><div class="form-grid">
+    <div class="form-group"><label>Número</label><input id="dese_numero" placeholder="3-19771"></div>
+    <div class="form-group"><label>Data</label><input id="dese_data" type="date"></div>
+    <div class="form-group"><label>Cliente</label><input id="dese_cliente"></div>
+    <div class="form-group"><label>Equipamento</label><input id="dese_equipamento"></div>
+    <div class="form-group full"><label>Denominação</label><input id="dese_denominacao"></div>
+    <div class="form-group"><label>Projetista</label><input id="dese_projetista"></div>
+    <div class="form-group"><label>Folha</label><input id="dese_folha" placeholder="A-3"></div>
+    <div class="form-group"><label>Tempo de projeto (minutos)</label><input id="dese_tempo" type="number" min="0"></div>
+    <div class="form-group"><label>Referências</label><input id="dese_referencias"></div>
+  </div></div>
+  <div class="modal-actions" style="padding:0 22px 22px"><button class="btn" onclick="fecharModal('modalDesEdit')">Cancelar</button><button class="btn primary" onclick="desSalvarEdicao()">Salvar</button></div>
+</div></div>
 
 <!-- TAB 40: EQUIPE DE PROJETOS (gestão, tempo real) -->
 <div class="panel" id="tab40">
@@ -2650,6 +2677,69 @@ html body #tab39 .pt-tb thead th{position:static!important;top:auto!important}
 #tab40 .eq-ev em{font-style:normal}
 #tab40 .eq-rod{text-align:center;font-size:11px;color:var(--gray);margin-top:10px}
 @media(max-width:640px){#projMesa .mesa-timer{font-size:44px}#projMesa .mesa-btn{min-width:100%}}
+
+#projMesa .mesa-den{font-size:15px;font-weight:700;color:var(--green-dark);margin-top:6px}
+#projMesa input{width:100%;padding:13px 14px;font-size:15px;border:1.5px solid var(--border);border-radius:12px;background:#fff;color:var(--dark);box-sizing:border-box}
+#tab3 .mos-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+#tab3 .mos-kpis>div{background:#fff;border:1px solid var(--border);border-radius:14px;padding:12px 16px}
+#tab3 .mos-kpis b{display:block;font-size:24px;color:var(--dark)}
+#tab3 .mos-kpis span{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--gray);font-weight:600}
+#tab3 .mos-h{font-size:14px;font-weight:700;color:var(--dark);margin:18px 0 10px}
+#tab3 .mos-h small{color:var(--gray);font-weight:500}
+#tab3 .mos-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+#tab3 .mos-card{background:#fff;border:1px solid var(--border);border-top:5px solid #cfd8dc;border-radius:14px;padding:14px;cursor:pointer;transition:transform .15s,box-shadow .15s;box-shadow:0 1px 5px rgba(0,0,0,.05);min-height:132px;display:flex;flex-direction:column;gap:3px}
+#tab3 .mos-card:hover{transform:translateY(-3px);box-shadow:0 8px 20px rgba(15,110,140,.18)}
+#tab3 .mos-card.ok{border-top-color:#2e9e5b;background:linear-gradient(180deg,#f2fbf6,#fff 60%)}
+#tab3 .mos-card.pz{border-top-color:#f5a524;background:linear-gradient(180deg,#fffaf0,#fff 60%)}
+#tab3 .mos-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+#tab3 .mos-top b{font-size:20px;font-weight:800;color:var(--dark);font-family:var(--sl-disp,inherit)}
+#tab3 .mos-top span{font-size:11px;color:var(--gray);font-weight:600}
+#tab3 .mos-cli{font-size:12.5px;font-weight:600;color:var(--dark);line-height:1.25}
+#tab3 .mos-eqp{font-size:12px;color:var(--gray);line-height:1.25}
+#tab3 .mos-bar{height:5px;border-radius:5px;background:#e8edf1;margin-top:auto;overflow:hidden}
+#tab3 .mos-bar i{display:block;height:100%;background:linear-gradient(90deg,#2e9e5b,#5cc489)}
+#tab3 .mos-sub{font-size:11px;color:var(--gray)}
+#tab3 .mos-pro{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
+#tab3 .mos-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 9px 3px 4px;border-radius:20px;font-size:11.5px;font-weight:700}
+#tab3 .mos-chip i{width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:11px;color:#fff}
+#tab3 .mos-chip.ok{background:#e3f6ea;color:#1b7a44}#tab3 .mos-chip.ok i{background:#2e9e5b}
+#tab3 .mos-chip.pz{background:#fff1d6;color:#8a5200}#tab3 .mos-chip.pz i{background:#f5a524}
+#projDesenhos .des-topo{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+#projDesenhos .des-prox{background:#fff;border:1px solid var(--border);border-radius:14px;padding:10px 16px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+#projDesenhos .des-prox span{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--gray);font-weight:600}
+#projDesenhos .des-prox b{font-size:22px;color:var(--dark);font-variant-numeric:tabular-nums}
+#projDesenhos .des-prox small{color:var(--gray);font-size:11.5px}
+#projDesenhos .des-adm{display:flex;gap:8px;flex-wrap:wrap}
+html body #projDesenhos thead th{position:static!important;top:auto!important}
+#projDesenhos .des-tb{width:100%;border-collapse:collapse;font-size:12.5px}
+#projDesenhos .des-tb th{text-align:left;padding:9px 10px;font-size:10.5px;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap}
+#projDesenhos .des-tb td{padding:7px 10px;border-top:1px solid #eef1f4;vertical-align:top}
+#projDesenhos .des-tb td.n{font-weight:700;color:var(--green-dark);cursor:pointer;white-space:nowrap;font-variant-numeric:tabular-nums}
+#projDesenhos .des-tb td.n i{color:#2e9e5b;font-size:9px;font-style:normal}
+#projDesenhos .des-tb td.d{min-width:220px}
+#projDesenhos .des-tb td.vz{text-align:center;color:var(--gray);padding:26px}
+#projDesenhos .btn-ico{border:0;background:transparent;cursor:pointer;font-size:14px}
+#projDesenhos .des-pag{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;font-size:12.5px;color:var(--gray)}
+#desImportCorpo .des-av{background:#fff8e1;border:1px solid #ffe082;border-radius:10px;padding:9px 12px;font-size:12.5px;margin:10px 0;color:#6b4e00}
+#desImportCorpo .des-av.warn{background:#fff3e0;border-color:#ffcc80}
+#desImportCorpo .des-bar{height:8px;background:#e8edf1;border-radius:8px;overflow:hidden;margin:10px 0 4px}
+#desImportCorpo .des-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#0f6e8c,#3cc8ee);transition:width .2s}
+#mesaFimCorpo .fim-res{background:var(--green-pale);border-radius:12px;padding:12px 14px;font-size:14px;color:var(--dark)}
+#mesaFimCorpo .fim-t{margin-top:6px;font-weight:700;font-size:16px}
+#mesaFimCorpo .fim-q{font-size:15px;font-weight:700;margin:16px 0 8px;color:var(--dark)}
+#mesaFimCorpo .fim-tam{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+#mesaFimCorpo .fim-tam button{padding:14px 0;font-size:18px;font-weight:800;border:2px solid var(--border);background:#fff;border-radius:12px;cursor:pointer;color:var(--dark)}
+#mesaFimCorpo .fim-tam button.on{background:var(--green);border-color:var(--green);color:#fff}
+#mesaFimCorpo .mesa-l{display:block;margin:12px 0 5px;font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--gray);font-weight:600}
+#mesaFimCorpo input{width:100%;padding:11px 12px;font-size:14.5px;border:1.5px solid var(--border);border-radius:10px;box-sizing:border-box}
+#mesaFimCorpo .fim-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#mesaFimCorpo .fim-chk{display:flex;gap:8px;align-items:center;margin-top:14px;font-size:13.5px}
+#mesaFimCorpo .fim-chk input{width:auto}
+#mesaFimCorpo .fim-ok{text-align:center;padding:10px 0 6px}
+#mesaFimCorpo .fim-ok-l{font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--gray);font-weight:600}
+#mesaFimCorpo .fim-num{font-size:54px;font-weight:800;color:var(--green-dark);font-variant-numeric:tabular-nums;margin:6px 0;font-family:var(--sl-disp,inherit)}
+#mesaFimCorpo .fim-ok-s{font-size:13.5px;color:var(--gray);margin-bottom:12px}
+@media(max-width:640px){#mesaFimCorpo .fim-2{grid-template-columns:1fr}#mesaFimCorpo .fim-num{font-size:42px}}
 #tab39 .pt-foot{position:sticky;bottom:0;padding-right:170px !important;background:rgba(255,255,255,.97);border:1px solid var(--border);border-radius:12px;padding:12px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:14px;box-shadow:0 -2px 10px rgba(0,0,0,.07)}
 </style>
   <div style="margin-bottom:16px">
@@ -5705,7 +5795,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-28 · build 494';
+const APP_BUILD='2026-11-28 · build 495';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -13604,7 +13694,9 @@ function renderProjetos(){
   const filtroPDV=document.getElementById('filtroProjPDV')?.value||'';
   const div=document.getElementById('listaProjetos');
   if(!div) return;
-  if(_projAplicaModo()){ renderMesa(); return; } // "Minha mesa": tela simples (PDV → iniciar / pausar / finalizar)
+  const _modo=_projAplicaModo();
+  if(_modo==='mesa'){ renderMesa(); return; } // "Minha mesa": tela simples (PDV → iniciar / pausar / finalizar)
+  if(_modo==='desenhos'){ renderDesenhosModo(); return; }
 
   const btnNovoPDV=document.getElementById('btnNovoPDV');
   if(btnNovoPDV) btnNovoPDV.style.display=isProjetista()?'none':'flex';
@@ -13613,6 +13705,13 @@ function renderProjetos(){
   if(selPDV&&selPDV.options.length<=1){
     _pdvsOrdenadosProj().forEach(p=>{const o=document.createElement('option');o.value=p.id;o.textContent=p.numero+(p.cliente?' — '+p.cliente:'');selPDV.appendChild(o);});
   }
+
+  // Sem PDV escolhido: mosaico (visão geral). Com PDV escolhido: o quadro detalhado dele, com botão para voltar.
+  const _vm=document.getElementById('projVoltarMosaico'), _mos=document.getElementById('projMosaico');
+  if(_vm) _vm.style.display=filtroPDV?'':'none';
+  if(_mos) _mos.style.display=filtroPDV?'none':'';
+  div.style.display=filtroPDV?'':'none';
+  if(!filtroPDV){ renderMosaico(); return; }
 
   const COLUNAS=[
     {status:'aguardando', label:'⏳ Aguardando', cor:'#546e7a', bg:'#f5f5f5'},
@@ -14265,7 +14364,10 @@ function _tickIniciar(){
 }
 
 // ---------- Minha mesa ----------
-let _mesaModo=null, _mesaPdv='', _mesaPeca='', _mesaBusy=false, _mesaMotivosAberto=false;
+let _mesaModo=null, _mesaPdv='', _mesaPeca='', _mesaEqp='', _mesaMont='', _mesaPecaNome='', _mesaBusy=false, _mesaMotivosAberto=false;
+function mesaEscolhePdv(v){ _mesaPdv=v; const p=pdvs.find(x=>x.id===v); _mesaEqp=p&&p.equipamento||''; _mesaMont=''; _mesaPecaNome=''; renderMesa(); setTimeout(()=>document.getElementById('mesaPecaTxt')&&document.getElementById('mesaPecaTxt').focus(),50); }
+function mesaValida(){ const b=document.getElementById('mesaBtnIni'); if(b) b.disabled=!(_mesaPdv&&_mesaPecaNome.trim()); }
+function _sessDen(s){ return [s.montagem,s.peca_nome].map(x=>String(x||'').trim()).filter(Boolean).join('/'); }
 
 function _projModoPadrao(){
   const c=_eqNorm(usuarioLogado&&(usuarioLogado.cargo||String(usuarioLogado.perfil||'').split('|')[0]));
@@ -14275,14 +14377,10 @@ function projSetModo(m){ _mesaModo=m; renderProjetos(); }
 
 function _projAplicaModo(){
   if(!_mesaModo) _mesaModo=_projModoPadrao();
-  const mesa=_mesaModo==='mesa';
-  const q=document.getElementById('projQuadro'), m=document.getElementById('projMesa');
-  if(q) q.style.display=mesa?'none':'';
-  if(m) m.style.display=mesa?'':'none';
-  const b1=document.getElementById('projModoMesa'), b2=document.getElementById('projModoQuadro');
-  if(b1) b1.classList.toggle('on',mesa);
-  if(b2) b2.classList.toggle('on',!mesa);
-  return mesa;
+  const vis={mesa:'projMesa',quadro:'projQuadro',desenhos:'projDesenhos'};
+  Object.entries(vis).forEach(([m,id])=>{ const e=document.getElementById(id); if(e) e.style.display=(_mesaModo===m)?'':'none'; });
+  [['mesa','projModoMesa'],['quadro','projModoQuadro'],['desenhos','projModoDesenhos']].forEach(([m,id])=>{ const b=document.getElementById(id); if(b) b.classList.toggle('on',_mesaModo===m); });
+  return _mesaModo;
 }
 
 function renderMesa(){
@@ -14301,7 +14399,8 @@ function renderMesa(){
       <div class="mesa-chip">${pausado?'⏸ Em pausa'+(s.motivo_pausa?' — '+_pEsc(s.motivo_pausa):''):'● Trabalhando agora'}</div>
       <div class="mesa-pdv">${_pEsc(pdv.numero||'PDV')}</div>
       <div class="mesa-cli">${_pEsc(pdv.cliente||'')}</div>
-      <div class="mesa-eqp">${_pEsc(pdv.equipamento||'')}${peca?` · <b>${_pEsc(peca.nome||'')}</b>${peca.numero_desenho?' ('+_pEsc(peca.numero_desenho)+')':''}`:''}</div>
+      <div class="mesa-eqp">${_pEsc(s.equipamento||pdv.equipamento||'')}</div>
+      ${(_sessDen(s)||peca)?`<div class="mesa-den">${_pEsc(_sessDen(s)||(peca&&peca.nome)||'')}</div>`:''}
       <div class="mesa-timer" data-tick="net" data-sid="${s.id}">${_eqHMS(_sessNetSec(s,agora))}</div>
       <div class="mesa-sub">tempo trabalhado · iniciou às ${_eqHora(_eqTs(s.iniciado_em))}${pausado&&pa?` · pausa há <span data-tick="pausa" data-ini="${_pEsc(pa.em)}">${_eqHMS((agora-_eqTs(pa.em))/1000)}</span>`:''}</div>
       <div class="mesa-acoes">
@@ -14317,20 +14416,23 @@ function renderMesa(){
   } else {
     const lista=_pdvsOrdenadosProj();
     const pdvSel=pdvs.find(p=>p.id===_mesaPdv);
-    const pecas=_mesaPdv?pecasProjeto.filter(p=>p.pdv_id===_mesaPdv&&p.status!=='concluido'):[];
+    const sug=(k)=>[...new Set(sessoesTrab.filter(x=>x[k]&&(!_mesaPdv||x.pdv_id===_mesaPdv)).map(x=>x[k]))].slice(0,30);
     html+=`<div class="mesa-form">
       <div class="mesa-h">Em qual projeto você vai trabalhar?</div>
-      <select id="mesaPdv" onchange="_mesaPdv=this.value;_mesaPeca='';renderMesa()">
-        <option value="">Escolha o PDV (cliente e equipamento)…</option>
-        ${lista.map(p=>`<option value="${p.id}" ${p.id===_mesaPdv?'selected':''}>${_pEsc(p.numero)}${p.cliente?' — '+_pEsc(p.cliente):''}${p.equipamento?' — '+_pEsc(p.equipamento):''}</option>`).join('')}
+      <select id="mesaPdv" onchange="mesaEscolhePdv(this.value)">
+        <option value="">Escolha o PDV…</option>
+        ${lista.map(p=>`<option value="${p.id}" ${p.id===_mesaPdv?'selected':''}>${_pEsc(p.numero)}${p.cliente?' — '+_pEsc(p.cliente):''}</option>`).join('')}
       </select>
-      ${pdvSel?`<div class="mesa-sel"><b>${_pEsc(pdvSel.cliente||'')}</b><span>${_pEsc(pdvSel.equipamento||'')}</span></div>`:''}
-      ${(pdvSel&&pecas.length)?`<label class="mesa-l">Peça (opcional)</label>
-        <select id="mesaPeca" onchange="_mesaPeca=this.value">
-          <option value="">Projeto geral do PDV</option>
-          ${pecas.map(p=>`<option value="${p.id}" ${p.id===_mesaPeca?'selected':''}>${_pEsc(p.nome||'')}${p.numero_desenho?' — '+_pEsc(p.numero_desenho):''}</option>`).join('')}
-        </select>`:''}
-      <button class="mesa-btn go big" ${pdvSel?'':'disabled'} onclick="mesaIniciar()">▶ Iniciar</button>
+      ${pdvSel?`<div class="mesa-sel"><b>${_pEsc(pdvSel.cliente||'')}</b></div>
+        <label class="mesa-l">Equipamento</label>
+        <input id="mesaEqp" list="mesaEqpL" value="${_pEsc(_mesaEqp)}" placeholder="Ex.: PRENSA PSL-350" oninput="_mesaEqp=this.value">
+        <datalist id="mesaEqpL">${sug('equipamento').map(v=>`<option value="${_pEsc(v)}">`).join('')}</datalist>
+        <label class="mesa-l">Montagem</label>
+        <input id="mesaMont" list="mesaMontL" value="${_pEsc(_mesaMont)}" placeholder="Ex.: PORCA HIDRÁULICA (deixe em branco se não houver)" oninput="_mesaMont=this.value">
+        <datalist id="mesaMontL">${sug('montagem').map(v=>`<option value="${_pEsc(v)}">`).join('')}</datalist>
+        <label class="mesa-l">Peça *</label>
+        <input id="mesaPecaTxt" value="${_pEsc(_mesaPecaNome)}" placeholder="Ex.: CORPO" oninput="_mesaPecaNome=this.value;mesaValida()">`:''}
+      <button class="mesa-btn go big" id="mesaBtnIni" ${(pdvSel&&_mesaPecaNome.trim())?'':'disabled'} onclick="mesaIniciar()">▶ Iniciar</button>
     </div>`;
   }
   // Resumo de hoje
@@ -14360,17 +14462,16 @@ async function _mesaExec(fn){
 
 async function mesaIniciar(){
   if(!_mesaPdv){ showToast('Escolha o PDV primeiro','err'); return; }
+  if(!_mesaPecaNome.trim()){ showToast('Informe o nome da peça','err'); return; }
   await _mesaExec(async()=>{
     const nome=usuarioLogado.nome;
     // Evita dois trabalhos abertos ao mesmo tempo (ex.: outra janela/aba do mesmo usuário).
     const abertas=await api('GET','sessoes_trabalho','',`?usuario=eq.${encodeURIComponent(nome)}&status=in.(ativo,pausado)&select=id,peca_id,status,pdv_id,iniciado_em,usuario,pausas,pausado_em,motivo_pausa,finalizado_em`);
     const vivas=abertas.filter(x=>!(x.peca_id&&(pecasProjeto.find(p=>p.id===x.peca_id)||{}).status==='concluido'));
     if(vivas.length){ vivas.forEach(_mesaMesclar); showToast('Você já tem um trabalho em andamento','err'); return; }
-    const peca=_mesaPeca||null;
-    const [row]=await api('POST','sessoes_trabalho',{usuario:nome,pdv_id:_mesaPdv,peca_id:peca,iniciado_em:new Date().toISOString(),status:'ativo',pausas:[]});
+    const [row]=await api('POST','sessoes_trabalho',{usuario:nome,pdv_id:_mesaPdv,peca_id:null,equipamento:_mesaEqp.trim()||null,montagem:_mesaMont.trim()||null,peca_nome:_mesaPecaNome.trim(),iniciado_em:new Date().toISOString(),status:'ativo',pausas:[]});
     _mesaMesclar(row);
-    if(peca){ await api('PATCH','pecas_projeto',{status:'trabalhando',responsavel:nome},`?id=eq.${peca}`); const pc=pecasProjeto.find(p=>p.id===peca); if(pc){ pc.status='trabalhando'; pc.responsavel=nome; } }
-    _mesaMotivosAberto=false; _mesaPeca='';
+    _mesaMotivosAberto=false; _mesaPeca=''; _mesaMont=''; _mesaPecaNome='';
     showToast('Trabalho iniciado');
   });
 }
@@ -14400,20 +14501,7 @@ async function mesaRetomar(id){
   });
 }
 
-async function mesaFinalizar(id){
-  const s=sessoesTrab.find(x=>x.id===id); if(!s) return;
-  // Com peça: usa a tela de finalização que já existe (conclui a peça e lança a lista de material).
-  if(s.peca_id){ abrirFinalizarTrabalho(s.peca_id); return; }
-  if(!await uiConfirm('Finalizar este trabalho?')) return;
-  await _mesaExec(async()=>{
-    const agora=new Date().toISOString();
-    const pausas=(Array.isArray(s.pausas)?s.pausas:[]).map((p,i,a)=>(i===a.length-1&&!p.fim)?{...p,fim:agora}:p);
-    const [row]=await api('PATCH','sessoes_trabalho',{status:'finalizado',finalizado_em:agora,pausado_em:null,pausas},`?id=eq.${id}`);
-    _mesaMesclar(row);
-    _mesaMotivosAberto=false;
-    showToast('Trabalho finalizado');
-  });
-}
+function mesaFinalizar(id){ abrirMesaFim(id); }
 
 // ---------- Equipe de Projetos (gestão, tempo real) ----------
 const _eq={usuarios:[],sess:[],ult:0,carregando:false,timer:null};
@@ -14468,7 +14556,7 @@ function renderEquipeProj(){
       _tickSess[s.id]=s;
       const p=pdvDe(s), peca=pecasProjeto.find(x=>x.id===s.peca_id), pa=_sessPausaAtual(s);
       agoraHtml=`<div class="eq-pdv">${_pEsc(p.numero||'—')} <small>${_pEsc(p.cliente||'')}</small></div>
-        <div class="eq-eqp">${_pEsc(p.equipamento||'')}${peca?' · '+_pEsc(peca.nome||''):''}</div>
+        <div class="eq-eqp">${_pEsc(s.equipamento||p.equipamento||'')}${(_sessDen(s)||peca)?' · <b>'+_pEsc(_sessDen(s)||peca.nome||'')+'</b>':''}</div>
         <div class="eq-timer" data-tick="net" data-sid="${s.id}">${_eqHMS(_sessNetSec(s,agora))}</div>
         <div class="eq-sub">${s.status==='pausado'?`pausa${s.motivo_pausa?' ('+_pEsc(s.motivo_pausa)+')':''} há <span data-tick="pausa" data-ini="${_pEsc(pa?pa.em:s.pausado_em)}">${_eqHMS((agora-_eqTs(pa?pa.em:s.pausado_em))/1000)}</span>`:'desde '+_eqHora(_eqTs(s.iniciado_em))}</div>`;
       if(s.status==='pausado'){ const dur=(agora-_eqTs(pa?pa.em:s.pausado_em))/60000; if(dur>75) alerta=`⚠ Pausado há ${_eqDur(dur*60)}`; }
@@ -14514,6 +14602,344 @@ function renderEquipeProj(){
     <div class="eq-rod">Atualiza sozinho a cada 10 segundos · ${new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}</div>`;
 }
 // ===== FIM MINHA MESA / EQUIPE DE PROJETOS =====
+
+// ===== REGISTRO DE DESENHOS (substitui a planilha Registro_de_Desenhos.xlsx) =====
+// Número do desenho = <folha 1-5>-<sequência de 5 dígitos>. O que vale é a sequência: nunca repete, mesmo com outra folha.
+// Quem entrega o número é o banco (função gerar_numero_desenho): trava o contador, então dois projetistas
+// finalizando no mesmo instante recebem números diferentes.
+const _des={pag:0,tam:50,total:null,busca:'',folha:'',proj:'',carregando:false,ultimo:null,deb:null,rows:[],erro:null,aut:null};
+
+function _desPodeGerir(){ return isAprovador() || _cargoNorm().includes('chefe'); }
+async function _desGet(query,contar){
+  const h={'apikey':SB_KEY,'Authorization':`Bearer ${SB_KEY}`};
+  if(contar) h['Prefer']='count=exact';
+  const r=await fetch(`${SB_URL}/rest/v1/${query}`,{headers:h});
+  const t=await r.text(); if(!r.ok) throw new Error(t);
+  const cr=r.headers.get('content-range');
+  return {rows:t?JSON.parse(t):[],total:(cr&&cr.includes('/'))?parseInt(cr.split('/')[1]):null};
+}
+async function _desRpc(nome,corpo){
+  const r=await fetch(`${SB_URL}/rest/v1/rpc/${nome}`,{method:'POST',headers:{'apikey':SB_KEY,'Authorization':`Bearer ${SB_KEY}`,'Content-Type':'application/json'},body:JSON.stringify(corpo)});
+  const t=await r.text(); if(!r.ok) throw new Error(t);
+  return t?JSON.parse(t):null;
+}
+function _desPalavra(w){ return String(w).toLowerCase().replace(/[%*,()\\]/g,'').trim(); }
+function _desQuery(pag){
+  const q=[];
+  const ws=_des.busca.split(/\s+/).map(_desPalavra).filter(Boolean).slice(0,6);
+  if(ws.length) q.push('and=('+ws.map(w=>`busca.ilike.*${encodeURIComponent(w)}*`).join(',')+')');
+  if(_des.folha) q.push('folha=eq.'+encodeURIComponent(_des.folha));
+  if(_des.proj) q.push('projetista=ilike.*'+encodeURIComponent(_desPalavra(_des.proj))+'*');
+  q.push('select=id,cliente,equipamento,denominacao,data,numero,projetista,folha,tempo_min,referencias,origem');
+  q.push('order=data.desc.nullslast,seq.desc.nullslast,created_at.desc');
+  q.push('limit='+_des.tam,'offset='+(pag*_des.tam));
+  return 'desenhos?'+q.join('&');
+}
+function desBuscar(v){ _des.busca=v; clearTimeout(_des.deb); _des.deb=setTimeout(()=>{ _des.pag=0; desCarregar(); },350); }
+function desFiltro(k,v){ _des[k]=v; _des.pag=0; desCarregar(); }
+function desPagina(d){ _des.pag=Math.max(0,_des.pag+d); desCarregar(); }
+
+async function desCarregar(silencioso){
+  if(_des.carregando) return; _des.carregando=true;
+  try{
+    const [lista,ct]=await Promise.all([_desGet(_desQuery(_des.pag),true),_desGet('desenho_contador?select=ultimo').catch(()=>null)]);
+    _des.rows=lista.rows; _des.total=lista.total; _des.erro=null;
+    if(ct&&ct.rows[0]) _des.ultimo=ct.rows[0].ultimo;
+  }catch(e){ console.warn('desenhos:',e); _des.erro=String(e.message||e); }
+  finally{ _des.carregando=false; renderDesenhos(); }
+}
+
+function _desData(d){ if(!d) return '—'; const p=String(d).split('-'); return p.length===3?`${p[2]}/${p[1]}/${p[0]}`:d; }
+function _desTempo(m){ if(m==null) return ''; const h=Math.floor(m/60), mm=m%60; return h?`${h}h${String(mm).padStart(2,'0')}`:`${mm}min`; }
+
+function renderDesenhos(){
+  const el=document.getElementById('projDesenhos'); if(!el) return;
+  const ger=_desPodeGerir();
+  const total=_des.total, de=_des.rows.length?_des.pag*_des.tam+1:0, ate=_des.pag*_des.tam+_des.rows.length;
+  const foco=document.activeElement&&document.activeElement.id==='desBusca';
+  const projs=(_eq.usuarios||[]).filter(u=>typeof _eqEhProjetista==='function'&&_eqEhProjetista(u)).map(u=>u.nome);
+  el.innerHTML=`
+    <div class="des-topo">
+      <div class="des-prox"><span>Último número usado</span><b>${_des.ultimo!=null?String(_des.ultimo).padStart(5,'0'):'—'}</b>
+        <small>o próximo sai ao finalizar um trabalho (mesa)</small></div>
+      ${ger?`<div class="des-adm"><button class="btn" onclick="desDefinirUltimo()">✏️ Ajustar último nº</button><button class="btn primary" onclick="desImportarAbrir()">📥 Importar planilha</button></div>`:''}
+    </div>
+    <div class="toolbar">
+      <input type="text" id="desBusca" placeholder="Buscar por cliente, equipamento, denominação, número…" value="${_pEsc(_des.busca)}" oninput="desBuscar(this.value)" style="flex:1;min-width:200px">
+      <select onchange="desFiltro('folha',this.value)"><option value="">Todas as folhas</option>${['A-1','A-2','A-3','A-4','A-5'].map(f=>`<option ${f===_des.folha?'selected':''}>${f}</option>`).join('')}</select>
+      <select onchange="desFiltro('proj',this.value)"><option value="">Todos os projetistas</option>${projs.map(n=>`<option value="${_pEsc(n.split(' ')[0])}" ${_eqNorm(n.split(' ')[0])===_eqNorm(_des.proj)?'selected':''}>${_pEsc(n)}</option>`).join('')}</select>
+    </div>
+    ${_des.erro?`<div class="empty">Não foi possível carregar os desenhos agora. ${_pEsc(_des.erro.slice(0,120))}</div>`:''}
+    <div class="card" style="padding:0;overflow:hidden"><div style="overflow-x:auto"><table class="des-tb"><thead><tr>
+      <th>Número</th><th>Data</th><th>Cliente</th><th>Equipamento</th><th>Denominação</th><th>Projetista</th><th>Folha</th><th>Tempo</th><th>Ref.</th>${ger?'<th></th>':''}</tr></thead><tbody>
+      ${_des.rows.map(r=>`<tr>
+        <td class="n" onclick="desCopiar('${_pEsc(r.numero||'')}')" title="Copiar número">${_pEsc(r.numero||'—')}${r.origem==='sistema'?' <i title="gerado pelo sistema">●</i>':''}</td>
+        <td>${_desData(r.data)}</td><td>${_pEsc(r.cliente||'')}</td><td>${_pEsc(r.equipamento||'')}</td><td class="d">${_pEsc(r.denominacao||'')}</td>
+        <td>${_pEsc(r.projetista||'')}</td><td>${_pEsc(r.folha||'')}</td><td>${_desTempo(r.tempo_min)}</td><td>${_pEsc(r.referencias||'')}</td>
+        ${ger?`<td><button class="btn-ico" title="Editar" onclick="desEditar('${r.id}')">✏️</button></td>`:''}</tr>`).join('')||`<tr><td colspan="${ger?10:9}" class="vz">${_des.carregando?'Carregando…':(total===0&&!_des.busca&&!_des.folha&&!_des.proj?'Nenhum desenho cadastrado ainda. '+(ger?'Use “Importar planilha”.':''):'Nenhum desenho encontrado.')}</td></tr>`}
+      </tbody></table></div></div>
+    <div class="des-pag"><button class="btn" ${_des.pag?'':'disabled'} onclick="desPagina(-1)">‹ Anteriores</button>
+      <span>${total!=null?`${de}–${ate} de ${total.toLocaleString('pt-BR')}`:''}</span>
+      <button class="btn" ${(total!=null&&ate<total)?'':'disabled'} onclick="desPagina(1)">Próximos ›</button></div>`;
+  if(foco){ const i=document.getElementById('desBusca'); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length); } }
+}
+function renderDesenhosModo(){
+  if(!_des.rows.length&&!_des.carregando&&_des.total==null) desCarregar(); else renderDesenhos();
+  if(!_des.aut) _des.aut=setInterval(()=>{ // fica em dia com o que os outros projetistas acabam de gerar
+    if(_mesaModo==='desenhos'&&document.getElementById('tab3')?.classList.contains('active')&&!document.hidden&&_des.pag===0&&!_des.busca&&!document.getElementById('modalDesEdit')?.classList.contains('open')) desCarregar(true);
+  },10000);
+}
+function desCopiar(n){ if(!n) return; try{ navigator.clipboard.writeText(n); showToast('Número '+n+' copiado'); }catch(e){} }
+
+async function desDefinirUltimo(){
+  if(!_desPodeGerir()) return;
+  const v=await uiPrompt('Último número de desenho já usado (só a parte depois do traço). O próximo será este + 1.',String(_des.ultimo??''));
+  if(v==null) return;
+  const n=parseInt(String(v).replace(/\D/g,''),10);
+  if(!(n>=0)){ showToast('Número inválido','err'); return; }
+  try{
+    const mx=await _desGet('desenhos?select=seq&origem=eq.sistema&order=seq.desc&limit=1');
+    if(mx.rows[0]&&n<mx.rows[0].seq){ showToast(`Já existe desenho gerado pelo sistema com final ${mx.rows[0].seq}. Use um valor maior.`,'err',6000); return; }
+    await _desRpc('definir_ultimo_desenho',{p_ultimo:n});
+    showToast('Último número ajustado para '+n); desCarregar();
+  }catch(e){ console.error(e); showToast('Não foi possível ajustar. Tente novamente.','err'); }
+}
+
+// ---------- editar um desenho (gestão) ----------
+function desEditar(id){
+  const r=_des.rows.find(x=>x.id===id); if(!r) return;
+  const set=(k,v)=>{ const e=document.getElementById('dese_'+k); if(e) e.value=v==null?'':v; };
+  document.getElementById('modalDesEdit').dataset.id=id;
+  set('numero',r.numero); set('data',r.data); set('cliente',r.cliente); set('equipamento',r.equipamento); set('denominacao',r.denominacao);
+  set('projetista',r.projetista); set('folha',r.folha); set('tempo',r.tempo_min); set('referencias',r.referencias);
+  abrirModal('modalDesEdit');
+}
+async function desSalvarEdicao(){
+  const id=document.getElementById('modalDesEdit').dataset.id; const g=k=>(document.getElementById('dese_'+k).value||'').trim();
+  const numero=g('numero'); const m=/^(\d)-(\d{5})$/.exec(numero);
+  const dados={numero:numero||null,tamanho:m?+m[1]:null,seq:m?+m[2]:null,cliente:g('cliente')||null,equipamento:g('equipamento')||null,denominacao:g('denominacao')||null,
+    projetista:g('projetista')||null,folha:g('folha')||null,referencias:g('referencias')||null,data:g('data')||null,tempo_min:g('tempo')===''?null:parseInt(g('tempo'),10)};
+  if(dados.tempo_min!=null&&isNaN(dados.tempo_min)){ showToast('Tempo deve ser em minutos','err'); return; }
+  try{
+    const r=await fetch(`${SB_URL}/rest/v1/desenhos?id=eq.${id}`,{method:'PATCH',headers:{'apikey':SB_KEY,'Authorization':`Bearer ${SB_KEY}`,'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(dados)});
+    if(!r.ok){ const t=await r.text(); throw new Error(t); }
+    fecharModal('modalDesEdit'); showToast('Desenho atualizado'); desCarregar();
+  }catch(e){ console.error(e); showToast(/duplicate|unique/i.test(String(e.message))?'Esse final de número já foi usado por um desenho do sistema.':'Não foi possível salvar.','err',6000); }
+}
+
+// ---------- importar a planilha (gestão) ----------
+function _xv(c){
+  let v=c&&c.value; if(v==null) return null;
+  if(typeof v==='object'&&!(v instanceof Date)){ if(v.richText) v=v.richText.map(x=>x.text).join(''); else if('result' in v) v=v.result; else if(v.text!=null) v=v.text; else v=String(v); }
+  return v==null?null:v;
+}
+function _xs(v){ if(v==null) return null; if(v instanceof Date) return null; const s=String(v).replace(/\s+/g,' ').trim(); return s||null; }
+function _xData(v){
+  if(v==null||v==='') return {d:null};
+  if(v instanceof Date){ const y=v.getUTCFullYear(); if(y<1990||y>2100) return {d:null,bad:true}; return {d:`${y}-${String(v.getUTCMonth()+1).padStart(2,'0')}-${String(v.getUTCDate()).padStart(2,'0')}`}; }
+  const m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(v).trim());
+  if(m&&+m[1]>=1&&+m[1]<=31&&+m[2]>=1&&+m[2]<=12) return {d:`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`};
+  return {d:null,bad:true};
+}
+function _xTempo(v){
+  if(v==null||v==='') return null;
+  if(v instanceof Date) return v.getUTCHours()*60+v.getUTCMinutes();
+  if(typeof v==='number') return v<1?Math.round(v*1440):Math.round(v);
+  const m=/(\d+):(\d{2})/.exec(String(v)); return m?(+m[1])*60+(+m[2]):null;
+}
+function _xFolha(v){ const s=_xs(v); if(!s) return null; const m=/^a[-\s]?(\d)$/i.exec(s); return m?'A-'+m[1]:s; }
+
+let _desImp=null;
+function desImportarAbrir(){
+  if(!_desPodeGerir()) return;
+  _desImp=null;
+  document.getElementById('desImportCorpo').innerHTML=`<p style="font-size:13.5px;color:var(--gray);margin:0 0 12px">Escolha o arquivo <b>Registro_de_Desenhos.xlsx</b>. Primeiro mostro um resumo para você conferir; nada é gravado antes de você confirmar.</p>
+    <input type="file" accept=".xlsx" onchange="desImportarLer(this)">`;
+  abrirModal('modalDesImport');
+}
+async function desImportarLer(inp){
+  const f=inp.files&&inp.files[0]; if(!f) return;
+  const corpo=document.getElementById('desImportCorpo');
+  corpo.innerHTML='<p>Lendo a planilha… (alguns segundos)</p>';
+  try{
+    await _carregarExcelJS();
+    const wb=new window.ExcelJS.Workbook(); await wb.xlsx.load(await f.arrayBuffer());
+    const ws=wb.worksheets[0]; const head=[1,2,3,4,5,6,7,8,9].map(i=>(_xs(_xv(ws.getCell(1,i)))||'').toLowerCase());
+    if(!(head[0].includes('cliente')&&head[2].includes('denomin')&&head[4].includes('mero'))) throw new Error('As colunas não são as esperadas (CLIENTE, Equipamento, Denominação, Data, Número, Proj./Des., Folha, Tempo de Projeto, Referências).');
+    const rows=[], avisos={dataRuim:[],fora:[],semNumero:0,fmtAntigo:0,repetidos:0};
+    const vistos=new Set();
+    ws.eachRow({includeEmpty:false},(row,n)=>{
+      if(n===1) return;
+      const c=i=>_xv(row.getCell(i));
+      const cliente=_xs(c(1)),equip=_xs(c(2)),den=_xs(c(3)),num=_xs(c(5)),proj=_xs(c(6));
+      if(!(cliente||equip||den||num||proj)) return;
+      const dt=_xData(c(4)); if(dt.bad) avisos.dataRuim.push(`${num||'?'} (linha ${n})`);
+      const m=/^(\d)-(\d{5})$/.exec(num||'');
+      if(!num) avisos.semNumero++; else if(!m) avisos.fmtAntigo++;
+      if(m){ if(vistos.has(num)) avisos.repetidos++; vistos.add(num); }
+      let ref=c(9); ref=(ref==null||ref instanceof Date)?null:_xs(ref);
+      rows.push({cliente,equipamento:equip,denominacao:den,data:dt.d,numero:num,tamanho:m?+m[1]:null,seq:m?+m[2]:null,projetista:proj,folha:_xFolha(c(7)),tempo_min:_xTempo(c(8)),referencias:ref,origem:'planilha',criado_por:'importação da planilha',_linha:n});
+    });
+    // Último número real: maior final entre os desenhos dos últimos 7 dias da planilha (ignora linhas fora de sequência).
+    const datas=rows.filter(r=>r.data&&r.seq!=null).map(r=>r.data).sort(); const ultData=datas[datas.length-1];
+    let ultimo=null;
+    if(ultData){ const lim=new Date(ultData+'T00:00:00Z'); lim.setUTCDate(lim.getUTCDate()-7); const l=lim.toISOString().slice(0,10); ultimo=Math.max(...rows.filter(r=>r.data&&r.data>=l&&r.seq!=null).map(r=>r.seq)); }
+    if(ultimo!=null) rows.forEach(r=>{ if(r.seq!=null&&r.seq>ultimo&&r.seq<=ultimo+3000) avisos.fora.push(`${r.numero} (linha ${r._linha}${r.data?'':', sem data válida'})`); else if(r.seq!=null&&r.seq>ultimo+3000) avisos.fora.push(`${r.numero} (linha ${r._linha}) — muito fora da sequência`); });
+    _desImp={rows,ultimo};
+    const rep=await _desGet('desenhos?select=id&origem=eq.planilha&limit=1',true).catch(()=>({total:0}));
+    corpo.innerHTML=`<div class="des-res">
+      <p><b>${rows.length.toLocaleString('pt-BR')}</b> desenhos lidos de <i>${_pEsc(f.name)}</i>.</p>
+      <p>Último número usado: <input id="desImpUlt" type="number" value="${ultimo??''}" style="width:110px;padding:6px;border:1px solid var(--border);border-radius:8px"> → o próximo será <b id="desImpProx">${ultimo!=null?ultimo+1:'—'}</b><br><small>Calculei pelos desenhos dos últimos 7 dias da planilha. Confira.</small></p>
+      ${avisos.fora.length?`<div class="des-av"><b>Números fora da sequência (${avisos.fora.length})</b> — importo mesmo assim; o sistema nunca vai gerar esses finais:<br>${avisos.fora.slice(0,8).map(_pEsc).join('<br>')}${avisos.fora.length>8?'<br>…':''}</div>`:''}
+      ${avisos.dataRuim.length?`<div class="des-av"><b>Datas inválidas (${avisos.dataRuim.length})</b> — entram sem data:<br>${avisos.dataRuim.slice(0,5).map(_pEsc).join('<br>')}${avisos.dataRuim.length>5?'<br>…':''}</div>`:''}
+      <p style="font-size:12.5px;color:var(--gray)">Sem número: ${avisos.semNumero} · formato antigo (ex.: “1”, “1-0078”): ${avisos.fmtAntigo} · mesmo número repetido: ${avisos.repetidos}. Tudo entra como está na planilha.</p>
+      ${rep.total?`<div class="des-av warn">Já existem <b>${rep.total.toLocaleString('pt-BR')}</b> desenhos importados antes. Ao confirmar eles são <b>substituídos</b> por esta planilha. Os desenhos gerados pelo sistema são mantidos.</div>`:''}
+      <div id="desImpProg" style="display:none"><div class="des-bar"><i id="desImpBar"></i></div><small id="desImpTxt"></small></div>
+      <div class="modal-actions"><button class="btn" onclick="fecharModal('modalDesImport')">Cancelar</button><button class="btn primary" id="desImpBtn" onclick="desImportarConfirmar(${rep.total?1:0})">Importar ${rows.length.toLocaleString('pt-BR')} desenhos</button></div></div>`;
+    const u=document.getElementById('desImpUlt'); u.oninput=()=>{ const n=parseInt(u.value,10); document.getElementById('desImpProx').textContent=isNaN(n)?'—':n+1; };
+  }catch(e){ console.error(e); corpo.innerHTML=`<div class="des-av warn"><b>Não consegui ler o arquivo.</b><br>${_pEsc(String(e.message||e).slice(0,200))}</div><div class="modal-actions"><button class="btn" onclick="desImportarAbrir()">Tentar outro arquivo</button></div>`; }
+}
+async function desImportarConfirmar(substitui){
+  if(!_desImp||!_desPodeGerir()) return;
+  const ult=parseInt(document.getElementById('desImpUlt').value,10);
+  if(isNaN(ult)||ult<0){ showToast('Informe o último número usado','err'); return; }
+  const btn=document.getElementById('desImpBtn'); btn.disabled=true;
+  const prog=document.getElementById('desImpProg'), bar=document.getElementById('desImpBar'), txt=document.getElementById('desImpTxt'); prog.style.display='block';
+  const H={'apikey':SB_KEY,'Authorization':`Bearer ${SB_KEY}`,'Content-Type':'application/json','Prefer':'return=minimal'};
+  try{
+    const mx=await _desGet('desenhos?select=seq&origem=eq.sistema&order=seq.desc&limit=1');
+    if(mx.rows[0]&&ult<mx.rows[0].seq) throw new Error(`Já existe desenho gerado pelo sistema com final ${mx.rows[0].seq}. O último número usado não pode ser menor.`);
+    if(substitui){ txt.textContent='Removendo a importação anterior…'; const r=await fetch(`${SB_URL}/rest/v1/desenhos?origem=eq.planilha`,{method:'DELETE',headers:H}); if(!r.ok) throw new Error(await r.text()); }
+    const rows=_desImp.rows.map(({_linha,...r})=>r); const L=500;
+    for(let i=0;i<rows.length;i+=L){
+      const r=await fetch(`${SB_URL}/rest/v1/desenhos`,{method:'POST',headers:H,body:JSON.stringify(rows.slice(i,i+L))});
+      if(!r.ok) throw new Error(await r.text());
+      const pc=Math.min(100,Math.round((i+L)/rows.length*100)); bar.style.width=pc+'%'; txt.textContent=`Gravando… ${Math.min(i+L,rows.length).toLocaleString('pt-BR')} de ${rows.length.toLocaleString('pt-BR')}`;
+    }
+    await _desRpc('definir_ultimo_desenho',{p_ultimo:ult});
+    fecharModal('modalDesImport'); showToast(`✅ ${rows.length.toLocaleString('pt-BR')} desenhos importados. Próximo número: ${ult+1}`,'ok',6000);
+    _des.pag=0; desCarregar();
+  }catch(e){ console.error(e); txt.textContent=''; prog.style.display='none'; btn.disabled=false; showToast('A importação parou: '+String(e.message||e).slice(0,160)+' — pode tentar de novo (ele substitui o que entrou).','err',9000); }
+}
+// ===== FIM REGISTRO DE DESENHOS =====
+
+// ===== FINALIZAR TRABALHO + NÚMERO DO DESENHO =====
+let _fim={id:null,tam:0,fim:false};
+function abrirMesaFim(id){
+  const s=sessoesTrab.find(x=>x.id===id); if(!s) return;
+  const pdv=pdvs.find(p=>p.id===(s.pdv_id||(pecasProjeto.find(pc=>pc.id===s.peca_id)||{}).pdv_id))||{};
+  const peca=pecasProjeto.find(p=>p.id===s.peca_id);
+  _fim={id,tam:0,fim:false};
+  const net=_sessNetSec(s,Date.now());
+  document.getElementById('mesaFimCorpo').innerHTML=`
+    <div class="fim-res"><b>${_pEsc(pdv.numero||'PDV')}</b> ${_pEsc(pdv.cliente||'')}<br><small>${_pEsc(pdv.equipamento||'')}</small>
+      <div class="fim-t">${_eqDur(net)} trabalhados</div></div>
+    <div class="fim-q">Gerou um desenho novo?</div>
+    <div class="fim-tam">${[1,2,3,4,5].map(n=>`<button type="button" data-t="${n}" onclick="mesaFimTam(${n})">A${n}</button>`).join('')}</div>
+    <div id="mesaFimCampos" style="display:none">
+      <label class="mesa-l">Denominação do desenho *</label><input id="fim_den" value="${_pEsc(_sessDen(s)||(peca?peca.nome:''))}" placeholder="Ex.: PORCA HIDRÁULICA/CORPO" oninput="mesaFimValida()">
+      <div class="fim-2"><div><label class="mesa-l">Cliente</label><input id="fim_cli" list="fimCliList" value="${_pEsc(pdv.cliente||'')}"><datalist id="fimCliList"></datalist></div>
+      <div><label class="mesa-l">Equipamento</label><input id="fim_eqp" value="${_pEsc(s.equipamento||pdv.equipamento||'')}"></div></div>
+      <label class="mesa-l">Referências (opcional)</label><input id="fim_ref" placeholder="Ex.: desenho de origem, nº de peça">
+    </div>
+    ${peca?`<label class="fim-chk"><input type="checkbox" id="fim_conc" checked> Marcar a peça <b>${_pEsc(peca.nome||'')}</b> como concluída</label>`:''}
+    <div class="modal-actions" style="padding:0">
+      <button class="btn" onclick="fecharModal('modalMesaFim')">Voltar</button>
+      <button class="btn" onclick="mesaFimConfirmar(false)">Finalizar sem número novo</button>
+      <button class="btn primary" id="fimBtn" disabled onclick="mesaFimConfirmar(true)">✔ Finalizar e gerar número</button>
+    </div>`;
+  abrirModal('modalMesaFim');
+  // sugestões de cliente (nomes como a planilha usa: BFL, WARPOL…)
+  _desGet('desenhos?select=cliente&cliente=not.is.null&order=data.desc.nullslast&limit=300').then(r=>{ const dl=document.getElementById('fimCliList'); if(dl) dl.innerHTML=[...new Set(r.rows.map(x=>x.cliente))].slice(0,40).map(c=>`<option value="${_pEsc(c)}">`).join(''); }).catch(()=>{});
+}
+function mesaFimTam(n){
+  _fim.tam=n;
+  document.querySelectorAll('#mesaFimCorpo .fim-tam button').forEach(b=>b.classList.toggle('on',+b.dataset.t===n));
+  document.getElementById('mesaFimCampos').style.display='block';
+  mesaFimValida(); setTimeout(()=>document.getElementById('fim_den')?.focus(),50);
+}
+function mesaFimValida(){ const b=document.getElementById('fimBtn'); if(b) b.disabled=!(_fim.tam&&(document.getElementById('fim_den')?.value||'').trim()); }
+
+async function mesaFimConfirmar(comNumero){
+  if(_fim.fim||_mesaBusy) return;
+  const s=sessoesTrab.find(x=>x.id===_fim.id); if(!s) return;
+  _fim.fim=true; _mesaBusy=true;
+  const bt=document.getElementById('fimBtn'); if(bt) bt.disabled=true;
+  try{
+    const agoraIso=new Date().toISOString();
+    const minutos=Math.round(_sessNetSec(s,Date.now())/60);
+    let desenho=null;
+    const concl=document.getElementById('fim_conc'); const pecaId=s.peca_id||null;
+    if(comNumero){
+      const g=k=>(document.getElementById(k)?.value||'').trim();
+      // Primeiro o número (o banco devolve o mesmo número se esta mesma sessão tentar de novo), depois fecha o tempo.
+      desenho=await _desRpc('gerar_numero_desenho',{p_tamanho:_fim.tam,p_cliente:g('fim_cli'),p_equipamento:g('fim_eqp'),p_denominacao:g('fim_den'),p_projetista:usuarioLogado.nome,p_referencias:g('fim_ref')||null,p_pdv_id:s.pdv_id||(pecasProjeto.find(p=>p.id===pecaId)||{}).pdv_id||null,p_peca_id:pecaId,p_sessao_id:s.id,p_tempo_min:minutos});
+    }
+    const pausas=(Array.isArray(s.pausas)?s.pausas:[]).map((p,i,a)=>(i===a.length-1&&!p.fim)?{...p,fim:agoraIso}:p);
+    const [row]=await api('PATCH','sessoes_trabalho',{status:'finalizado',finalizado_em:agoraIso,pausado_em:null,motivo_pausa:null,pausas},`?id=eq.${s.id}`);
+    _mesaMesclar(row);
+    if(pecaId){
+      const dadosP={status:(concl&&concl.checked)?'concluido':'aguardando'};
+      const pc=pecasProjeto.find(p=>p.id===pecaId); if(desenho&&pc&&!pc.numero_desenho) dadosP.numero_desenho=desenho.numero;
+      await api('PATCH','pecas_projeto',dadosP,`?id=eq.${pecaId}`); if(pc) Object.assign(pc,dadosP);
+    }
+    _mesaMotivosAberto=false;
+    document.getElementById('mesaFimCorpo').innerHTML=desenho?`
+      <div class="fim-ok"><div class="fim-ok-l">Número do desenho</div><div class="fim-num">${_pEsc(desenho.numero)}</div>
+        <div class="fim-ok-s">${_pEsc(desenho.denominacao||'')}<br>${_eqDur(minutos*60)} de projeto gravados</div>
+        <button class="btn" onclick="desCopiar('${_pEsc(desenho.numero)}')">📋 Copiar número</button></div>
+      <div class="modal-actions" style="padding:0">${(pecaId&&concl&&concl.checked)?`<button class="btn" onclick="fecharModal('modalMesaFim');abrirFinalizarTrabalho('${pecaId}')">📝 Lançar lista de material</button>`:''}<button class="btn primary" onclick="fecharModal('modalMesaFim')">Concluir</button></div>`
+      :`<div class="fim-ok"><div class="fim-num" style="font-size:22px">Trabalho finalizado ✔</div><div class="fim-ok-s">${_eqDur(minutos*60)} registrados</div></div>
+      <div class="modal-actions" style="padding:0">${(pecaId&&concl&&concl.checked)?`<button class="btn" onclick="fecharModal('modalMesaFim');abrirFinalizarTrabalho('${pecaId}')">📝 Lançar lista de material</button>`:''}<button class="btn primary" onclick="fecharModal('modalMesaFim')">Concluir</button></div>`;
+    showToast(desenho?'Número '+desenho.numero+' gerado':'Trabalho finalizado');
+    if(_des.total!=null) _des.pag=0;
+  }catch(e){
+    console.error(e); _fim.fim=false;
+    showToast('Não foi possível finalizar. Nada foi perdido — tente de novo.','err',6000);
+    if(bt) bt.disabled=false;
+  }finally{ _mesaBusy=false; renderMesa(); }
+}
+// ===== FIM FINALIZAR + NÚMERO =====
+
+// ---------- Mosaico de PDVs (Quadro) ----------
+function projAbrirPdv(id){ const sel=document.getElementById('filtroProjPDV'); if(sel){ sel.value=id; } renderProjetos(); window.scrollTo({top:0,behavior:'smooth'}); }
+function projVoltarMosaico(){ const sel=document.getElementById('filtroProjPDV'); if(sel) sel.value=''; renderProjetos(); }
+function _pdvIdDaSessao(s){ return s.pdv_id||(pecasProjeto.find(p=>p.id===s.peca_id)||{}).pdv_id||null; }
+function renderMosaico(){
+  const el=document.getElementById('projMosaico'); if(!el) return;
+  const b=_eqNorm(document.getElementById('buscaProjeto')?.value||'');
+  const vivo={};
+  sessoesTrab.filter(s=>(s.status==='ativo'||s.status==='pausado')&&!(s.peca_id&&(pecasProjeto.find(p=>p.id===s.peca_id)||{}).status==='concluido')).forEach(s=>{ const id=_pdvIdDaSessao(s); if(id) (vivo[id]=vivo[id]||[]).push(s); });
+  const info=p=>{
+    const pcs=pecasProjeto.filter(x=>x.pdv_id===p.id), conc=pcs.filter(x=>x.status==='concluido').length;
+    return {pcs:pcs.length,conc,and:pcs.filter(x=>x.status==='trabalhando'||x.status==='pausado').length,aguard:pcs.filter(x=>x.status==='aguardando').length,gente:vivo[p.id]||[]};
+  };
+  let lista=_pdvsOrdenadosProj();
+  if(b) lista=lista.filter(p=>_eqNorm([p.numero,p.cliente,p.equipamento].join(' ')).includes(b)||setoresPDV.some(x=>x.pdv_id===p.id&&_eqNorm(x.nome).includes(b))||pecasProjeto.some(x=>x.pdv_id===p.id&&_eqNorm(x.nome).includes(b)));
+  const card=p=>{
+    const i=info(p), tem=i.gente.length, pz=tem&&i.gente.every(g=>g.status==='pausado');
+    const pc=i.pcs?Math.round(i.conc/i.pcs*100):0;
+    return `<div class="mos-card ${tem?(pz?'pz':'ok'):''}" onclick="projAbrirPdv('${p.id}')">
+      <div class="mos-top"><b>${_pEsc(p.numero||'—')}</b><span>${i.pcs?`${i.conc}/${i.pcs} peças`:'sem peças'}</span></div>
+      <div class="mos-cli">${_pEsc(p.cliente||'')}</div><div class="mos-eqp">${_pEsc(p.equipamento||'')}</div>
+      ${i.pcs?`<div class="mos-bar"><i style="width:${pc}%"></i></div>`:''}
+      <div class="mos-sub">${i.aguard?`${i.aguard} aguardando`:''}${i.aguard&&i.and?' · ':''}${i.and?`${i.and} em andamento`:''}${!i.aguard&&!i.and&&i.pcs?'tudo concluído ✔':''}</div>
+      ${tem?`<div class="mos-pro">${i.gente.map(g=>`<span class="mos-chip ${g.status==='pausado'?'pz':'ok'}" title="${_pEsc(_sessDen(g)||'')}"><i>${_pEsc(String(g.usuario||'?').charAt(0).toUpperCase())}</i>${_pEsc(String(g.usuario||'').split(' ')[0])}${g.status==='pausado'?' ⏸':''}</span>`).join('')}</div>`:''}
+    </div>`;
+  };
+  const agora=lista.filter(p=>vivo[p.id]), resto=lista.filter(p=>!vivo[p.id]);
+  const pessoas=new Set(Object.values(vivo).flat().filter(s=>s.status==='ativo').map(s=>_eqNorm(s.usuario))).size;
+  el.innerHTML=`
+    <div class="mos-kpis"><div><b>${Object.keys(vivo).length}</b><span>PDVs com trabalho agora</span></div><div><b>${pessoas}</b><span>projetistas trabalhando</span></div><div><b>${pecasProjeto.filter(x=>x.status==='aguardando').length}</b><span>peças aguardando</span></div></div>
+    ${agora.length?`<div class="mos-h">🟢 Trabalhando agora</div><div class="mos-grid">${agora.map(card).join('')}</div>`:''}
+    <div class="mos-h">${agora.length?'Demais PDVs':'Todos os PDVs'} <small>(${resto.length})</small></div>
+    <div class="mos-grid">${resto.map(card).join('')||'<div class="empty">Nenhum PDV encontrado.</div>'}</div>`;
+  if(!_mosAut) _mosAut=setInterval(async()=>{
+    if(_mesaModo!=='quadro'||!document.getElementById('tab3')?.classList.contains('active')||document.hidden||document.getElementById('filtroProjPDV')?.value) return;
+    try{ const rs=await api('GET','sessoes_trabalho','','?order=iniciado_em.desc&limit=200'); rs.forEach(_mesaMesclar); renderMosaico(); }catch(e){}
+  },10000);
+}
+let _mosAut=null;
 
 // ===== LISTA DE MATERIAL =====
 function renderListaMaterial(){
