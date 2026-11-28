@@ -5625,7 +5625,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-28 · build 492';
+const APP_BUILD='2026-11-28 · build 493';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -13514,6 +13514,11 @@ function getProjetista(nome){
   return {classe:'proj-default',badge:'badge-default',cor,inicial:ini,style:`background:${cor}`};
 }
 
+// PDVs em ordem numérica crescente (PDV 30, 55, 59… 111). Os sem número (TESTE, INDUSTRIA) vão para o fim.
+function _pdvsOrdenadosProj(){
+  const n=p=>{ const v=_pdvNumOrd(p); return v>0?v:Infinity; };
+  return [...pdvs].sort((a,b)=>{ const x=n(a),y=n(b); return x===y ? String(a.numero||'').localeCompare(String(b.numero||''),'pt-BR',{numeric:true}) : (x<y?-1:1); });
+}
 function renderProjetos(){
   const b=(document.getElementById('buscaProjeto')?.value||'').toLowerCase();
   const filtroPDV=document.getElementById('filtroProjPDV')?.value||'';
@@ -13525,7 +13530,7 @@ function renderProjetos(){
 
   const selPDV=document.getElementById('filtroProjPDV');
   if(selPDV&&selPDV.options.length<=1){
-    pdvs.forEach(p=>{const o=document.createElement('option');o.value=p.id;o.textContent=p.numero+(p.cliente?' — '+p.cliente:'');selPDV.appendChild(o);});
+    _pdvsOrdenadosProj().forEach(p=>{const o=document.createElement('option');o.value=p.id;o.textContent=p.numero+(p.cliente?' — '+p.cliente:'');selPDV.appendChild(o);});
   }
 
   const COLUNAS=[
@@ -13534,7 +13539,7 @@ function renderProjetos(){
     {status:'pausado',    label:'⏸ Pausado',     cor:'#f57f17', bg:'#fff9c4'},
   ];
 
-  const pdvsVisiveis=pdvs.filter(p=>{
+  const pdvsVisiveis=_pdvsOrdenadosProj().filter(p=>{
     if(filtroPDV&&p.id!==filtroPDV) return false;
     if(b&&!(p.numero+p.cliente+p.equipamento+'').toLowerCase().includes(b)&&
        !setoresPDV.filter(s=>s.pdv_id===p.id).some(s=>(s.nome+'').toLowerCase().includes(b))&&
