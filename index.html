@@ -6115,7 +6115,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-29 · build 520';
+const APP_BUILD='2026-11-29 · build 522';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -15514,10 +15514,13 @@ async function _imgLer(file){
   try{ return await _comprimirFotoParaBase64(file,1100,0.72); }catch(e){ showToast(e.message||'Não consegui ler a imagem','err'); return null; }
 }
 const _MSN_EMO=['😀','😂','😊','😍','👍','👏','🙏','👌','🔥','✅','⚠️','❓','📦','🚚','🔧','⏰','😅','😢','😮','🎉'];
-function _msnChave(c){ return c==='geral'?'geral':'dm:'+c; }
+function _msnChave(c){ return c==='geral'?'geral':(c.startsWith('grp:')?c:'dm:'+c); }
+const _MSN_GRP_SETORES=['Projeto','Engenharia','Administração'];
+function _msnGrupoMembros(){ return _msnContatos().filter(u=>_MSN_GRP_SETORES.includes(_msnSetor(u))); }
+function _msnEuNoGrupo(){ const eu=_pj.usuarios.find(u=>u.id===_pjMe()); return !!eu&&_MSN_GRP_SETORES.includes(_msnSetor(eu)); }
 function _msnQuery(c,extra){
   const me=_pjMe();
-  const base=c==='geral'?'para_id=is.null':`or=(and(de_id.eq.${me},para_id.eq.${c}),and(de_id.eq.${c},para_id.eq.${me}))`;
+  const base=c==='geral'?'para_id=is.null&grupo=is.null':(c.startsWith('grp:')?`grupo=eq.${c.slice(4)}`:`or=(and(de_id.eq.${me},para_id.eq.${c}),and(de_id.eq.${c},para_id.eq.${me}))`);
   return `proj_mensagens?select=id,de_id,de_nome,para_id,texto,created_at,tem_img&${base}${extra||''}`;
 }
 // todos os usuários ativos, agrupados por setor
@@ -15552,6 +15555,7 @@ async function msnIniciar(){
   await msnPing(); await msnLerPres(); await msnPollNl();
   _msn.tPing=setInterval(msnPing,40000);
   _msn.tPres=setInterval(()=>{ if(!document.hidden) msnLerPres(); },20000);
+  setInterval(()=>{ if(!document.hidden) msnUsuarios(); },60000);
   _msn.tNl=setInterval(()=>{ if(!document.hidden) msnPollNl(); },5000);
   _msn.tMsg=setInterval(()=>{ if(!document.hidden) msnPollMsgs(); },3000);
   document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ msnTitulo(); msnPollNl(); msnPollMsgs(); } });
@@ -15564,6 +15568,9 @@ async function msnPing(){
     if(!r||!r.length) await api('POST','proj_presenca',{usuario_id:me,visto_em:agora});
     _msn.pres[me]=Date.now();
   }catch(e){}
+}
+async function msnUsuarios(){
+  try{ const u=await api('GET','usuarios','','?select=id,nome,email,cargo,perfil,ativo&order=nome.asc'); if(Array.isArray(u)&&u.length){ const sig=JSON.stringify(u.map(x=>[x.id,x.nome,x.cargo,x.ativo])); if(sig!==_msn.sigU){ _msn.sigU=sig; _pj.usuarios=u; msnRender(); } } }catch(e){}
 }
 async function msnLerPres(){
   try{
@@ -15594,7 +15601,7 @@ async function msnPollNl(){
       if((novo[c]||0)>(ant[c]||0)){
         const w=_msnWin(c);
         if(w&&!w.min&&!document.hidden){ /* janela aberta: o poll de mensagens já cuida */ }
-        else{ tocar=true; if(c!=='geral'&&!w) msnAbrir(c,true); }
+        else{ tocar=true; if(c!=='geral'&&!c.startsWith('grp:')&&!w) msnAbrir(c,true); }
       }
     });
     const sig=JSON.stringify(nl.chat||{}); const mudou=sig!==_msn.sigNl; _msn.sigNl=sig;
@@ -15604,7 +15611,7 @@ async function msnPollNl(){
   }catch(e){}
 }
 function _msnWin(c){ return _msn.wins.find(w=>w.c===c); }
-function _msnNome(c){ return c==='geral'?'Todos (conversa geral)':(_pjNome(c)||'?'); }
+function _msnNome(c){ return c==='geral'?'Todos (conversa geral)':(c==='grp:projeto'?'Grupo Projeto':(_pjNome(c)||'?')); }
 async function msnAbrir(c,minimizada){
   let w=_msnWin(c);
   if(!w){
@@ -15637,7 +15644,7 @@ async function msnPollMsgs(){
 }
 function msnFechar(c){ _msn.wins=_msn.wins.filter(w=>w.c!==c); msnRender(); }
 function msnMin(c){ const w=_msnWin(c); if(!w) return; w.min=!w.min; msnRender(); if(!w.min){ msnLido(c); setTimeout(()=>{ const b=document.getElementById('msnMs_'+c.replace(/\W/g,'')); if(b) b.scrollTop=b.scrollHeight; document.getElementById('msnIn_'+c.replace(/\W/g,''))?.focus(); },40); } }
-function msnLista(){ _msn.lista=!_msn.lista; msnRender(); }
+function msnLista(){ _msn.lista=!_msn.lista; msnRender(); if(_msn.lista) msnUsuarios(); }
 function msnSom(){ _msn.som=!_msn.som; try{ localStorage.setItem('msnSom',_msn.som?'1':'0'); }catch(e){} if(_msn.som) msnBip(); msnRender(); }
 function msnBusca(v){ _msn.busca=v; msnRender(true); }
 function msnEmoji(c){ _msn.emoji=(_msn.emoji===c)?null:c; msnRender(); }
@@ -15650,7 +15657,7 @@ async function msnEnviar(c){
   const t=(inp.value||'').trim(), im=w.img||null; if(!t&&!im) return;
   inp.value=''; w.draft=''; w.img=null;
   try{
-    const [r]=await api('POST','proj_mensagens',{de_id:_pjMe(),de_nome:usuarioLogado.nome,para_id:c==='geral'?null:c,texto:t||'📷 Foto',imagem:im,tem_img:!!im});
+    const [r]=await api('POST','proj_mensagens',{de_id:_pjMe(),de_nome:usuarioLogado.nome,para_id:(c==='geral'||c.startsWith('grp:'))?null:c,grupo:c.startsWith('grp:')?c.slice(4):null,texto:t||'📷 Foto',imagem:im,tem_img:!!im});
     if(r.imagem){ _img.cache['proj_mensagens'+r.id]=r.imagem; delete r.imagem; }
     const l=_msn.msgs[c]=_msn.msgs[c]||[]; if(!l.some(x=>x.id===r.id)) l.push(r);
     msnRender();
@@ -15663,8 +15670,8 @@ function _msnBolha(m,geral){
   return `<div class="msn-m ${eu?'eu':''}">${(!eu&&geral)?`<b style="color:${_pjCor(m.de_nome)}">${_pEsc(m.de_nome||'')}</b>`:''}${m.tem_img?_imgHtml('proj_mensagens',m):''}${(m.tem_img&&m.texto==='📷 Foto')?'':`<div>${_pEsc(m.texto).replace(/\n/g,'<br>')}</div>`}<small>${_pjHora(m.created_at)}</small></div>`;
 }
 function _msnJanela(w){
-  const c=w.c, id=c.replace(/\W/g,''), geral=c==='geral', n=(_msn.nl.chat||{})[c]||0;
-  const on=geral?(Object.keys(_msn.pres).filter(k=>k!==_pjMe()&&_msnOnline(k)).length):_msnOnline(c);
+  const c=w.c, id=c.replace(/\W/g,''), geral=c==='geral'||c.startsWith('grp:'), n=(_msn.nl.chat||{})[c]||0;
+  const on=c==='geral'?(Object.keys(_msn.pres).filter(k=>k!==_pjMe()&&_msnOnline(k)).length):(c.startsWith('grp:')?_msnGrupoMembros().filter(u=>_msnOnline(u.id)).length:_msnOnline(c));
   const sub=geral?`${on} online`:_msnVisto(c);
   const msgs=_msn.msgs[c];
   let corpo='';
@@ -15695,6 +15702,7 @@ function msnRender(soLista){
   const lista=`<div class="msn-l ${_msn.lista?'':'min'}">
     <div class="msn-lh" onclick="msnLista()"><span>💬 Chat</span><small>${nOn} online</small>${tot?`<span class="msn-n">${tot>99?'99+':tot}</span>`:''}<button title="${_msn.som?'Som ligado':'Som desligado'}" onclick="event.stopPropagation();msnSom()">${_msn.som?'🔔':'🔕'}</button></div>
     ${_msn.lista?`<div class="msn-lb"><input id="msnBusca" placeholder="Buscar contato…" value="${_pEsc(_msn.busca)}" oninput="msnBusca(this.value)">
+      ${_msnEuNoGrupo()?`<div class="msn-c" onclick="msnAbrir('grp:projeto')"><span class="msn-av" style="background:#6a3fb5">🎯</span><div><b>Grupo Projeto</b><small>projetistas, engenharia e gestão</small></div>${nl['grp:projeto']?`<span class="msn-n">${nl['grp:projeto']}</span>`:''}</div>`:''}
       <div class="msn-c" onclick="msnAbrir('geral')"><span class="msn-av" style="background:#0f6e8c">👥</span><div><b>Todos</b><small>conversa geral da empresa</small></div>${nl.geral?`<span class="msn-n">${nl.geral}</span>`:''}</div>
       ${contatosHtml}</div>`:''}</div>`;
   if(soLista){ const l=dock.querySelector('.msn-l'); if(l&&document.activeElement&&document.activeElement.id==='msnBusca'){ const pos=document.activeElement.selectionStart; dock.querySelector('.msn-l').outerHTML=lista; const i=document.getElementById('msnBusca'); if(i){ i.focus(); try{ i.setSelectionRange(pos,pos); }catch(e){} } return; } }
@@ -16343,7 +16351,7 @@ function renderHomeTiles(){
     const ciPend=comprasInternas.filter(i=>!i.comprado).length;
     const badges={6:semCot,9:ciPend};
     div.innerHTML=tileDefs.map(row=>{
-      const rowF=row.filter(([l,ic,tab])=>!tabsP||tab===0||tabsP.includes(tab===41?3:tab));
+      const rowF=row.filter(([l,ic,tab])=>!tabsP||(tab===0?_podeDashboard():tabsP.includes(tab===41?3:tab)));
       if(!rowF.length) return '';
       return '<div class="tiles-row">'+rowF.map(([label,icon,tab,color,size,sub])=>{
         const badge=badges[tab]>0?'<div class="tile-badge">'+badges[tab]+'</div>':'';
@@ -16361,9 +16369,12 @@ function renderHomeTiles(){
 
   const perms=getPermissoesUsuario(usuarioLogado);
   const tabsP=(!usuarioLogado||isAprovador())?null:perms.map(p=>{const m=MODULOS_SISTEMA.find(x=>x.id===p);return m?m.tab:null;}).filter(t=>t!==null);
-  const podeVer=(tab)=>!tabsP||tab===0||tabsP.includes(tab===41?3:tab);
+  const podeVer=(tab)=>!tabsP||(tab===0?_podeDashboard():tabsP.includes(tab===41?3:tab));
   // Módulos ocultos do dashboard/sidebar (usa a constante global MODULOS_OCULTOS)
-  const grupos=DASH_GRUPOS.filter(g=>!MODULOS_OCULTOS.includes(g.id) && g.subs.some(s=>podeVer(s.tab)));
+  // ordem pelo caminho do trabalho: venda → projeto → compra → estoque → produção → expedição → financeiro
+  const _ordemTiles=['dashboard','vendas','projetos','compras','estoque','producao','expedicao','financeiro'];
+  const grupos=DASH_GRUPOS.filter(g=>!MODULOS_OCULTOS.includes(g.id) && g.subs.some(s=>podeVer(s.tab))).sort((a,b)=>{ const x=_ordemTiles.indexOf(a.id), y=_ordemTiles.indexOf(b.id); return (x<0?99:x)-(y<0?99:y); });
+  const _cols=grupos.length<=4?grupos.length:(grupos.length<=6?3:4);
   MODULOS_OCULTOS.forEach(id=>{ const ic=document.getElementById('sbico_'+id); if(ic) ic.style.display='none'; });
 
   function bdgGrupo(g){ const t=g.subs.reduce((s,sb)=>s+(bMap[sb.tab]||0),0); return t>0?'<div class="tile-badge">'+t+'</div>':''; }
@@ -16382,7 +16393,7 @@ function renderHomeTiles(){
   // auto-fit + minmax deixa o navegador decidir quantos cards cabem por linha em
   // qualquer tamanho de tela, e justify-content:center evita "buracos" na última linha.
   div.innerHTML=
-    `<div id="dashMainGrid" style="display:flex;flex-wrap:wrap;gap:16px;justify-content:center;align-content:flex-start;align-self:stretch;width:100%;max-width:1360px;margin:0 auto;transition:opacity 0.3s;box-sizing:border-box">`+tilesHtml+'</div>'
+    `<div id="dashMainGrid" style="display:flex;flex-wrap:wrap;gap:16px;justify-content:center;align-content:flex-start;align-self:stretch;width:100%;max-width:calc(${_cols}*176px + ${_cols-1}*16px + 4px);margin:0 auto;transition:opacity 0.3s;box-sizing:border-box">`+tilesHtml+'</div>'
     +'<div id="dashSubGrid" style="display:none;flex-direction:column;align-items:center;align-self:stretch;gap:12px;width:100%;max-width:800px;margin:0 auto;box-sizing:border-box">'
       +'<div style="display:flex;align-items:center;gap:12px;width:100%;position:sticky;top:0;z-index:5;background:rgba(0,0,0,0.35);backdrop-filter:blur(4px);padding:8px;border-radius:12px;margin:-8px -8px 0">'
         +'<button onclick="dashFecharSub()" style="background:rgba(255,255,255,0.2);border:1px solid rgba(255,255,255,0.3);color:#fff;border-radius:10px;padding:8px 16px;cursor:pointer;font-size:13px;font-weight:700;flex-shrink:0">← Voltar</button>'
@@ -16394,7 +16405,7 @@ function renderHomeTiles(){
   if(!document.getElementById('dashGridCSS')){
     // 7 quadros: em tela larga ficam numa linha só; em tela menor quebram em 4 + 3 (nunca 6 + 1 sozinho)
     const g=document.createElement('style'); g.id='dashGridCSS';
-    g.textContent='@media (max-width:1420px) and (min-width:781px){#dashMainGrid{max-width:780px!important}}';
+    g.textContent='@media (max-width:780px){#dashMainGrid{max-width:none!important}}';
     document.head.appendChild(g);
   }
   if(!document.getElementById('dashTransCSS')){
@@ -16431,7 +16442,7 @@ function dashToggleGrupo(gId){
   const bMap={1:semCot,9:ciPend,5:opAt,19:cpV};
   const perms=getPermissoesUsuario(usuarioLogado);
   const tabsP=(!usuarioLogado||isAprovador())?null:perms.map(p=>{const m=MODULOS_SISTEMA.find(x=>x.id===p);return m?m.tab:null;}).filter(t=>t!==null);
-  const podeVer=(tab)=>!tabsP||tab===0||tabsP.includes(tab===41?3:tab);
+  const podeVer=(tab)=>!tabsP||(tab===0?_podeDashboard():tabsP.includes(tab===41?3:tab));
 
   document.querySelectorAll('.dash-main-tile').forEach(t=>{
     t.classList.toggle('dim', t.id!=='tile_grp_'+gId);
@@ -19051,6 +19062,7 @@ function renderConteudoAba(n){
 }
 
 function showTab(n){
+  if(n===0&&usuarioLogado&&!_podeDashboard()){ try{ abrirHomeScreen(); }catch(e){} return; }
   if((n===38||n===39) && !ehRogerRetrabalho()){ showToast('Sem permissão para acessar este módulo','err'); return; }
   if(n>0 && window._tabsPermitidas && !window._tabsPermitidas.has(n)){
     showToast('Sem permissão para acessar este módulo','err');
@@ -19245,6 +19257,7 @@ const MODULOS_SISTEMA = [
   {id:'expedicao',  label:'📦 Expedição',             tab:36},
   {id:'equipe_proj', label:'👥 Equipe de Projetos',   tab:40},
   {id:'central_pendencias', label:'✨ Central de Pendências', tab:0},
+  {id:'dashboard', label:'📊 Dashboard inicial', tab:0},
 ];
 
 // ── Grupos de permissão (espelham os 6 cards da Dashboard + EPI) ──────────
@@ -19252,6 +19265,7 @@ const MODULOS_SISTEMA = [
 // internos listados — evita o erro de liberar só "Entrada NF-e" e esquecer
 // o resto de Compras, por exemplo.
 const GRUPOS_PERMISSAO = [
+  {id:'g_dashboard',  label:'Dashboard',  icon:'📊', cor:'#37474f', modulos:['dashboard']},
   {id:'g_compras',    label:'Compras',    icon:'🛒', cor:'#1565c0', modulos:['compras','cotacoes','compint','envio']},
   {id:'g_producao',   label:'Produção',   icon:'🏭', cor:'#558b2f', modulos:['producao','desenhos']},
   {id:'g_vendas',     label:'Vendas',     icon:'🏷️', cor:'#6a1b9a', modulos:['pdv','clientes','fiscal']},
@@ -19265,6 +19279,13 @@ const GRUPOS_PERMISSAO = [
 
 // Extrai permissões do campo perfil (formato: "Cargo:mod1,mod2,mod3" ou só "Cargo")
 function getPermissoesUsuario(u){
+  const r=_getPermsBase(u);
+  // quem não tem lista explícita de permissões (perfil por cargo) continua vendo o Dashboard
+  if(u&&!String(u.perfil||'').includes('|PERMS:')&&!r.includes('dashboard')) r.push('dashboard');
+  return r;
+}
+function _podeDashboard(){ return !usuarioLogado||isAprovador()||getPermissoesUsuario(usuarioLogado).includes('dashboard'); }
+function _getPermsBase(u){
   if(!u) return MODULOS_SISTEMA.map(m=>m.id);
   const perfilStr = u.perfil||'';
   if(perfilStr.includes('|PERMS:')){
@@ -19374,6 +19395,7 @@ function aplicarPermissoes(){
     if(g) gruposPermitidos.add(g);
   });
 
+  { const i0=document.getElementById('sbico_0'); if(i0) i0.style.display=_podeDashboard()?'':'none'; }
   // 1. Oculta/mostra ícones do sidebar lateral (sbico_*)
   ['compras','producao','vendas','financeiro','estoque','expedicao','projetos'].forEach(g=>{
     const ico=document.getElementById('sbico_'+g);
@@ -24600,9 +24622,9 @@ async function rodarDiagnostico(){
     add(orf.length?'aviso':'ok','Mínimos sem item correspondente', orf.length?orf.length+': '+orf.slice(0,4).map(m=>m.chave).join(', ')+(orf.length>4?'…':'')+' — abra Estoque → Mínimos para religar.':'Nenhum.');
     const movSem=(estoqueMov||[]).filter(m=>m.item_id && !ids.has(m.item_id)).length;
     add(movSem>50?'aviso':'ok','Movimentações de itens que não existem mais', movSem?movSem+' movimentação(ões) (ex.: itens apagados/lixeira).':'Nenhuma.');
-    const nomes={}; (estoqueItens||[]).forEach(i=>{ const k=String(i.descricao||'').trim().toUpperCase(); if(k) nomes[k]=(nomes[k]||0)+1; });
+    const nomes={}; (estoqueItens||[]).forEach(i=>{ const d=String(i.descricao||'').trim().toUpperCase(), c=String(i.codigo||'').trim().toUpperCase(); if(d){ const k=d+(c?' ['+c+']':''); nomes[k]=(nomes[k]||0)+1; } }); /* mesmo nome com códigos diferentes não é repetição */
     const dup=Object.entries(nomes).filter(([,n])=>n>1);
-    add(dup.length?'aviso':'ok','Itens de estoque com nome repetido', dup.length?dup.length+' nome(s): '+dup.slice(0,4).map(([k,n])=>k+' ('+n+'×)').join(', ')+(dup.length>4?'…':''):'Nenhum.');
+    add(dup.length?'aviso':'ok','Itens de estoque repetidos (mesmo nome e mesmo código)', dup.length?dup.length+' nome(s): '+dup.slice(0,4).map(([k,n])=>k+' ('+n+'×)').join(', ')+(dup.length>4?'…':''):'Nenhum.');
   }catch(e){ add('aviso','Verificação dos dados','Não foi possível concluir: '+e.message); }
   try{
     await _dupCarregarIgnoradas();
