@@ -6019,7 +6019,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-29 · build 510';
+const APP_BUILD='2026-11-29 · build 511';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -14892,7 +14892,7 @@ function _pnlInfo(p,agora){
   if(fechado) sit='entregue'; else if(cic.exp.est==='and') sit='expedicao'; else if(pcs.length&&conc===pcs.length) sit='concluido'; else if(dias==null) sit='semprazo'; else if(dias<0) sit='atrasado'; else if(dias<=7) sit='risco'; else sit='noprazo';
   const sess=sessoesTrab.filter(s=>_pdvIdDaSessao(s)===p.id);
   const real=sess.reduce((t,s)=>t+_sessNetSec(s,agora),0)/3600;
-  const gente=[...new Set(sess.filter(s=>s.status==='ativo'||s.status==='pausado').map(s=>s.usuario))];
+  const gente=[...new Set(sess.filter(s=>(s.status==='ativo'||s.status==='pausado')&&!(s.peca_id&&(pecasProjeto.find(pc=>pc.id===s.peca_id)||{}).status==='concluido')).map(s=>s.usuario))];
   const quem=[...new Set(sess.map(s=>s.usuario).filter(Boolean))];
   return {pcs:pcs.length,conc,and:pcs.filter(x=>x.status==='trabalhando'||x.status==='pausado').length,cic,aguard:pcs.filter(x=>x.status==='aguardando').length,pv,prazo,dias,sit,real,prev:Number(p.horas_previstas)||0,gente,quem};
 }
