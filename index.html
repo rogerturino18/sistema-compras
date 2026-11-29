@@ -1898,14 +1898,16 @@ table[style*="min-width:1606px"][style*="table-layout:fixed"] td:nth-child(4) * 
   <div class="stat-row" id="statsPV"></div>
   <div class="toolbar">
     <input type="text" id="buscaPV" placeholder="Buscar nº, cliente, vendedor..." oninput="renderPedidosVenda()" style="flex:1">
-    <select id="ordemPV" onchange="renderPedidosVenda()" title="Ordenar">
+    <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--gray);white-space:nowrap">Ordenar por <select id="ordemPV" onchange="renderPedidosVenda()" title="Ordenar">
       <option value="num_d">↕ Nº (maior → menor)</option>
       <option value="num_a">↕ Nº (menor → maior)</option>
       <option value="val_d">↕ Valor (maior → menor)</option>
       <option value="val_a">↕ Valor (menor → maior)</option>
       <option value="status">↕ Status</option>
       <option value="data_d">↕ Data (mais recente)</option>
-    </select>
+      <option value="data_a">↕ Data (mais antiga)</option>
+      <option value="cli_a">↕ Cliente (A → Z)</option>
+    </select></label>
     <select id="filtroPVStatus" onchange="renderPedidosVenda()">
       <option value="">Todos os status</option>
       <option value="Orçamento">📝 Orçamento</option>
@@ -1923,8 +1925,8 @@ table[style*="min-width:1606px"][style*="table-layout:fixed"] td:nth-child(4) * 
   <div class="tbl-wrap">
     <table>
       <thead><tr>
-        <th>Nº</th><th>Data</th><th>Cliente</th><th>Departamento</th>
-        <th>Vendedor</th><th>Parcelas</th><th>Total (R$)</th><th>Status</th><th style="width:130px">Ações</th>
+        <th class="pv-os" onclick="pvOrdenar('num')">Nº <i data-k="num"></i></th><th class="pv-os" onclick="pvOrdenar('data')">Data <i data-k="data"></i></th><th class="pv-os" onclick="pvOrdenar('cli')">Cliente <i data-k="cli"></i></th><th>Departamento</th>
+        <th>Vendedor</th><th>Parcelas</th><th class="pv-os" onclick="pvOrdenar('val')">Total (R$) <i data-k="val"></i></th><th class="pv-os" onclick="pvOrdenar('status')">Status <i data-k="status"></i></th><th style="width:130px">Ações</th>
       </tr></thead>
       <tbody id="listaPV"></tbody>
     </table>
@@ -2932,6 +2934,7 @@ body.msn-on #btnCentralPendencias{bottom:62px!important}
 .pj-com .msn-img{max-width:260px}
 .img-zoom{position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
 .img-zoom img{max-width:94vw;max-height:92vh;border-radius:8px}.img-zoom span{position:absolute;top:16px;right:22px;color:#fff;font-size:26px}
+.pv-os{cursor:pointer;user-select:none}.pv-os:hover{color:var(--green-dark,#0f6e8c)}.pv-os i{font-style:normal;font-size:10px;margin-left:2px}
 .pj-badge{background:#e53935;color:#fff;border-radius:10px;font-size:11px;padding:1px 7px;margin-left:4px}
 #sbico_projetos[data-badge]::after{content:attr(data-badge);position:absolute;top:0;right:0;background:#e53935;color:#fff;font-size:9px;font-weight:700;min-width:16px;height:16px;line-height:16px;border-radius:8px;text-align:center;padding:0 3px}
 .sbi .pj-badge{float:right}
@@ -6115,7 +6118,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-29 · build 523';
+const APP_BUILD='2026-11-29 · build 524';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -20013,6 +20016,11 @@ function pvStatusBadge(s){
   return `<span class="badge" style="${m[s]||''};padding:2px 8px;border-radius:10px;font-size:11px">${s||'—'}</span>`;
 }
 
+function pvOrdenar(k){
+  const sel=document.getElementById('ordemPV'); if(!sel) return;
+  const cur=sel.value, mapa={num:['num_d','num_a'],data:['data_d','data_a'],cli:['cli_a','cli_d'],val:['val_d','val_a'],status:['status','status']};
+  const [a,b]=mapa[k]; sel.value=(cur===a)?b:a; renderPedidosVenda();
+}
 function renderPedidosVenda(){
   const b=(document.getElementById('buscaPV')?.value||'').toLowerCase();
   const st=document.getElementById('filtroPVStatus')?.value||'';
@@ -20031,7 +20039,9 @@ function renderPedidosVenda(){
   if(st) lista=lista.filter(p=>p.status===st);
   { const o=document.getElementById('ordemPV')?.value||'num_d', n=p=>parseInt(String(p.numero||'').replace(/\D/g,''))||0, v=p=>Number(p.total)||0, d=p=>new Date(p.data_inclusao||0).getTime()||0;
     const ST=['Em Produção','Aprovado','Orçamento','Faturado','Entregue','Cancelado'], si=p=>{ const i=ST.indexOf(p.status); return i<0?99:i; };
-    lista.sort(o==='num_a'?(a,b)=>n(a)-n(b):o==='val_d'?(a,b)=>v(b)-v(a)||n(b)-n(a):o==='val_a'?(a,b)=>v(a)-v(b)||n(b)-n(a):o==='status'?(a,b)=>si(a)-si(b)||n(b)-n(a):o==='data_d'?(a,b)=>d(b)-d(a)||n(b)-n(a):(a,b)=>n(b)-n(a)); }
+    lista.sort(o==='data_a'?(a,b)=>d(a)-d(b)||n(a)-n(b):o==='cli_a'?(a,b)=>String(a.cliente_nome||'').localeCompare(String(b.cliente_nome||''),'pt-BR')||n(b)-n(a):o==='cli_d'?(a,b)=>String(b.cliente_nome||'').localeCompare(String(a.cliente_nome||''),'pt-BR')||n(b)-n(a):o==='num_a'?(a,b)=>n(a)-n(b):o==='val_d'?(a,b)=>v(b)-v(a)||n(b)-n(a):o==='val_a'?(a,b)=>v(a)-v(b)||n(b)-n(a):o==='status'?(a,b)=>si(a)-si(b)||n(b)-n(a):o==='data_d'?(a,b)=>d(b)-d(a)||n(b)-n(a):(a,b)=>n(b)-n(a)); }
+  { const o=document.getElementById('ordemPV')?.value||'num_d', M={num_d:['num','▼'],num_a:['num','▲'],data_d:['data','▼'],data_a:['data','▲'],cli_a:['cli','▲'],cli_d:['cli','▼'],val_d:['val','▼'],val_a:['val','▲'],status:['status','▼']};
+    document.querySelectorAll('.pv-os i').forEach(i=>{ i.textContent=(M[o]&&M[o][0]===i.dataset.k)?M[o][1]:''; }); }
   if(!lista.length){tbody.innerHTML=`<tr><td colspan="9" style="text-align:center;padding:24px;color:#bdbdbd">Nenhum pedido</td></tr>`;return;}
   tbody.innerHTML=lista.map(p=>`<tr>
     <td onclick="imprimirPV('${p.id}')" title="Abrir pedido de venda" style="padding:7px 10px;font-weight:700;color:#2e7d32;cursor:pointer;text-decoration:underline;text-decoration-color:#a5d6a7;text-underline-offset:3px">Nº ${p.numero||'—'}</td>
