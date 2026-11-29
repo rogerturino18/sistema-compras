@@ -6019,7 +6019,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-29 · build 513';
+const APP_BUILD='2026-11-29 · build 514';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -6381,6 +6381,22 @@ let _loadAllTentativas = 0; // conta tentativas seguidas com falha, pra não fic
 // tabelas = Set com os nomes das tabelas que mudaram (recarga automática). Só elas são baixadas
 // de novo; as demais mantêm o que já está na tela. Sem argumento, baixa tudo (login, F5, salvar...).
 let _ultCargaCompleta = 0;
+// Pedido de venda "Aprovado" cujo PDV já tem ordem de produção ativa passa sozinho para "Em Produção".
+const _pvProdTentado=new Set();
+async function _autoPVEmProducao(){
+  try{
+    if(typeof pedidosVenda==='undefined'||!pedidosVenda.length||!ordens.length) return;
+    const pdvDe=new Map(pdvs.map(p=>[p.id,_pdvNumOrd(p)]));
+    const comOrdem=new Set(ordens.filter(o=>o.pdv_id&&!o.excluida_em&&o.status!=='cancelada').map(o=>pdvDe.get(o.pdv_id)).filter(Boolean));
+    for(const pv of pedidosVenda){
+      if(pv.status!=='Aprovado'||_pvProdTentado.has(pv.id)) continue;
+      const n=parseInt(String(pv.numero).replace(/\D/g,''))||0;
+      if(!n||!comOrdem.has(n)) continue;
+      _pvProdTentado.add(pv.id);
+      try{ await api('PATCH','pedidos_venda',{status:'Em Produção'},`?id=eq.${pv.id}&select=id`); pv.status='Em Produção'; }catch(e){}
+    }
+  }catch(e){ console.warn('autoPV:',e); }
+}
 async function loadAll(silencioso, tabelas){
   // Chamada comum (sem lista de tabelas) logo depois de gravar: baixa só o que mudou. Sem gravação registrada,
   // ou com tabela/RPC fora da lista conhecida, ou se a última carga completa passou de 5 min → carga completa (como antes).
@@ -6466,6 +6482,7 @@ async function loadAll(silencioso, tabelas){
       _loadAllTentativas=0;
     }
     if(!_loadAllFalhas.length && typeof _autoReligarMinimosOrfaos==='function') _autoReligarMinimosOrfaos();
+    if(!_loadAllFalhas.length) _autoPVEmProducao();
     if(!_feriadosExtrasOk) carregarFeriadosExtras();
     _iniciarRealtime(); // só faz algo na 1ª vez — depois fica escutando sozinho
     const _tRend0=performance.now();
