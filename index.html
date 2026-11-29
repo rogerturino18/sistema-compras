@@ -1318,6 +1318,18 @@ table[style*="min-width:1606px"][style*="table-layout:fixed"] td:nth-child(4) * 
   </div></div>
   <div class="modal-actions" style="padding:0 22px 22px"><button class="btn" onclick="fecharModal('modalPjNova')">Cancelar</button><button class="btn primary" onclick="pjSalvar()">Salvar</button></div>
 </div></div>
+<div class="modal-bg" id="modalDirNovo"><div class="modal" style="max-width:600px">
+  <div class="modal-header"><h3 id="dn_titulo_modal">Novo direcionamento</h3><div class="modal-header-actions"><button class="modal-header-btn" onclick="fecharModal('modalDirNovo')">✕</button></div></div>
+  <div class="modal-body"><div class="form-grid">
+    <div class="form-group full"><label>Para qual parte do projeto?</label><select id="dn_destino"></select></div>
+    <div class="form-group full"><label>Projetista responsável *</label><select id="dn_proj"></select></div>
+    <div class="form-group full"><label>O que fazer e como *</label><textarea id="dn_texto" rows="5" placeholder="Ex.: Detalhar as submontagens do setor, começando pelo eixo principal. Usar chapa 1/4. Revisar furação com a Mecânica antes de liberar."></textarea></div>
+    <div class="form-group"><label>Ordem de execução</label><input id="dn_ordem" type="number" min="1"></div>
+    <div class="form-group"><label>Prazo</label><input id="dn_prazo" type="date"></div>
+    <div class="form-group full"><label>Foto / croqui (opcional)</label><label class="btn" style="cursor:pointer;display:inline-block">📎 Anexar imagem<input type="file" accept="image/*" hidden onchange="dirFoto(this)"></label><div id="dn_prev"></div></div>
+  </div></div>
+  <div class="modal-actions" style="padding:0 22px 22px"><button class="btn" onclick="fecharModal('modalDirNovo')">Cancelar</button><button class="btn primary" onclick="dirSalvar()">Enviar direcionamento</button></div>
+</div></div>
 <div class="modal-bg" id="modalMesaFim"><div class="modal" style="max-width:600px">
   <div class="modal-header"><h3>✔ Finalizar trabalho</h3><div class="modal-header-actions"><button class="modal-header-btn" onclick="fecharModal('modalMesaFim')">✕</button></div></div>
   <div class="modal-body" id="mesaFimCorpo"></div>
@@ -1349,8 +1361,11 @@ table[style*="min-width:1606px"][style*="table-layout:fixed"] td:nth-child(4) * 
 </div>
 
 <!-- TAB 41: EQUIPE E PENDÊNCIAS (pendências, metas, comentários e chat) -->
-<div class="panel" id="tab41" data-v="pend">
-  <div class="pj-top"><h3>📌 Direcionamentos <small>· tarefas, metas e recados da equipe</small></h3></div>
+<div class="panel" id="tab41" data-v="dir">
+  <div class="pj-top"><h3>📌 Direcionamentos <small>· engenharia → projetistas, por setor do PDV</small></h3></div>
+  <div class="pj-seg2"><button data-a="dir" onclick="pjAba('dir')">🧩 Direcionamentos por PDV</button><button data-a="pend" onclick="pjAba('pend')">📌 Tarefas, metas e alertas</button></div>
+  <div id="dirApp"><div class="empty">Carregando…</div></div>
+  <div id="pjTarefas">
   <div class="pj-bar2">
     <input type="text" id="pjBusca" placeholder="Pesquisar por título, PDV ou pessoa…" oninput="renderPjPend()">
     <label>Filtrar por <select id="pjFiltroSel" onchange="pjFiltro(this.value)"></select></label>
@@ -1358,6 +1373,7 @@ table[style*="min-width:1606px"][style*="table-layout:fixed"] td:nth-child(4) * 
     <button class="btn primary" onclick="pjNova()">+ Nova pendência</button>
   </div>
   <div class="pj-col pj-pend" id="pjPend"><div class="empty">Carregando…</div></div>
+  </div>
 </div>
 
 <!-- TAB 4: LISTA DE MATERIAL -->
@@ -2883,6 +2899,34 @@ html body #projDesenhos thead th{position:static!important;top:auto!important}
 #tab41 .pj-lote{position:sticky;top:60px;z-index:10;display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#e3f2fd;border:1px solid #90caf9;border-radius:12px;padding:8px 12px;margin-bottom:10px}
 #tab41 .pj-thread{padding:0 14px 12px 44px}
 @media(max-width:760px){#tab41 .pj-lin{flex-wrap:wrap}#tab41 .pj-cx{flex-basis:calc(100% - 40px)}#tab41 .pj-resp{min-width:0}#tab41 .pj-dir{margin-left:auto}}
+#tab41[data-v="dir"] #pjTarefas{display:none}#tab41[data-v="pend"] #dirApp{display:none}
+#tab41 .pj-seg2{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+#tab41 .pj-seg2 button{border:1px solid var(--border);background:#fff;border-radius:999px;padding:7px 16px;font-weight:600;font-size:13px;cursor:pointer}
+#tab41[data-v="dir"] .pj-seg2 [data-a="dir"],#tab41[data-v="pend"] .pj-seg2 [data-a="pend"]{background:var(--green-pale);color:var(--green-dark);border-color:var(--green-dark)}
+#dirApp{max-width:1200px}
+.dir-vt{display:flex;gap:8px;margin-bottom:12px}.dir-vt button{border:1px solid var(--border);background:#fff;border-radius:10px;padding:8px 14px;font-weight:700;cursor:pointer;font-size:13px}.dir-vt button.on{background:#0f5671;color:#fff;border-color:#0f5671}.dir-vt b{background:#e53935;color:#fff;border-radius:999px;padding:0 7px;margin-left:4px;font-size:11px}
+.dir-bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px}.dir-bar input[type=text],.dir-bar input:not([type]){flex:1;min-width:220px;border:1px solid var(--border);border-radius:10px;padding:9px 12px;font-size:14px}.dir-bar label{font-size:13px;color:var(--gray);display:flex;gap:6px;align-items:center}
+.dir-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+.dir-pc{background:#fff;border:1px solid var(--border);border-radius:12px;padding:12px 14px;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.06)}.dir-pc:hover{border-color:#0f5671;box-shadow:0 3px 10px rgba(0,0,0,.12)}
+.dir-pt{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:16px}.dir-pcli{font-weight:600;font-size:13px;margin-top:2px}.dir-peq{font-size:12px;color:var(--gray);margin-bottom:8px}
+.dir-pc .pnl-bar{height:6px;background:#e3e8eb;border-radius:4px;overflow:hidden;margin:6px 0}.dir-pc .pnl-bar i{display:block;height:100%;background:#2e7d32}
+.dir-cn{display:flex;gap:6px;flex-wrap:wrap;font-size:11px;font-weight:700}.dir-cn span{background:#eceff1;border-radius:6px;padding:2px 7px;color:#455a64}.dir-cn .c-env{background:#fdecea;color:#c62828}.dir-cn .c-fz{background:#fff3e0;color:#e65100}.dir-cn .c-cf{background:#e8f5e9;color:#2e7d32}.dir-cn .c-rf{background:#c62828;color:#fff}.dir-cn .c-sd,.dir-sem{background:#fff8e1!important;color:#8d6e00!important}
+.dir-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}.dir-top h4{margin:0;font-size:18px}.dir-top small{font-weight:500;color:var(--gray);font-size:13px}
+.dir-ciclo{max-width:420px;margin-bottom:12px}
+#dirApp .pnl-ciclo{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}#dirApp .pnl-ciclo>div{text-align:center;font-size:10px;font-weight:700;color:#78909c}#dirApp .pnl-ciclo>div i{display:block;height:6px;border-radius:4px;background:linear-gradient(90deg,#90a4ae var(--p),#e3e8eb var(--p));margin-bottom:2px}#dirApp .pnl-ciclo .c-feito i{background:#2e7d32}#dirApp .pnl-ciclo .c-and i{background:linear-gradient(90deg,#e08a00 var(--p),#e3e8eb var(--p))}
+.dir-sec{background:#fff;border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:12px}.dir-sec.obs{background:#fffdf3}
+.dir-sh{display:flex;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap}.dir-sh b{font-size:15px}.dir-sh small{color:var(--gray);flex:1}.dir-sh .btn{margin-left:auto}
+.dir-aguard{color:#e08a00!important;font-weight:700}.dir-liberada{color:#2e7d32!important;font-weight:700}
+.dir-sec textarea{width:100%;box-sizing:border-box;border:1px solid var(--border);border-radius:8px;padding:8px 10px;font:inherit;font-size:14px}
+.dir-obs-ro{font-size:14px;line-height:1.45}.dir-vz{font-size:13px;color:var(--gray);padding:4px 0}
+.dir-mapa{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin-bottom:12px}.dir-mi{background:#fff;border:1px solid var(--border);border-radius:10px;padding:8px 10px;font-size:13px;display:flex;flex-direction:column;gap:4px}.dir-mp{display:inline-block;border:1px solid;border-radius:6px;padding:1px 7px;font-size:11px;font-weight:700;margin-right:4px}.dir-mp.sem{border-color:#b0bec5;color:#78909c}
+.dir-it{position:relative;border:1px solid var(--border);border-left:4px solid #78909c;border-radius:10px;background:#fff;margin-bottom:8px}
+.dir-it.s-visto{border-left-color:#1565c0}.dir-it.s-fazendo{border-left-color:#e08a00}.dir-it.s-feito{border-left-color:#2e7d32;background:#f4fbf5}.dir-it.s-conferido{border-left-color:#00695c;opacity:.7}.dir-it.s-refazer{border-left-color:#c62828;background:#fff5f5}
+.dir-h{display:flex;align-items:center;gap:10px;padding:10px 12px;cursor:pointer}.dir-ord{flex:none;width:34px;height:34px;border-radius:50%;background:#0f5671;color:#fff;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center}
+.dir-tx{flex:1;min-width:0}.dir-tt{font-weight:600;font-size:14px}.dir-st{font-size:11px;font-weight:700;border-radius:6px;padding:2px 7px}.dir-ac{display:flex;gap:6px;flex:none;flex-wrap:wrap;justify-content:flex-end}
+.dir-body{padding:2px 14px 12px 56px}.dir-tx2{font-size:14px;line-height:1.5;margin-bottom:8px}.dir-nota{border-radius:8px;background:#e8f5e9;padding:6px 10px;font-size:13px;margin:6px 0}.dir-nota.rf{background:#fdecea}
+.dir-gp{margin-bottom:14px}.dir-gh{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 4px;cursor:pointer;border-bottom:2px solid #0f5671;margin-bottom:8px}.dir-gh small{color:var(--gray)}.dir-ver{margin-left:auto;font-size:12px;color:#1565c0}
+@media(max-width:760px){.dir-h{flex-wrap:wrap}.dir-ac{width:100%;justify-content:flex-start}.dir-body{padding-left:14px}}
 /* ----- Chat estilo MSN ----- */
 #msnDock{position:fixed;right:20px;bottom:0;z-index:45;display:flex;flex-direction:row-reverse;align-items:flex-end;gap:10px;pointer-events:none}
 #msnDock>*{pointer-events:auto}
@@ -6118,7 +6162,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-29 · build 524';
+const APP_BUILD='2026-11-29 · build 525';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -15132,7 +15176,7 @@ async function pnlPrevistas(id){
 // ===== EQUIPE E PENDÊNCIAS (projetos): pendências por pessoa, metas, comentários e chat =====
 // Pendência = lembrete/direcionamento para uma pessoa (ou lembrete pessoal). Meta = pendência geral do projeto.
 // Chat: "Geral" (todos) ou individual (só os dois enxergam — garantido no banco). Atualiza sozinho (consulta leve a cada 3 s com o chat aberto).
-const _pj={usuarios:[],pend:[],coms:[],nl:{chat:{},pend:{},novas:0,total:0},canal:'geral',msgs:[],aba:'pend',filtro:'',aberta:null,mostrarConc:false,
+const _pj={usuarios:[],pend:[],coms:[],nl:{chat:{},pend:{},novas:0,total:0},canal:'geral',msgs:[],aba:'dir',filtro:'',aberta:null,mostrarConc:false,
   draft:{},sig:'',tMsg:null,tPend:null,tBadge:null,ultBadge:null,carregando:false,editId:null};
 
 function _pjMe(){ return usuarioLogado&&usuarioLogado.id; }
@@ -15166,12 +15210,12 @@ function _pjPrazoHtml(p){
 // ---------- carga ----------
 async function pjInit(){
   if(!_pj.usuarios.length){ try{ _pj.usuarios=await api('GET','usuarios','','?select=id,nome,email,cargo,perfil,ativo&order=nome.asc'); }catch(e){ console.warn(e); } }
-  _pj.aba=_pj.aba||'pend';
+  _pj.aba=_pj.aba||'dir';
   if(!_pj.filtro) _pj.filtro=_pjGestor()?'todos':'minhas';
   document.getElementById('tab41').dataset.v=_pj.aba;
   try{ _pnlCarregarPend(); }catch(e){}
   await pjCarregarPend();
-  _pjIniciarPolls();
+  _pjIniciarPolls(); dirInit();
 }
 function _pjIniciarPolls(){
   if(!_pj.tPend) _pj.tPend=setInterval(()=>{ if(_pjAtivo()) pjCarregarPend(true); },10000);
@@ -15197,7 +15241,6 @@ async function pjCarregarPend(silencioso){
 
 // ---------- pendências (painel de tarefas) ----------
 function pjFiltro(f){ _pj.filtro=f; renderPjPend(); }
-function pjAba(a){ /* chat agora é o dock flutuante */ }
 function pjToggleConc(){ _pj.mostrarConc=!_pj.mostrarConc; renderPjPend(); }
 function pjToggleGrupo(k){ _pj.fechados=_pj.fechados||new Set(['conc']); if(_pj.fechados.has(k)) _pj.fechados.delete(k); else _pj.fechados.add(k); renderPjPend(); }
 
@@ -15719,7 +15762,7 @@ function msnRender(soLista){
 
 // ---------- selo de "não lido" (menu lateral) ----------
 function pjAtualizaBadge(){
-  const n=(_pj.nl&&_pj.nl.total)||0;
+  const n=(_pj.dirN||0)+Object.values((_pj.nl&&_pj.nl.pend)||{}).reduce((t,v)=>t+(Number(v)||0),0);
   document.querySelectorAll('.pj-badge').forEach(e=>{ e.textContent=n>99?'99+':n; e.style.display=n?'':'none'; });
   const ico=document.getElementById('sbico_projetos'); if(ico){ if(n) ico.setAttribute('data-badge',n>99?'99+':n); else ico.removeAttribute('data-badge'); }
 }
@@ -15735,7 +15778,240 @@ async function pjBadgeIniciar(){
       if(antes!=null&&nl.total>antes&&!document.getElementById('tab41')?.classList.contains('active')) showToast('💬 Novidade na Equipe de Projetos','ok',4000);
     }catch(e){}
   };
-  f(); _pj.tBadge=setInterval(f,20000);
+  f(); dirCarregar(true); _pj.tBadge=setInterval(()=>{ f(); dirCarregar(true); },20000);
+}
+// ===== DIRECIONAMENTOS (engenharia → projetistas, por setor do PDV) =====
+const _dir={itens:[],coms:[],pdv:null,aberto:null,sig:'',busy:false,t:null,vista:null,busca:'',soPend:true,imgD:{},draft:{},edit:null,fImg:null,mostraConf:false};
+const _DIR_ST={enviado:['📨','Enviado','#78909c'],visto:['👁','Visto','#1565c0'],fazendo:['🔧','Fazendo','#e08a00'],feito:['✅','Feito · aguarda conferência','#2e7d32'],conferido:['✔✔','Conferido','#00695c'],refazer:['↩','Refazer','#c62828']};
+function _dirGestor(){ return _pjGestor()||/engenh/.test(_eqNorm((usuarioLogado&&usuarioLogado.cargo)||'')); }
+function _dirProjetistas(){ const l=_pj.usuarios.filter(u=>u.ativo!==false&&_eqEhProjetista(u)); return l.length?l:_pjPessoas(); }
+function _dirPronto(x){ return x.status==='feito'||x.status==='conferido'; }
+function _dirDoPdv(id){ return _dir.itens.filter(x=>x.pdv_id===id).sort((a,b)=>(a.ordem-b.ordem)||String(a.created_at).localeCompare(String(b.created_at))); }
+function _dirPdvObj(id){ return pdvs.find(p=>p.id===id)||{}; }
+function _dirDestino(x){
+  if(x.tipo==='montagem') return '🔩 Montagem final';
+  if(x.tipo==='geral'||!x.setor_id) return '📋 Geral do PDV';
+  const s=setoresPDV.find(z=>z.id===x.setor_id); return '🧩 '+(s?s.nome:'Setor');
+}
+function _dirTitulo(x){ const t=String(x.titulo||x.texto||'').split('\n')[0]; return t.length>110?t.slice(0,108)+'…':t; }
+
+async function dirInit(){
+  await dirCarregar(false);
+  if(!_dir.t) _dir.t=setInterval(()=>{ if(!document.hidden&&document.getElementById('tab41')?.classList.contains('active')) dirCarregar(true); },8000);
+}
+async function dirCarregar(silencioso){
+  if(_dir.busy||!usuarioLogado) return; _dir.busy=true;
+  try{
+    const [d,c]=await Promise.all([
+      _desGet('proj_direcionamentos?select=id,pdv_id,setor_id,tipo,titulo,texto,ordem,projetista_id,projetista_nome,status,prazo,visto_em,iniciado_em,feito_em,obs_feito,conferido_em,obs_conferencia,tem_img,criado_por_id,criado_por,created_at,updated_at&order=ordem.asc,created_at.asc&limit=3000'),
+      _desGet('proj_dir_coment?select=id,dir_id,autor_id,autor_nome,texto,tem_img,created_at&order=created_at.asc&limit=3000')]);
+    const sig=JSON.stringify([d.rows.map(x=>[x.id,x.status,x.updated_at,x.ordem,x.projetista_id]),c.rows.length,(pdvs.find(p=>p.id===_dir.pdv)||{}).obs_direcionamento]);
+    _dir.itens=d.rows; _dir.coms=c.rows; dirBadge();
+    if(!silencioso||sig!==_dir.sig){
+      const f=document.activeElement; const emFoco=f&&document.getElementById('dirApp')&&document.getElementById('dirApp').contains(f)&&/TEXTAREA|SELECT/.test(f.tagName);
+      if(!emFoco||!silencioso){ _dir.sig=sig; dirRender(); }
+    }
+  }catch(e){ console.warn('dir:',e); }
+  finally{ _dir.busy=false; }
+}
+function dirBadge(){
+  const me=_pjMe(), g=_dirGestor();
+  _pj.dirN=_dir.itens.filter(x=>(x.projetista_id===me&&(x.status==='enviado'||x.status==='refazer'))||(g&&x.status==='feito')).length;
+  pjAtualizaBadge();
+}
+function pjAba(a){ _pj.aba=a; const t=document.getElementById('tab41'); if(t) t.dataset.v=a; if(a==='dir') dirRender(); }
+
+// ---------- renderização ----------
+function dirRender(){
+  const el=document.getElementById('dirApp'); if(!el) return;
+  const foco=document.activeElement&&document.activeElement.id, pos=document.activeElement&&document.activeElement.selectionStart;
+  const me=_pjMe(), g=_dirGestor();
+  if(!_dir.vista) _dir.vista=(g?'pdv':'meus');
+  const meus=_dir.itens.filter(x=>x.projetista_id===me&&x.status!=='conferido');
+  const nNovos=meus.filter(x=>x.status==='enviado'||x.status==='refazer').length;
+  const tabs=`<div class="dir-vt"><button class="${_dir.vista==='pdv'&&!_dir.pdv?'on':''}" onclick="dirVista('pdv')">📋 Por PDV</button><button class="${_dir.vista==='meus'?'on':''}" onclick="dirVista('meus')">👤 Meus direcionamentos${nNovos?` <b>${nNovos}</b>`:''}</button></div>`;
+  let corpo;
+  if(_dir.pdv) corpo=dirFicha(_dir.pdv);
+  else if(_dir.vista==='meus') corpo=dirMeus(meus);
+  else corpo=dirQuadro();
+  el.innerHTML=(_dir.pdv?'':tabs)+corpo;
+  if(foco){ const f=document.getElementById(foco); if(f){ f.focus(); try{ if(pos!=null) f.setSelectionRange(pos,pos); }catch(e){} } }
+}
+function dirVista(v){ _dir.vista=v; _dir.pdv=null; dirRender(); }
+function dirVoltar(){ _dir.pdv=null; _dir.aberto=null; dirRender(); }
+function dirAbrirPdv(id){ _dir.pdv=id; _dir.aberto=null; dirRender(); window.scrollTo({top:0}); }
+
+function _dirResumo(pid){
+  const l=_dirDoPdv(pid), n=l.length;
+  return {n,env:l.filter(x=>x.status==='enviado').length,fz:l.filter(x=>x.status==='fazendo'||x.status==='visto').length,
+    conf:l.filter(x=>x.status==='feito').length,ref:l.filter(x=>x.status==='refazer').length,ok:l.filter(x=>x.status==='conferido').length};
+}
+function dirQuadro(){
+  const g=_dirGestor(), b=_eqNorm(_dir.busca||'');
+  let lista=_pdvsOrdenadosProj().filter(p=>p.ativo!==false&&!['TESTE','INDUSTRIA'].includes(String(p.numero).toUpperCase())&&(_dirDoPdv(p.id).length||!_pdvEntregue(p)));
+  lista=lista.filter(p=>!_pdvEntregue(p)||_dirDoPdv(p.id).some(x=>x.status!=='conferido'));
+  if(b) lista=lista.filter(p=>_eqNorm([p.numero,p.cliente,p.equipamento].join(' ')).includes(b));
+  if(_dir.soPend) lista=lista.filter(p=>{ const r=_dirResumo(p.id); return !r.n||r.ok<r.n; });
+  const cards=lista.map(p=>{
+    const r=_dirResumo(p.id), stp=setoresPDV.filter(s=>s.pdv_id===p.id).length, pc=r.n?Math.round(r.ok/r.n*100):0;
+    const semDir=setoresPDV.filter(s=>s.pdv_id===p.id&&!_dirDoPdv(p.id).some(x=>x.setor_id===s.id)).length;
+    return `<div class="dir-pc" onclick="dirAbrirPdv('${p.id}')"><div class="dir-pt"><b>${_pEsc(p.numero||'—')}</b>${_pnlChip(p)}</div>
+      <div class="dir-pcli">${_pEsc(p.cliente||'')}</div><div class="dir-peq">${_pEsc(p.equipamento||'')}</div>
+      ${r.n?`<div class="pnl-bar"><i style="width:${pc}%"></i></div>`:''}
+      <div class="dir-cn">${r.n?`<span title="Conferidos">✔✔ ${r.ok}/${r.n}</span>`:'<span class="dir-sem">sem direcionamento</span>'}
+        ${r.env?`<span class="c-env" title="Ainda não vistos">📨 ${r.env} não visto${r.env>1?'s':''}</span>`:''}${r.fz?`<span class="c-fz">🔧 ${r.fz}</span>`:''}
+        ${r.conf?`<span class="c-cf">✅ ${r.conf} p/ conferir</span>`:''}${r.ref?`<span class="c-rf">↩ ${r.ref} refazer</span>`:''}
+        ${(stp&&semDir&&g)?`<span class="c-sd">${semDir} setor(es) sem direcionar</span>`:''}</div></div>`;
+  }).join('');
+  return `<div class="dir-bar"><input id="dirBusca" placeholder="Buscar PDV, cliente ou equipamento…" value="${_pEsc(_dir.busca)}" oninput="_dir.busca=this.value;dirRender()"><label><input type="checkbox" ${_dir.soPend?'checked':''} onchange="_dir.soPend=this.checked;dirRender()"> só PDVs com pendência</label></div>
+    <div class="dir-grid">${cards||'<div class="pj-vazio">Nenhum PDV encontrado.</div>'}</div>`;
+}
+function dirMeus(meus){
+  const porPdv={}; meus.forEach(x=>{ (porPdv[x.pdv_id]=porPdv[x.pdv_id]||[]).push(x); });
+  const pri={refazer:0,enviado:1,visto:2,fazendo:3,feito:4};
+  const ids=Object.keys(porPdv).sort((a,b)=>{ const pa=_pnlInfo(_dirPdvObj(a),Date.now()).prazo||'9999', pb=_pnlInfo(_dirPdvObj(b),Date.now()).prazo||'9999'; return String(pa).localeCompare(String(pb)); });
+  const feitos=_dir.itens.filter(x=>x.projetista_id===_pjMe()&&x.status==='conferido');
+  const corpo=ids.map(id=>{ const p=_dirPdvObj(id);
+    return `<div class="dir-gp"><div class="dir-gh" onclick="dirAbrirPdv('${id}')"><b>${_pEsc(p.numero||'PDV')}</b> ${_pEsc(p.cliente||'')} <small>${_pEsc(p.equipamento||'')}</small> ${_pnlChip(p)}<span class="dir-ver">abrir PDV ›</span></div>`
+      +porPdv[id].sort((a,b)=>(pri[a.status]-pri[b.status])||(a.ordem-b.ordem)).map(dirCard).join('')+'</div>'; }).join('');
+  return `${corpo||'<div class="pj-vazio">Nenhum direcionamento para você agora. 🎉</div>'}
+    ${feitos.length?`<button class="pj-conc" onclick="_dir.mostraConf=!_dir.mostraConf;dirRender()">${_dir.mostraConf?'▾':'▸'} Já conferidos (${feitos.length})</button>${_dir.mostraConf?feitos.map(dirCard).join(''):''}`:''}`;
+}
+function dirFicha(pid){
+  const p=_dirPdvObj(pid), g=_dirGestor(), l=_dirDoPdv(pid), info=(()=>{ try{ return _pnlInfo(p,Date.now()); }catch(e){ return null; } })();
+  const stp=setoresPDV.filter(s=>s.pdv_id===pid);
+  const setDir=l.filter(x=>x.tipo==='setor'||(x.setor_id&&x.tipo!=='montagem')), prontos=setDir.filter(_dirPronto).length;
+  const bloco=(rot,lista,sid,tipo,extra)=>`<div class="dir-sec"><div class="dir-sh"><b>${rot}</b>${extra||''}${g?`<button class="btn" onclick="dirNovo('${pid}','${tipo}${sid?':'+sid:''}')">+ Direcionar</button>`:''}</div>${lista.map(dirCard).join('')||'<div class="dir-vz">Sem direcionamento ainda.</div>'}</div>`;
+  // mapa rápido: quem está em cada setor
+  const mapa=stp.map(s=>{ const ds=l.filter(x=>x.setor_id===s.id);
+    const st=!ds.length?'<span class="dir-mp sem">sem direcionar</span>':ds.map(x=>`<span class="dir-mp" style="border-color:${_DIR_ST[x.status][2]};color:${_DIR_ST[x.status][2]}" title="${_DIR_ST[x.status][1]}">${_DIR_ST[x.status][0]} ${_pEsc(String(x.projetista_nome||'?').split(' ')[0])}</span>`).join('');
+    return `<div class="dir-mi"><b>${_pEsc(s.nome)}</b>${st}</div>`; }).join('');
+  const mont=l.filter(x=>x.tipo==='montagem'), geral=l.filter(x=>x.tipo==='geral'||(!x.setor_id&&x.tipo!=='montagem'));
+  const aguard=setDir.length&&prontos<setDir.length;
+  return `<div class="dir-top"><button class="btn" onclick="dirVoltar()">← Voltar</button><h4>${_pEsc(p.numero||'PDV')} <small>${_pEsc(p.cliente||'')} — ${_pEsc(p.equipamento||'')}</small></h4>${info?_pnlChip(p):''}</div>
+    ${info?`<div class="pnl-ciclo dir-ciclo">${_CIC.map(([k,lb])=>`<div class="c-${info.cic[k].est}" title="${_pEsc(lb+': '+info.cic[k].txt)}"><i style="--p:${info.cic[k].est==='feito'?100:info.cic[k].pct}%"></i><span>${lb.slice(0,4)}</span></div>`).join('')}</div>`:''}
+    <div class="dir-sec obs"><div class="dir-sh"><b>📝 Observação geral do PDV</b></div>
+      ${g?`<textarea id="dirObs" rows="3" placeholder="Contexto, avisos e orientações gerais para todos os projetistas deste PDV…">${_pEsc(p.obs_direcionamento||'')}</textarea><div style="text-align:right;margin-top:6px"><button class="btn primary" onclick="dirSalvarObs('${pid}')">Salvar observação</button></div>`
+        :(p.obs_direcionamento?`<div class="dir-obs-ro">${_pEsc(p.obs_direcionamento).replace(/\n/g,'<br>')}</div>`:'<div class="dir-vz">Sem observação geral.</div>')}</div>
+    ${stp.length?`<div class="dir-mapa">${mapa}</div>`:''}
+    ${stp.map(s=>bloco('🧩 Setor: '+_pEsc(s.nome),l.filter(x=>x.setor_id===s.id&&x.tipo!=='montagem'),s.id,'s',`<small>${pecasProjeto.filter(x=>x.setor_id===s.id&&x.status==='concluido').length}/${pecasProjeto.filter(x=>x.setor_id===s.id).length} peças concluídas</small>`)).join('')||'<div class="dir-vz">Este PDV ainda não tem setores cadastrados (Projetos → Quadro de PDVs).</div>'}
+    ${bloco('🔩 Montagem final',mont,null,'m',aguard?`<small class="dir-aguard">⏳ aguardando os setores (${prontos}/${setDir.length} feitos)</small>`:(setDir.length?'<small class="dir-liberada">liberada: todos os setores feitos</small>':''))}
+    ${(geral.length||g)?bloco('📋 Geral do PDV',geral,null,'g'):''}`;
+}
+function dirCard(x){
+  const me=_pjMe(), g=_dirGestor(), mine=x.projetista_id===me, st=_DIR_ST[x.status]||_DIR_ST.enviado;
+  const n=_dir.coms.filter(c=>c.dir_id===x.id).length, aberto=_dir.aberto===x.id;
+  const p=_dirPdvObj(x.pdv_id);
+  const prz=x.prazo?`<span class="pj-tag ${x.status!=='conferido'&&x.status!=='feito'&&x.prazo<_pjHoje()?'venc':''}">📅 ${x.prazo.split('-').reverse().slice(0,2).join('/')}</span>`:'';
+  let ac='';
+  if(mine&&['enviado','visto','refazer'].includes(x.status)) ac+=`<button class="btn azul" onclick="event.stopPropagation();dirMuda('${x.id}','fazendo')">▶ Iniciar</button>`;
+  if(mine&&['enviado','visto','fazendo','refazer'].includes(x.status)) ac+=`<button class="btn ${x.status==='fazendo'?'primary':''}" onclick="event.stopPropagation();dirFeito('${x.id}')">✔ Feito</button>`;
+  if(g&&x.status==='feito') ac+=`<button class="btn primary" onclick="event.stopPropagation();dirMuda('${x.id}','conferido')">✔✔ Conferir</button><button class="btn" onclick="event.stopPropagation();dirRefazer('${x.id}')">↩ Refazer</button>`;
+  const corpoAb=aberto?`<div class="dir-body"><div class="dir-tx2">${_pEsc(x.texto).replace(/\n/g,'<br>')}</div>
+      ${x.tem_img?_imgHtml('proj_direcionamentos',x):''}
+      <div class="pj-sub">Direcionado por ${_pEsc(x.criado_por||'—')} em ${_pjDiaRot(x.created_at)} ${_pjHora(x.created_at)}${x.visto_em?` · visto ${_pjDiaRot(x.visto_em)} ${_pjHora(x.visto_em)}`:' · ainda não visto'}${x.iniciado_em?` · iniciado ${_pjHora(x.iniciado_em)}`:''}${x.feito_em?` · feito ${_pjDiaRot(x.feito_em)} ${_pjHora(x.feito_em)}`:''}${x.conferido_em?` · conferido ${_pjDiaRot(x.conferido_em)} ${_pjHora(x.conferido_em)}`:''}</div>
+      ${x.obs_feito?`<div class="dir-nota ok"><b>Projetista:</b> ${_pEsc(x.obs_feito).replace(/\n/g,'<br>')}</div>`:''}
+      ${x.obs_conferencia?`<div class="dir-nota ${x.status==='refazer'?'rf':''}"><b>Conferência:</b> ${_pEsc(x.obs_conferencia).replace(/\n/g,'<br>')}</div>`:''}
+      <div class="pj-coms">${_dir.coms.filter(c=>c.dir_id===x.id).map(c=>`<div class="pj-com ${c.autor_id===me?'eu':''}"><i style="background:${_pjCor(c.autor_nome)}">${_pjIni(c.autor_nome)}</i><div><b>${_pEsc(c.autor_nome||'')}</b> <small>${_pjDiaRot(c.created_at)} ${_pjHora(c.created_at)}</small>${c.tem_img?_imgHtml('proj_dir_coment',c):''}${(c.tem_img&&c.texto==='📷 Foto')?'':`<div>${_pEsc(c.texto).replace(/\n/g,'<br>')}</div>`}</div></div>`).join('')||'<div class="pj-sub">Sem comentários. Tire dúvidas aqui.</div>'}</div>
+      <div class="pj-cin"><input id="dirc_${x.id}" placeholder="Comentar ou tirar dúvida…" value="${_pEsc(_dir.draft[x.id]||'')}" oninput="_dir.draft['${x.id}']=this.value" onkeydown="if(event.key==='Enter'){event.preventDefault();dirComentar('${x.id}')}"><label class="btn" title="Anexar foto" style="cursor:pointer">📎<input type="file" accept="image/*" hidden onchange="dirAnexarCom('${x.id}',this)"></label><button class="btn primary" onclick="dirComentar('${x.id}')">Enviar</button></div>
+      ${_dir.imgD[x.id]?`<div class="msn-prev" style="margin:6px 0 0"><img src="${_dir.imgD[x.id]}"><button onclick="delete _dir.imgD['${x.id}'];dirRender()">✕</button></div>`:''}
+      ${g?`<div class="pj-acoes"><button class="btn" onclick="dirMover('${x.id}',-1)">↑ Antes</button><button class="btn" onclick="dirMover('${x.id}',1)">↓ Depois</button><button class="btn" onclick="dirNovo('${x.pdv_id}','edit:${x.id}')">✏️ Editar</button><button class="btn" style="color:#c62828" onclick="dirExcluir('${x.id}')">🗑 Excluir</button></div>`:''}</div>`:'';
+  return `<div class="dir-it s-${x.status}${aberto?' aberto':''}" id="dir_${x.id}">
+    ${(mine&&x.status==='enviado')?'<span class="pj-novo-f">NOVO</span>':''}
+    <div class="dir-h" onclick="dirAbrir('${x.id}')"><span class="dir-ord" title="Ordem de execução">${x.ordem}º</span>
+      <div class="dir-tx"><div class="dir-tt">${_pEsc(_dirTitulo(x))}</div>
+        <div class="pj-meta"><span class="dir-st" style="background:${st[2]}1f;color:${st[2]}">${st[0]} ${st[1]}</span><span class="pj-tag">${_dirDestino(x)}</span>${prz}<span class="pj-tag">👤 ${_pEsc(String(x.projetista_nome||'—').split(' ')[0])}</span>${x.visto_em?`<span class="pj-tag" title="Visto">👁 ${_pjHora(x.visto_em)}</span>`:'<span class="pj-tag unread">não visto</span>'}${n?`<span class="pj-tag">💬 ${n}</span>`:''}${_dir.vista==='meus'?`<span class="pj-tag pdv">📦 ${_pEsc(String(p.numero||'').replace(/^PDV\s*/i,''))}</span>`:''}</div></div>
+      <div class="dir-ac">${ac}</div></div>${corpoAb}</div>`;
+}
+
+// ---------- ações ----------
+async function dirAbrir(id){
+  _dir.aberto=(_dir.aberto===id)?null:id; dirRender();
+  const x=_dir.itens.find(z=>z.id===id);
+  if(_dir.aberto&&x&&x.projetista_id===_pjMe()&&x.status==='enviado') dirMuda(id,'visto',null,true);
+}
+async function dirMuda(id,st,extra,silencioso){
+  const x=_dir.itens.find(z=>z.id===id); if(!x) return;
+  const now=new Date().toISOString(), d=Object.assign({status:st,updated_at:now},extra||{});
+  if(['visto','fazendo','feito'].includes(st)&&!x.visto_em) d.visto_em=now;
+  if(st==='fazendo') d.iniciado_em=now;
+  if(st==='feito'){ d.feito_em=now; d.obs_conferencia=x.status==='refazer'?x.obs_conferencia:null; }
+  if(st==='conferido') d.conferido_em=now;
+  try{ await api('PATCH','proj_direcionamentos',d,`?id=eq.${id}&select=id`); Object.assign(x,d); dirBadge(); dirRender();
+    if(!silencioso) showToast(st==='conferido'?'✔✔ Conferido':st==='fazendo'?'Em andamento':st==='feito'?'✅ Marcado como feito — aguardando conferência':st==='refazer'?'Devolvido para refazer':'Atualizado'); }
+  catch(e){ console.error(e); showToast('Não foi possível atualizar.','err'); }
+}
+async function dirFeito(id){
+  const o=await uiPrompt('Marcar como feito. Quer deixar um recado para quem vai conferir? (opcional)','');
+  if(o===null||o===undefined) return;
+  dirMuda(id,'feito',{obs_feito:String(o).trim()||null});
+}
+async function dirRefazer(id){
+  const o=await uiPrompt('O que precisa ser refeito? (será enviado ao projetista)','');
+  if(o===null||o===undefined) return; if(!String(o).trim()){ showToast('Explique o que refazer.','err'); return; }
+  dirMuda(id,'refazer',{obs_conferencia:String(o).trim(),feito_em:null});
+}
+async function dirSalvarObs(pid){
+  const v=(document.getElementById('dirObs')||{}).value||''; const p=pdvs.find(x=>x.id===pid); if(!p) return;
+  try{ await api('PATCH','pdvs',{obs_direcionamento:v.trim()||null},`?id=eq.${pid}&select=id`); p.obs_direcionamento=v.trim()||null; showToast('Observação salva'); }
+  catch(e){ showToast('Não foi possível salvar.','err'); }
+}
+async function dirAnexarCom(id,inp){ const f=inp.files&&inp.files[0]; inp.value=''; if(!f) return; const d=await _imgLer(f); if(d){ _dir.imgD[id]=d; dirRender(); } }
+async function dirComentar(id){
+  const inp=document.getElementById('dirc_'+id); const t=(inp&&inp.value||'').trim(), im=_dir.imgD[id]||null; if(!t&&!im) return;
+  inp.disabled=true;
+  try{
+    const [r]=await api('POST','proj_dir_coment',{dir_id:id,autor_id:_pjMe(),autor_nome:usuarioLogado.nome,texto:t||'📷 Foto',imagem:im,tem_img:!!im});
+    if(r.imagem){ _img.cache['proj_dir_coment'+r.id]=r.imagem; delete r.imagem; }
+    delete _dir.imgD[id]; _dir.draft[id]=''; _dir.coms.push(r); dirRender(); setTimeout(()=>document.getElementById('dirc_'+id)?.focus(),30);
+  }catch(e){ console.error(e); showToast('Não foi possível enviar.','err'); inp.disabled=false; }
+}
+async function dirExcluir(id){
+  if(!await uiConfirm('Excluir este direcionamento e os comentários dele?')) return;
+  try{ await api('DELETE','proj_dir_coment','',`?dir_id=eq.${id}`); await api('DELETE','proj_direcionamentos','',`?id=eq.${id}`); _dir.itens=_dir.itens.filter(x=>x.id!==id); _dir.coms=_dir.coms.filter(c=>c.dir_id!==id); _dir.aberto=null; dirBadge(); dirRender(); showToast('Direcionamento excluído'); }
+  catch(e){ showToast('Não foi possível excluir.','err'); }
+}
+async function dirMover(id,dlt){
+  const x=_dir.itens.find(z=>z.id===id); if(!x) return;
+  const l=_dirDoPdv(x.pdv_id), i=l.findIndex(z=>z.id===id), j=i+dlt; if(j<0||j>=l.length) return;
+  const novo=l.map((z,k)=>({z,o:k+1})); const t=novo[i].o; novo[i].o=novo[j].o; novo[j].o=t;
+  try{ for(const {z,o} of novo){ if(z.ordem!==o){ await api('PATCH','proj_direcionamentos',{ordem:o,updated_at:new Date().toISOString()},`?id=eq.${z.id}&select=id`); z.ordem=o; } } dirRender(); }
+  catch(e){ showToast('Não foi possível reordenar.','err'); }
+}
+
+// ---------- novo / editar ----------
+function dirNovo(pid,alvo){
+  const p=_dirPdvObj(pid), edit=String(alvo).startsWith('edit:')?_dir.itens.find(z=>z.id===String(alvo).slice(5)):null;
+  _dir.edit={pid,id:edit?edit.id:null}; _dir.fImg=edit?null:null;
+  const g=id=>document.getElementById(id);
+  const stp=setoresPDV.filter(s=>s.pdv_id===pid);
+  g('dn_destino').innerHTML=stp.map(s=>`<option value="s:${s.id}">🧩 Setor: ${_pEsc(s.nome)}</option>`).join('')+'<option value="m">🔩 Montagem final</option><option value="g">📋 Geral do PDV</option>';
+  let dest=String(alvo); if(edit) dest=edit.tipo==='montagem'?'m':(edit.setor_id?'s:'+edit.setor_id:'g');
+  else if(dest==='s') dest=stp[0]?'s:'+stp[0].id:'g';
+  g('dn_destino').value=dest;
+  g('dn_proj').innerHTML='<option value="">— escolha o projetista —</option>'+_dirProjetistas().map(u=>`<option value="${u.id}">${_pEsc(u.nome)}</option>`).join('');
+  const l=_dirDoPdv(pid);
+  g('dn_texto').value=edit?edit.texto:''; g('dn_proj').value=edit?(edit.projetista_id||''):''; g('dn_ordem').value=edit?edit.ordem:(l.length?Math.max(...l.map(z=>z.ordem||0))+1:1); g('dn_prazo').value=edit&&edit.prazo||'';
+  g('dn_prev').innerHTML=''; g('dn_titulo_modal').textContent=(edit?'Editar direcionamento':'Novo direcionamento')+' — '+(p.numero||'');
+  abrirModal('modalDirNovo'); setTimeout(()=>g('dn_texto').focus(),80);
+}
+async function dirFoto(inp){ const f=inp.files&&inp.files[0]; inp.value=''; if(!f) return; const d=await _imgLer(f); if(d){ _dir.fImg=d; document.getElementById('dn_prev').innerHTML=`<div class="msn-prev"><img src="${d}"><button onclick="_dir.fImg=null;document.getElementById('dn_prev').innerHTML=''">✕</button></div>`; } }
+async function dirSalvar(){
+  const g=id=>document.getElementById(id).value.trim(), e=_dir.edit; if(!e) return;
+  const texto=g('dn_texto'), projId=g('dn_proj'); if(!texto){ showToast('Escreva o que deve ser feito.','err'); return; } if(!projId){ showToast('Escolha o projetista.','err'); return; }
+  const dest=g('dn_destino'), tipo=dest==='m'?'montagem':(dest==='g'?'geral':'setor'), setor=dest.startsWith('s:')?dest.slice(2):null;
+  const dados={pdv_id:e.pid,setor_id:setor,tipo,texto,projetista_id:projId,projetista_nome:_pjNome(projId),ordem:parseInt(g('dn_ordem'),10)||1,prazo:g('dn_prazo')||null,updated_at:new Date().toISOString()};
+  if(_dir.fImg){ dados.imagem=_dir.fImg; dados.tem_img=true; }
+  try{
+    if(e.id){
+      const x=_dir.itens.find(z=>z.id===e.id); if(x&&x.projetista_id!==projId){ dados.status='enviado'; dados.visto_em=null; dados.iniciado_em=null; dados.feito_em=null; }
+      await api('PATCH','proj_direcionamentos',dados,`?id=eq.${e.id}&select=id`); if(x){ const im=dados.imagem; delete dados.imagem; Object.assign(x,dados); if(im) _img.cache['proj_direcionamentos'+x.id]=im; }
+    } else {
+      dados.criado_por_id=_pjMe(); dados.criado_por=usuarioLogado.nome;
+      const [r]=await api('POST','proj_direcionamentos',dados); if(r.imagem){ _img.cache['proj_direcionamentos'+r.id]=r.imagem; delete r.imagem; } _dir.itens.push(r); _dir.aberto=r.id;
+    }
+    fecharModal('modalDirNovo'); _dir.fImg=null; dirBadge(); dirRender(); showToast(e.id?'Direcionamento atualizado':'📨 Direcionamento enviado');
+  }catch(err){ console.error(err); showToast('Não foi possível salvar.','err'); }
 }
 // ===== FIM EQUIPE E PENDÊNCIAS =====
 
