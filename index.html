@@ -5,6 +5,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>SL Óleos — Gestão de Compras</title>
+<link rel="preload" as="image" href="logo-sl.png">
+<link rel="preload" as="image" href="fundo-fabrica.jpg">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
 <script>
 // Detecta formulário de cotação ANTES de qualquer CSS/render
@@ -6003,7 +6005,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-28 · build 504';
+const APP_BUILD='2026-11-28 · build 505';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -34339,6 +34341,7 @@ html body #dashStats > *{padding-bottom:14px!important}
 @keyframes spTxt{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes spBarra{to{width:100%}}
 @media(max-width:640px){#slSplash .sp-halo{width:300px;height:300px;top:-40px}}
+#slSplash.espera *{animation-play-state:paused!important}
 @media(prefers-reduced-motion:reduce){html body #slSplash *{animation:none!important}#slSplash .sp-barra i{width:100%}}
 </style>
 <script id="sl-skin-js">
@@ -34416,7 +34419,12 @@ html body #dashStats > *{padding-bottom:14px!important}
   const sair=()=>{if(saiu)return;saiu=true;d.classList.add('sai');setTimeout(()=>d.remove(),700)};
   d.addEventListener('click',sair);
   addEventListener('keydown',sair,{once:true});
-  setTimeout(sair,matchMedia('(prefers-reduced-motion: reduce)').matches?1200:3600);
+  // Em conexão lenta (3,7 MB de página) a logo chegava depois da animação e a abertura aparecia vazia/borrada.
+  // Agora a animação só começa quando a logo carregou (no máximo 6 s de espera) e dura o tempo normal depois disso.
+  const im=d.querySelector('img'), curto=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const iniciar=()=>{ if(iniciar.ok) return; iniciar.ok=true; d.classList.remove('espera'); setTimeout(sair,curto?1200:3600); };
+  if(im&&!im.complete){ d.classList.add('espera'); im.addEventListener('load',iniciar,{once:true}); im.addEventListener('error',iniciar,{once:true}); setTimeout(iniciar,6000); }
+  else iniciar();
 })();
 </script>
 </body>
