@@ -6005,7 +6005,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-28 · build 505';
+const APP_BUILD='2026-11-28 · build 506';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -14815,7 +14815,7 @@ function renderEquipeProj(){
 // ===== PAINEL DE PROJETOS (gráficos + cartões de PDV com prazo e horas) =====
 // Prazo = previsão de faturamento do pedido de venda de mesmo número do PDV (PV 70 ↔ PDV 70).
 const _pnl={pend:[],carr:[],pendTs:0,busy:false,so:'ativos'};
-const _PNL_SIT={atrasado:['Atrasado','#e53935'],risco:['Risco de atraso','#f5a524'],noprazo:['No prazo','#2e9e5b'],semprazo:['Sem previsão','#90a4ae'],concluido:['Projeto pronto','#1565c0'],entregue:['Entregue','#b0bec5']};
+const _PNL_SIT={atrasado:['Atrasado','#e53935'],risco:['Risco de atraso','#f5a524'],noprazo:['No prazo','#2e9e5b'],semprazo:['Sem previsão','#90a4ae'],concluido:['Projeto pronto','#1565c0'],expedicao:['Na expedição','#00838f'],entregue:['Entregue','#b0bec5']};
 function _pnlPV(p){
   const n=_pdvNumOrd(p); if(!n) return null;
   const l=(pedidosVenda||[]).filter(x=>Number(x.numero)===n); if(!l.length) return null;
@@ -14849,7 +14849,7 @@ function _pnlInfo(p,agora){
   // se a expedição já enviou tudo, o PDV está entregue mesmo que o status do pedido não tenha sido atualizado
   const fechado=(!!pv&&['Entregue','Faturado','Cancelado'].includes(pv.status))||cic.exp.est==='feito';
   let sit;
-  if(fechado) sit='entregue'; else if(pcs.length&&conc===pcs.length) sit='concluido'; else if(dias==null) sit='semprazo'; else if(dias<0) sit='atrasado'; else if(dias<=7) sit='risco'; else sit='noprazo';
+  if(fechado) sit='entregue'; else if(cic.exp.est==='and') sit='expedicao'; else if(pcs.length&&conc===pcs.length) sit='concluido'; else if(dias==null) sit='semprazo'; else if(dias<0) sit='atrasado'; else if(dias<=7) sit='risco'; else sit='noprazo';
   const sess=sessoesTrab.filter(s=>_pdvIdDaSessao(s)===p.id);
   const real=sess.reduce((t,s)=>t+_sessNetSec(s,agora),0)/3600;
   const gente=[...new Set(sess.filter(s=>s.status==='ativo'||s.status==='pausado').map(s=>s.usuario))];
@@ -14859,7 +14859,7 @@ function _pnlInfo(p,agora){
 function _pnlPrazoTxt(i){
   if(!i.prazo) return 'sem previsão';
   const [y,m,d]=i.prazo.split('-'), dt=`${d}/${m}`;
-  if(i.sit==='entregue'||i.sit==='concluido') return dt;
+  if(i.sit==='entregue'||i.sit==='concluido'||i.sit==='expedicao') return dt;
   return i.dias<0?`${dt} · ${-i.dias} dia${-i.dias>1?'s':''} de atraso`:i.dias===0?`${dt} · hoje`:`${dt} · em ${i.dias} dia${i.dias>1?'s':''}`;
 }
 function _pnlChip(p){ const i=_pnlInfo(p,Date.now()); if(!i.prazo&&i.sit==='semprazo') return ''; const [t,c]=_PNL_SIT[i.sit]; return `<div class="mos-prazo" style="color:${c}"><i style="background:${c}"></i>${_pEsc(_pnlPrazoTxt(i))}</div>`; }
@@ -14894,7 +14894,7 @@ function renderPainel(noFetch){
   const pendP=Object.entries(pend).sort((a,b)=>b[1]-a[1]).map(([k,v],n)=>({rot:k,v,cor:cores[n%cores.length]}));
   const filtro=_pnl.so;
   let lista=filtro==='todos'?L.filter(x=>x.i.pcs||x.i.pv):filtro==='atencao'?ativos.filter(x=>x.i.sit==='atrasado'||x.i.sit==='risco'):ativos;
-  const ordem={atrasado:0,risco:1,noprazo:2,semprazo:3,concluido:4,entregue:5};
+  const ordem={atrasado:0,risco:1,noprazo:2,semprazo:3,expedicao:4,concluido:5,entregue:6};
   lista=[...lista].sort((a,b)=>ordem[a.i.sit]-ordem[b.i.sit]||String(a.i.prazo||'9999').localeCompare(String(b.i.prazo||'9999')));
   const card=({p,i})=>{
     const [rot,cor]=_PNL_SIT[i.sit], pct=i.pcs?Math.round(i.conc/i.pcs*100):0;
@@ -14917,14 +14917,14 @@ function renderPainel(noFetch){
     <div class="pnl-kpis"><div><b>${ativos.length}</b><span>PDVs em andamento</span></div><div class="k-r"><b>${cont('atrasado')}</b><span>atrasados</span></div><div class="k-a"><b>${cont('risco')}</b><span>risco (≤ 7 dias)</span></div><div><b>${new Set(sessoesTrab.filter(s=>s.status==='ativo').map(s=>_eqNorm(s.usuario))).size}</b><span>projetistas trabalhando</span></div><div><b>${pessoas.reduce((t,x)=>t+x[1],0).toFixed(1)}h</b><span>horas na semana</span></div></div>
     <div class="pnl-fun"><h4>Etapas com trabalho em aberto <small style="font-weight:500;color:var(--gray)">(um PDV pode estar em mais de uma etapa)</small></h4><div>${_CIC.filter(([k])=>k!=='ped').map(([k,l])=>{ const q=ativos.filter(x=>x.i.cic[k].est==='and'||x.i.cic[k].est==='ini'); return `<div class="${q.length?'on':''}"><b>${q.length}</b><span>${l}</span><small>${q.slice(0,6).map(x=>_pEsc(String(x.p.numero).replace(/^PDV\s*/i,''))).join(', ')}${q.length>6?'…':''}</small></div>`; }).join('<em>›</em>')}</div></div>
     <div class="pnl-graf">
-      <div class="pnl-box"><h4>PDVs por situação</h4>${_pnlDonut(['atrasado','risco','noprazo','semprazo','concluido'].map(k=>({rot:_PNL_SIT[k][0],v:cont(k),cor:_PNL_SIT[k][1]})),ativos.length,'PDVs')}</div>
+      <div class="pnl-box"><h4>PDVs por situação</h4>${_pnlDonut(['atrasado','risco','noprazo','semprazo','concluido','expedicao'].map(k=>({rot:_PNL_SIT[k][0],v:cont(k),cor:_PNL_SIT[k][1]})),ativos.length,'PDVs')}</div>
       <div class="pnl-box"><h4>Peças por status</h4>${_pnlDonut([{rot:'Aguardando',v:pc('aguardando'),cor:'#90a4ae'},{rot:'Em andamento',v:pc('andamento'),cor:'#f5a524'},{rot:'Concluídas',v:pc('concluido'),cor:'#2e9e5b'}],pc('aguardando')+pc('andamento')+pc('concluido'),'peças')}</div>
       <div class="pnl-box"><h4>Pendências abertas por pessoa</h4>${pendP.length?_pnlDonut(pendP,pendP.reduce((t,x)=>t+x.v,0),'pendências'):'<div class="pnl-vz">Nenhuma pendência aberta 🎉</div>'}</div>
       <div class="pnl-box"><h4>Horas na semana por projetista</h4>${pessoas.length?pessoas.map(([n,h])=>`<div class="pnl-hb"><span>${_pEsc(n)}</span><div><i style="width:${(h/mx*100).toFixed(0)}%"></i></div><b>${h.toFixed(1)}h</b></div>`).join(''):'<div class="pnl-vz">Sem trabalho registrado esta semana.</div>'}</div>
     </div>
     <div class="pnl-filtro"><h4>PDVs</h4><div><button class="${filtro==='ativos'?'on':''}" onclick="pnlFiltro('ativos')">Em andamento</button><button class="${filtro==='atencao'?'on':''}" onclick="pnlFiltro('atencao')">⚠️ Atenção</button><button class="${filtro==='todos'?'on':''}" onclick="pnlFiltro('todos')">Todos</button></div></div>
     <div class="pnl-grid">${lista.map(card).join('')||'<div class="empty">Nenhum PDV nesta visão.</div>'}</div>
-    <div class="pnl-nota">Ciclo: Projeto = peças concluídas · Material = itens da lista comprados · Produção = ordens concluídas · Expedição = carregamentos enviados. Se a expedição enviou tudo, o PDV conta como entregue mesmo que o pedido não tenha sido atualizado. Prazo = previsão de faturamento do pedido de venda de mesmo número. “Em andamento” = PDV com pedido ainda não entregue ou peças cadastradas. Horas = tempo líquido (sem pausas) registrado na Minha mesa.</div>`;
+    <div class="pnl-nota">Ciclo: Projeto = peças concluídas · Material = itens da lista comprados · Produção = ordens concluídas · Expedição = carregamentos enviados. Segue a Expedição: PDV com carregamento ainda não enviado aparece como “Na expedição” (não conta como atrasado do projeto) e, quando todos os carregamentos foram enviados, conta como entregue mesmo que o pedido não tenha sido atualizado. Prazo = previsão de faturamento do pedido de venda de mesmo número. “Em andamento” = PDV com pedido ainda não entregue ou peças cadastradas. Horas = tempo líquido (sem pausas) registrado na Minha mesa.</div>`;
   if(!noFetch) _pnlCarregarPend();
   if(!_pnl.aut) _pnl.aut=setInterval(async()=>{
     if(_mesaModo!=='painel'||!document.getElementById('tab3')?.classList.contains('active')||document.hidden) return;
