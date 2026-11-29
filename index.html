@@ -6115,7 +6115,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-29 · build 519';
+const APP_BUILD='2026-11-29 · build 520';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -15520,6 +15520,21 @@ function _msnQuery(c,extra){
   const base=c==='geral'?'para_id=is.null':`or=(and(de_id.eq.${me},para_id.eq.${c}),and(de_id.eq.${c},para_id.eq.${me}))`;
   return `proj_mensagens?select=id,de_id,de_nome,para_id,texto,created_at,tem_img&${base}${extra||''}`;
 }
+// todos os usuários ativos, agrupados por setor
+const _MSN_SETORES=['Projeto','Engenharia','PCP','Produção','Expedição','Faturamento','Financeiro','Administração','Outros'];
+function _msnContatos(){ return _pj.usuarios.filter(u=>u&&u.ativo!==false&&u.id!==_pjMe()&&_eqNorm(u.cargo||'')!=='sistema'); }
+function _msnSetor(u){
+  const c=_eqNorm([u.cargo,String(u.perfil||'').split('|')[0]].join(' '));
+  if(/projet|chefe/.test(c)) return 'Projeto';
+  if(/engenh/.test(c)) return 'Engenharia';
+  if(/pcp/.test(c)) return 'PCP';
+  if(/produ/.test(c)) return 'Produção';
+  if(/expedi/.test(c)) return 'Expedição';
+  if(/fatur/.test(c)) return 'Faturamento';
+  if(/financ/.test(c)) return 'Financeiro';
+  if(/gerente|admin|diret|aprovador|gestor/.test(c)) return 'Administração';
+  return 'Outros';
+}
 function _msnOnline(id){ const t=_msn.pres[id]; return !!t&&(Date.now()-t)<90000; }
 function _msnVisto(id){
   if(_msnOnline(id)) return 'Online';
@@ -15528,10 +15543,8 @@ function _msnVisto(id){
 }
 async function msnIniciar(){
   if(_msn.ok||!usuarioLogado) return;
-  const tem=isAprovador()||(window._tabsPermitidas&&window._tabsPermitidas.has(41));
-  if(!tem) return;
   try{ if(!_pj.usuarios.length) _pj.usuarios=await api('GET','usuarios','','?select=id,nome,email,cargo,perfil,ativo&order=nome.asc'); }catch(e){ return; }
-  if(!_pjPessoas().some(u=>u.id!==_pjMe())) return;
+  if(!_msnContatos().length) return;
   _msn.ok=true;
   if(!document.getElementById('msnDock')){ const d=document.createElement('div'); d.id='msnDock'; document.body.appendChild(d); }
   document.body.classList.add('msn-on');
@@ -15591,7 +15604,7 @@ async function msnPollNl(){
   }catch(e){}
 }
 function _msnWin(c){ return _msn.wins.find(w=>w.c===c); }
-function _msnNome(c){ return c==='geral'?'Equipe de Projetos':(_pjNome(c)||'?'); }
+function _msnNome(c){ return c==='geral'?'Todos (conversa geral)':(_pjNome(c)||'?'); }
 async function msnAbrir(c,minimizada){
   let w=_msnWin(c);
   if(!w){
@@ -15671,17 +15684,19 @@ function _msnJanela(w){
 }
 function msnRender(soLista){
   const dock=document.getElementById('msnDock'); if(!dock||!_msn.ok) return;
-  const me=_pjMe(), pess=_pjPessoas().filter(u=>u.id!==me);
+  const me=_pjMe(), pess=_msnContatos();
   const nOn=pess.filter(u=>_msnOnline(u.id)).length, tot=(_msn.nl&&_msn.nl.total)||0;
   const b=_eqNorm(_msn.busca||'');
-  const ord=[...pess].filter(u=>!b||_eqNorm(u.nome).includes(b)).sort((a,b2)=>(_msnOnline(b2.id)?1:0)-(_msnOnline(a.id)?1:0)||String(a.nome).localeCompare(String(b2.nome),'pt-BR'));
+  const filtrados=pess.filter(u=>!b||_eqNorm(u.nome+' '+_msnSetor(u)).includes(b));
+  const porSetor={}; filtrados.forEach(u=>{ (porSetor[_msnSetor(u)]=porSetor[_msnSetor(u)]||[]).push(u); });
+  const ordS=u=>[...u].sort((a,b2)=>(_msnOnline(b2.id)?1:0)-(_msnOnline(a.id)?1:0)||String(a.nome).localeCompare(String(b2.nome),'pt-BR'));
   const nl=_msn.nl.chat||{};
+  const contatosHtml=_MSN_SETORES.filter(k=>porSetor[k]).map(k=>`<div class="msn-sep">${k} <small>${porSetor[k].filter(u=>_msnOnline(u.id)).length}/${porSetor[k].length}</small></div>`+ordS(porSetor[k]).map(u=>`<div class="msn-c ${_msnOnline(u.id)?'':'off'}" onclick="msnAbrir('${u.id}')"><span class="msn-av" style="background:${_pjCor(u.nome)}">${_pjIni(u.nome)}<i class="msn-dot ${_msnOnline(u.id)?'on':''}"></i></span><div><b>${_pEsc(u.nome)}</b><small>${_pEsc(_msnVisto(u.id))}</small></div>${nl[u.id]?`<span class="msn-n">${nl[u.id]}</span>`:''}</div>`).join('')).join('')||'<div class="msn-vz">Ninguém encontrado.</div>';
   const lista=`<div class="msn-l ${_msn.lista?'':'min'}">
     <div class="msn-lh" onclick="msnLista()"><span>💬 Chat</span><small>${nOn} online</small>${tot?`<span class="msn-n">${tot>99?'99+':tot}</span>`:''}<button title="${_msn.som?'Som ligado':'Som desligado'}" onclick="event.stopPropagation();msnSom()">${_msn.som?'🔔':'🔕'}</button></div>
     ${_msn.lista?`<div class="msn-lb"><input id="msnBusca" placeholder="Buscar contato…" value="${_pEsc(_msn.busca)}" oninput="msnBusca(this.value)">
-      <div class="msn-c" onclick="msnAbrir('geral')"><span class="msn-av" style="background:#0f6e8c">👥</span><div><b>Equipe de Projetos</b><small>conversa geral</small></div>${nl.geral?`<span class="msn-n">${nl.geral}</span>`:''}</div>
-      <div class="msn-sep">Contatos</div>
-      ${ord.map(u=>`<div class="msn-c ${_msnOnline(u.id)?'':'off'}" onclick="msnAbrir('${u.id}')"><span class="msn-av" style="background:${_pjCor(u.nome)}">${_pjIni(u.nome)}<i class="msn-dot ${_msnOnline(u.id)?'on':''}"></i></span><div><b>${_pEsc(u.nome)}</b><small>${_pEsc(_msnVisto(u.id))}</small></div>${nl[u.id]?`<span class="msn-n">${nl[u.id]}</span>`:''}</div>`).join('')||'<div class="msn-vz">Ninguém encontrado.</div>'}</div>`:''}</div>`;
+      <div class="msn-c" onclick="msnAbrir('geral')"><span class="msn-av" style="background:#0f6e8c">👥</span><div><b>Todos</b><small>conversa geral da empresa</small></div>${nl.geral?`<span class="msn-n">${nl.geral}</span>`:''}</div>
+      ${contatosHtml}</div>`:''}</div>`;
   if(soLista){ const l=dock.querySelector('.msn-l'); if(l&&document.activeElement&&document.activeElement.id==='msnBusca'){ const pos=document.activeElement.selectionStart; dock.querySelector('.msn-l').outerHTML=lista; const i=document.getElementById('msnBusca'); if(i){ i.focus(); try{ i.setSelectionRange(pos,pos); }catch(e){} } return; } }
   // preserva rolagem e rascunho dos campos de texto
   const rol={}; dock.querySelectorAll('.msn-ms').forEach(e=>{ rol[e.id]=[e.scrollTop,e.scrollHeight-e.scrollTop-e.clientHeight<60]; });
