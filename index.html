@@ -2923,6 +2923,15 @@ body.msn-on #btnCentralPendencias{bottom:62px!important}
   .msn-w:not(.min) .msn-ms{height:46vh}
   body.msn-on #btnCentralPendencias{bottom:14px!important}
 }
+
+.msn-img{max-width:100%;max-height:200px;border-radius:8px;display:block;margin:2px 0 4px;cursor:zoom-in}
+.msn-imgph{font-size:12px;color:#90a4ae;padding:14px 8px}
+.msn-prev{position:relative;display:inline-block;margin:0 0 4px}.msn-prev img{height:60px;border-radius:8px;border:1px solid #cfd8dc;display:block}
+.msn-prev button{position:absolute;top:-6px;right:-6px;width:18px;height:18px;border-radius:50%;border:0;background:#e53935;color:#fff;font-size:10px;cursor:pointer}
+.msn-snd{flex-wrap:wrap}.msn-snd .msn-prev{flex-basis:100%}
+.pj-com .msn-img{max-width:260px}
+.img-zoom{position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
+.img-zoom img{max-width:94vw;max-height:92vh;border-radius:8px}.img-zoom span{position:absolute;top:16px;right:22px;color:#fff;font-size:26px}
 .pj-badge{background:#e53935;color:#fff;border-radius:10px;font-size:11px;padding:1px 7px;margin-left:4px}
 #sbico_projetos[data-badge]::after{content:attr(data-badge);position:absolute;top:0;right:0;background:#e53935;color:#fff;font-size:9px;font-weight:700;min-width:16px;height:16px;line-height:16px;border-radius:8px;text-align:center;padding:0 3px}
 .sbi .pj-badge{float:right}
@@ -6106,7 +6115,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-29 · build 517';
+const APP_BUILD='2026-11-29 · build 519';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -15001,7 +15010,10 @@ function _pnlInfo(p,agora){
   const pv=_pnlPV(p), prazo=pv&&pv.prev_faturamento||null, dias=_pnlDias(prazo);
   const cic=_cicloPdv(p,pv,pcs.length,conc);
   // se a expedição já enviou tudo, o PDV está entregue mesmo que o status do pedido não tenha sido atualizado
-  const fechado=p.encerrado===true||(!!pv&&['Entregue','Faturado','Cancelado'].includes(pv.status))||cic.exp.est==='feito';
+  // PDV antigo (anterior ao pedido de venda/expedição no sistema): sem pedido, sem carregamento, 60+ dias, todas as ordens concluídas e ninguém trabalhando
+  const _os=ordens.filter(o=>o.pdv_id===p.id&&!o.excluida_em);
+  const legado=!pv&&cic.exp.est==='vazio'&&!!p.created_at&&(Date.now()-new Date(p.created_at).getTime())>60*864e5&&_os.length>0&&_os.every(o=>o.status==='concluido')&&!sessoesTrab.some(s=>_pdvIdDaSessao(s)===p.id&&(s.status==='ativo'||s.status==='pausado')&&!(s.peca_id&&(pecasProjeto.find(pc=>pc.id===s.peca_id)||{}).status==='concluido'));
+  const fechado=p.encerrado===true||legado||(!!pv&&['Entregue','Faturado','Cancelado'].includes(pv.status))||cic.exp.est==='feito';
   let sit;
   if(fechado) sit='entregue'; else if(cic.exp.est==='and') sit='expedicao'; else if(pcs.length&&conc===pcs.length) sit='concluido'; else if(dias==null) sit='semprazo'; else if(dias<0) sit='atrasado'; else if(dias<=7) sit='risco'; else sit='noprazo';
   const sess=sessoesTrab.filter(s=>_pdvIdDaSessao(s)===p.id);
@@ -15168,7 +15180,7 @@ async function pjCarregarPend(silencioso){
   try{
     const [p,c,nl]=await Promise.all([
       _desGet('proj_pendencias?select=*&order=created_at.desc&limit=500'),
-      _desGet('proj_comentarios?select=*&order=created_at.asc&limit=1500'),
+      _desGet('proj_comentarios?select=id,pendencia_id,autor_id,autor_nome,texto,created_at,tem_img&order=created_at.asc&limit=1500'),
       _desRpc('proj_nao_lidos',{}).catch(()=>null)
     ]);
     const sig=JSON.stringify([p.rows.map(x=>[x.id,x.status,x.updated_at,x.progresso,x.lida_resp]),c.rows.length,nl&&nl.pend]);
@@ -15203,8 +15215,8 @@ function _pjAutomaticas(){
   try{
     pdvs.filter(p=>p.ativo!==false&&!p.encerrado&&!['TESTE','INDUSTRIA'].includes(String(p.numero).toUpperCase())).forEach(p=>{
       const i=_pnlInfo(p,agora);
-      if(i.sit==='concluido'&&!i.pv) out.push({auto:1,id:'a:cpv:'+p.id,pdvId:p.id,pdv:p.numero,titulo:`PDV ${p.numero}: peças concluídas e sem pedido de venda`,sub:'Se já foi embora, encerre para sair do Quadro e do Painel.',btn:'Encerrar',fn:`pjAuto('enc','${p.id}')`});
-      else if(['atrasado','risco','noprazo','semprazo'].includes(i.sit)&&i.pcs&&!i.prev) out.push({auto:1,id:'a:hp:'+p.id,pdvId:p.id,pdv:p.numero,titulo:`PDV ${p.numero}: sem horas previstas`,sub:'Defina as horas para acompanhar o estouro no Painel.',btn:'Definir',fn:`pjAuto('hor','${p.id}')`});
+      if(i.sit==='concluido'&&!i.pv) out.push({auto:1,id:'a:cpv:'+p.id,pdvId:p.id,pdv:p.numero,titulo:`${String(p.numero).startsWith('PDV')?'':'PDV '}${p.numero}: peças concluídas e sem pedido de venda`,sub:'Se já foi embora, encerre para sair do Quadro e do Painel.',btn:'Encerrar',fn:`pjAuto('enc','${p.id}')`});
+      else if(['atrasado','risco','noprazo','semprazo'].includes(i.sit)&&i.pcs&&!i.prev) out.push({auto:1,id:'a:hp:'+p.id,pdvId:p.id,pdv:p.numero,titulo:`${String(p.numero).startsWith('PDV')?'':'PDV '}${p.numero}: sem horas previstas`,sub:'Defina as horas para acompanhar o estouro no Painel.',btn:'Definir',fn:`pjAuto('hor','${p.id}')`});
     });
     (_pnl.carr||[]).filter(c=>c.status==='Aguardando Fotos').forEach(c=>{
       const p=pdvs.find(x=>x.id===c.pdv_id)||{}; const num=p.numero||c.pdv_numero||'';
@@ -15347,16 +15359,20 @@ function pjMontaThread(id){
   const gest=_pjGestor(), pode=gest||p.criado_por_id===_pjMe();
   box.innerHTML=`${p.descricao?`<div class="pj-desc">${_pEsc(p.descricao).replace(/\n/g,'<br>')}</div>`:''}
     <div class="pj-sub">Criada por ${_pEsc(p.criado_por||'—')} em ${new Date(p.created_at).toLocaleDateString('pt-BR')}${p.tipo!=='meta'&&p.responsavel_nome?` · para <b>${_pEsc(p.responsavel_nome)}</b>`:''}</div>
-    <div class="pj-coms">${cs.map(c=>`<div class="pj-com ${c.autor_id===_pjMe()?'eu':''}"><i style="background:${_pjCor(c.autor_nome)}">${_pjIni(c.autor_nome)}</i><div><b>${_pEsc(c.autor_nome||'')}</b> <small>${_pjDiaRot(c.created_at)} ${_pjHora(c.created_at)}</small><div>${_pEsc(c.texto).replace(/\n/g,'<br>')}</div></div></div>`).join('')||'<div class="pj-sub">Sem comentários ainda. Deixe um recado sobre esta pendência.</div>'}</div>
-    <div class="pj-cin"><input id="pjc_${id}" placeholder="Escreva um comentário…" value="${_pEsc(_pj.draft[id]||'')}" oninput="_pj.draft['${id}']=this.value" onkeydown="if(event.key==='Enter'){event.preventDefault();pjComentar('${id}')}"><button class="btn primary" onclick="pjComentar('${id}')">Enviar</button></div>
+    <div class="pj-coms">${cs.map(c=>`<div class="pj-com ${c.autor_id===_pjMe()?'eu':''}"><i style="background:${_pjCor(c.autor_nome)}">${_pjIni(c.autor_nome)}</i><div><b>${_pEsc(c.autor_nome||'')}</b> <small>${_pjDiaRot(c.created_at)} ${_pjHora(c.created_at)}</small>${c.tem_img?_imgHtml('proj_comentarios',c):''}${(c.tem_img&&c.texto==='📷 Foto')?'':`<div>${_pEsc(c.texto).replace(/\n/g,'<br>')}</div>`}</div></div>`).join('')||'<div class="pj-sub">Sem comentários ainda. Deixe um recado sobre esta pendência.</div>'}</div>
+    <div class="pj-cin"><input id="pjc_${id}" placeholder="Escreva um comentário…" value="${_pEsc(_pj.draft[id]||'')}" oninput="_pj.draft['${id}']=this.value" onkeydown="if(event.key==='Enter'){event.preventDefault();pjComentar('${id}')}"><label class="btn" title="Anexar foto" style="cursor:pointer">📎<input type="file" accept="image/*" hidden onchange="pjAnexar('${id}',this)"></label><button class="btn primary" onclick="pjComentar('${id}')">Enviar</button></div>${(_pj.imgD||{})[id]?`<div class="msn-prev" style="margin:6px 0 0"><img src="${_pj.imgD[id]}"><button onclick="pjTiraImg('${id}')">✕</button></div>`:''}
     ${pode?`<div class="pj-acoes"><button class="btn" onclick="pjEditar('${id}')">✏️ Editar</button><button class="btn" style="color:#c62828" onclick="pjExcluir('${id}')">🗑 Excluir</button></div>`:''}`;
   const sc=box.querySelector('.pj-coms'); if(sc) sc.scrollTop=sc.scrollHeight;
 }
+async function pjAnexar(id,inp){ const f=inp.files&&inp.files[0]; inp.value=''; if(!f) return; const d=await _imgLer(f); if(d){ (_pj.imgD=_pj.imgD||{})[id]=d; pjMontaThread(id); } }
+function pjTiraImg(id){ if(_pj.imgD) delete _pj.imgD[id]; pjMontaThread(id); }
 async function pjComentar(id){
-  const inp=document.getElementById('pjc_'+id); const t=(inp&&inp.value||'').trim(); if(!t) return;
+  const inp=document.getElementById('pjc_'+id); const t=(inp&&inp.value||'').trim(); const im=(_pj.imgD||{})[id]||null; if(!t&&!im) return;
   inp.disabled=true;
   try{
-    const [r]=await api('POST','proj_comentarios',{pendencia_id:id,autor_id:_pjMe(),autor_nome:usuarioLogado.nome,texto:t});
+    const [r]=await api('POST','proj_comentarios',{pendencia_id:id,autor_id:_pjMe(),autor_nome:usuarioLogado.nome,texto:t||'📷 Foto',imagem:im,tem_img:!!im});
+    if(r.imagem){ _img.cache['proj_comentarios'+r.id]=r.imagem; delete r.imagem; }
+    if(_pj.imgD) delete _pj.imgD[id];
     _pj.coms.push(r); _pj.draft[id]=''; await _desRpc('proj_marcar_lido',{p_chave:'pend:'+id}).catch(()=>{});
     renderPjPend(); setTimeout(()=>document.getElementById('pjc_'+id)?.focus(),30);
   }catch(e){ console.error(e); showToast('Não foi possível enviar o comentário.','err'); inp.disabled=false; }
@@ -15476,12 +15492,33 @@ function pjMsgKey(e){ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); pjEn
 // ===== CHAT ESTILO MSN (janelinhas no canto da tela) =====
 const _msn={ok:false,lista:false,wins:[],msgs:{},nl:{},pres:{},som:true,tNl:null,tMsg:null,tPres:null,tPing:null,busca:'',emoji:null,tit:document.title,tTit:null,ultTotal:null};
 try{ _msn.som=localStorage.getItem('msnSom')!=='0'; }catch(e){}
+const _img={cache:{},busy:{}};
+async function _imgCarrega(tab,id){
+  const k=tab+id; if(_img.cache[k]||_img.busy[k]) return; _img.busy[k]=1;
+  try{ const r=await _desGet(`${tab}?select=imagem&id=eq.${id}`); _img.cache[k]=(r.rows[0]||{}).imagem||'x'; }catch(e){ _img.cache[k]='x'; }
+  delete _img.busy[k]; if(_msn.ok) msnRender(); if(_pj.aberta) pjMontaThread(_pj.aberta);
+}
+function _imgHtml(tab,m){
+  const src=_img.cache[tab+m.id];
+  if(src&&src!=='x') return `<img class="msn-img" src="${src}" onclick="imgVer('${tab}','${m.id}')" alt="foto">`;
+  if(src==='x') return '<div class="msn-imgph">Foto indisponível</div>';
+  setTimeout(()=>_imgCarrega(tab,m.id),0); return '<div class="msn-imgph">🖼 carregando foto…</div>';
+}
+function imgVer(tab,id){
+  const src=_img.cache[tab+id]; if(!src||src==='x') return;
+  const o=document.createElement('div'); o.className='img-zoom'; o.onclick=()=>o.remove();
+  o.innerHTML=`<img src="${src}"><span>✕</span>`; document.body.appendChild(o);
+}
+async function _imgLer(file){
+  if(!file||!/^image\//.test(file.type||'')) { showToast('Escolha uma imagem.','err'); return null; }
+  try{ return await _comprimirFotoParaBase64(file,1100,0.72); }catch(e){ showToast(e.message||'Não consegui ler a imagem','err'); return null; }
+}
 const _MSN_EMO=['😀','😂','😊','😍','👍','👏','🙏','👌','🔥','✅','⚠️','❓','📦','🚚','🔧','⏰','😅','😢','😮','🎉'];
 function _msnChave(c){ return c==='geral'?'geral':'dm:'+c; }
 function _msnQuery(c,extra){
   const me=_pjMe();
   const base=c==='geral'?'para_id=is.null':`or=(and(de_id.eq.${me},para_id.eq.${c}),and(de_id.eq.${c},para_id.eq.${me}))`;
-  return `proj_mensagens?select=*&${base}${extra||''}`;
+  return `proj_mensagens?select=id,de_id,de_nome,para_id,texto,created_at,tem_img&${base}${extra||''}`;
 }
 function _msnOnline(id){ const t=_msn.pres[id]; return !!t&&(Date.now()-t)<90000; }
 function _msnVisto(id){
@@ -15592,21 +15629,25 @@ function msnSom(){ _msn.som=!_msn.som; try{ localStorage.setItem('msnSom',_msn.s
 function msnBusca(v){ _msn.busca=v; msnRender(true); }
 function msnEmoji(c){ _msn.emoji=(_msn.emoji===c)?null:c; msnRender(); }
 function msnInserir(c,e){ const w=_msnWin(c); if(!w) return; const i=document.getElementById('msnIn_'+c.replace(/\W/g,'')); if(i){ i.value+=e; w.draft=i.value; i.focus(); } _msn.emoji=null; msnRender(); setTimeout(()=>document.getElementById('msnIn_'+c.replace(/\W/g,''))?.focus(),30); }
+async function msnAnexar(c,inp){ const w=_msnWin(c); const f=inp.files&&inp.files[0]; inp.value=''; if(!w||!f) return; const d=await _imgLer(f); if(d){ w.img=d; msnRender(); setTimeout(()=>document.getElementById('msnIn_'+c.replace(/\W/g,''))?.focus(),30); } }
+async function msnColar(e,c){ const it=[...(e.clipboardData&&e.clipboardData.items||[])].find(i=>i.type&&i.type.startsWith('image/')); if(!it) return; e.preventDefault(); const w=_msnWin(c); const d=await _imgLer(it.getAsFile()); if(d&&w){ w.img=d; msnRender(); } }
+function msnTiraImg(c){ const w=_msnWin(c); if(w){ w.img=null; msnRender(); } }
 async function msnEnviar(c){
   const w=_msnWin(c); const inp=document.getElementById('msnIn_'+c.replace(/\W/g,'')); if(!w||!inp) return;
-  const t=(inp.value||'').trim(); if(!t) return;
-  inp.value=''; w.draft='';
+  const t=(inp.value||'').trim(), im=w.img||null; if(!t&&!im) return;
+  inp.value=''; w.draft=''; w.img=null;
   try{
-    const [r]=await api('POST','proj_mensagens',{de_id:_pjMe(),de_nome:usuarioLogado.nome,para_id:c==='geral'?null:c,texto:t});
+    const [r]=await api('POST','proj_mensagens',{de_id:_pjMe(),de_nome:usuarioLogado.nome,para_id:c==='geral'?null:c,texto:t||'📷 Foto',imagem:im,tem_img:!!im});
+    if(r.imagem){ _img.cache['proj_mensagens'+r.id]=r.imagem; delete r.imagem; }
     const l=_msn.msgs[c]=_msn.msgs[c]||[]; if(!l.some(x=>x.id===r.id)) l.push(r);
     msnRender();
-  }catch(e){ console.error(e); inp.value=t; w.draft=t; showToast('Mensagem não enviada. Tente de novo.','err'); }
+  }catch(e){ console.error(e); inp.value=t; w.draft=t; w.img=im; msnRender(); showToast('Mensagem não enviada. Tente de novo.','err'); }
   setTimeout(()=>document.getElementById('msnIn_'+c.replace(/\W/g,''))?.focus(),30);
 }
 function msnKey(e,c){ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); msnEnviar(c); } }
 function _msnBolha(m,geral){
   const eu=m.de_id===_pjMe();
-  return `<div class="msn-m ${eu?'eu':''}">${(!eu&&geral)?`<b style="color:${_pjCor(m.de_nome)}">${_pEsc(m.de_nome||'')}</b>`:''}<div>${_pEsc(m.texto).replace(/\n/g,'<br>')}</div><small>${_pjHora(m.created_at)}</small></div>`;
+  return `<div class="msn-m ${eu?'eu':''}">${(!eu&&geral)?`<b style="color:${_pjCor(m.de_nome)}">${_pEsc(m.de_nome||'')}</b>`:''}${m.tem_img?_imgHtml('proj_mensagens',m):''}${(m.tem_img&&m.texto==='📷 Foto')?'':`<div>${_pEsc(m.texto).replace(/\n/g,'<br>')}</div>`}<small>${_pjHora(m.created_at)}</small></div>`;
 }
 function _msnJanela(w){
   const c=w.c, id=c.replace(/\W/g,''), geral=c==='geral', n=(_msn.nl.chat||{})[c]||0;
@@ -15617,8 +15658,10 @@ function _msnJanela(w){
   if(!w.min){
     let dia=''; corpo=`<div class="msn-ms" id="msnMs_${id}">${msgs?(msgs.map(m=>{ const d=_pjDiaRot(m.created_at); const sep=d!==dia?`<div class="msn-dia">${d}</div>`:''; dia=d; return sep+_msnBolha(m,geral); }).join('')||`<div class="msn-vz">${geral?'Diga um oi para a equipe 👋':'Comece a conversa.'}</div>`):'<div class="msn-vz">Carregando…</div>'}</div>
       <div class="msn-snd">${_msn.emoji===c?`<div class="msn-emo">${_MSN_EMO.map(e=>`<button onclick="msnInserir('${c}','${e}')">${e}</button>`).join('')}</div>`:''}
+        ${w.img?`<div class="msn-prev"><img src="${w.img}"><button onclick="msnTiraImg('${c}')" title="Remover">✕</button></div>`:''}
         <button class="msn-emob" title="Emoticons" onclick="msnEmoji('${c}')">😊</button>
-        <textarea id="msnIn_${id}" rows="1" placeholder="Escreva uma mensagem…" onkeydown="msnKey(event,'${c}')" oninput="_msnWin('${c}').draft=this.value;this.style.height='auto';this.style.height=Math.min(90,this.scrollHeight)+'px'">${_pEsc(w.draft||'')}</textarea>
+        <label class="msn-emob" title="Anexar foto">📎<input type="file" accept="image/*" hidden onchange="msnAnexar('${c}',this)"></label>
+        <textarea id="msnIn_${id}" rows="1" placeholder="Escreva uma mensagem…" onkeydown="msnKey(event,'${c}')" onpaste="msnColar(event,'${c}')" oninput="_msnWin('${c}').draft=this.value;this.style.height='auto';this.style.height=Math.min(90,this.scrollHeight)+'px'">${_pEsc(w.draft||'')}</textarea>
         <button class="msn-env" onclick="msnEnviar('${c}')">➤</button></div>`;
   }
   return `<div class="msn-w ${w.min?'min':''} ${n&&w.min?'pisca':''}" id="msnW_${id}">
