@@ -1350,17 +1350,14 @@ table[style*="min-width:1606px"][style*="table-layout:fixed"] td:nth-child(4) * 
 
 <!-- TAB 41: EQUIPE E PENDÊNCIAS (pendências, metas, comentários e chat) -->
 <div class="panel" id="tab41" data-v="pend">
-  <h3 style="margin:0 0 12px">💬 Equipe e Pendências <small style="font-weight:500;color:var(--gray);font-size:12px">· recados, metas e conversa</small></h3>
-  <div class="pj-seg"><button data-a="pend" onclick="pjAba('pend')">📌 Pendências</button><button data-a="chat" onclick="pjAba('chat')">💬 Chat <b class="pj-badge" style="display:none"></b></button></div>
-  <div class="pj-wrap">
-    <div class="pj-col pj-pend" id="pjPend"><div class="empty">Carregando…</div></div>
-    <div class="pj-col pj-chat">
-      <div class="pj-card-h"><h4 id="pjChatTit">Geral — toda a equipe</h4></div>
-      <div class="pj-canais" id="pjCanais"></div>
-      <div class="pj-msgs" id="pjMsgs"></div>
-      <div class="pj-send"><textarea id="pjMsgIn" rows="1" placeholder="Escreva uma mensagem…" onkeydown="pjMsgKey(event)" oninput="this.style.height='auto';this.style.height=Math.min(110,this.scrollHeight)+'px'"></textarea><button class="btn primary" onclick="pjEnviar()">Enviar</button></div>
-    </div>
+  <div class="pj-top"><h3>📌 Pendências <small>· tarefas, metas e recados da equipe</small></h3></div>
+  <div class="pj-bar2">
+    <input type="text" id="pjBusca" placeholder="Pesquisar por título, PDV ou pessoa…" oninput="renderPjPend()">
+    <label>Filtrar por <select id="pjFiltroSel" onchange="pjFiltro(this.value)"></select></label>
+    <label>Ordenar por <select id="pjOrdem" onchange="renderPjPend()"><option value="prazo">prazo</option><option value="novas">mais novas</option><option value="prio">prioridade</option></select></label>
+    <button class="btn primary" onclick="pjNova()">+ Nova pendência</button>
   </div>
+  <div class="pj-col pj-pend" id="pjPend"><div class="empty">Carregando…</div></div>
 </div>
 
 <!-- TAB 4: LISTA DE MATERIAL -->
@@ -2844,6 +2841,88 @@ html body #projDesenhos thead th{position:static!important;top:auto!important}
 #tab41 .pj-msg.eu{align-self:flex-end;background:#dcf5e3;border-color:#bfe6cb;border-radius:14px 14px 4px 14px;margin-right:6px;margin-left:0}
 #tab41 .pj-send{display:flex;gap:8px;margin-top:10px;align-items:flex-end}
 #tab41 .pj-send textarea{flex:1;border:1px solid var(--border);border-radius:12px;padding:9px 12px;font-size:14px;resize:none;font-family:inherit;max-height:110px}
+/* ----- Pendências: painel de tarefas ----- */
+#tab41 .pj-top h3{margin:0 0 12px;font-size:20px}#tab41 .pj-top small{font-weight:500;color:var(--gray);font-size:12px}
+#tab41 .pj-bar2{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+#tab41 .pj-bar2 input{flex:1;min-width:200px;border:1px solid var(--border);border-radius:10px;padding:9px 12px;font-size:14px}
+#tab41 .pj-bar2 label{font-size:13px;color:var(--gray);display:flex;align-items:center;gap:6px}
+#tab41 .pj-bar2 select{border:0;background:transparent;font-weight:700;color:var(--text,#222);font-size:13px;cursor:pointer;max-width:210px}
+#tab41 .pj-pend{padding:10px 14px 16px;max-width:1200px}
+#tab41 .pj-gp{display:flex;justify-content:center;margin:16px 0 8px}
+#tab41 .pj-gp button{border:0;background:#3a3f45;color:#fff;border-radius:999px;padding:5px 16px;font-size:13px;font-weight:600;cursor:pointer}
+#tab41 .pj-gp button b{font-weight:800}#tab41 .pj-gp button i{font-style:normal;opacity:.7;margin-left:4px}
+#tab41 .pj-gp.venc button{background:#c62828}#tab41 .pj-gp.hoje button{background:#e08a00}#tab41 .pj-gp.meta button{background:#6a3fb5}#tab41 .pj-gp.auto button{background:#0f6e8c}#tab41 .pj-gp.conc button{background:#8a949b}
+#tab41 .pj-item{position:relative;border:1px solid var(--border);border-radius:12px;background:#fff;margin-bottom:8px;box-shadow:0 1px 4px rgba(0,0,0,.04)}
+#tab41 .pj-item.alta{border-left:4px solid #e53935}#tab41 .pj-item.conc{opacity:.65}#tab41 .pj-item.auto{border-left:4px solid #0f6e8c;background:#f6fbfd}
+#tab41 .pj-lin{display:flex;align-items:center;gap:12px;padding:12px 14px}
+#tab41 .pj-ck{width:18px;height:18px;flex:none}
+#tab41 .pj-cx{flex:1;min-width:0;cursor:pointer}
+#tab41 .pj-tit{font-weight:600;font-size:15px;color:var(--text,#222)}
+#tab41 .pj-stx{font-size:11px;font-weight:700;border-radius:6px;padding:2px 7px;margin-right:4px;background:#eceff1;color:#546e7a}
+#tab41 .pj-stx.andamento{background:#fff3e0;color:#e65100}#tab41 .pj-stx.concluida{background:#e8f5e9;color:#2e7d32}
+#tab41 .pj-meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+#tab41 .pj-tag.pdv{cursor:pointer}#tab41 .pj-tag.pdv:hover{background:#d8eef5}
+#tab41 .pj-ico{font-size:20px;flex:none;width:18px;text-align:center}
+#tab41 .pj-resp{display:flex;align-items:center;gap:8px;flex:none;min-width:130px}
+#tab41 .pj-resp>i{width:30px;height:30px;border-radius:50%;color:#fff;font-style:normal;font-weight:700;display:flex;align-items:center;justify-content:center;font-size:13px}
+#tab41 .pj-resp b{display:block;font-size:13px}
+#tab41 .pj-des{position:relative;display:inline-block;font-size:12px;color:#1565c0;text-decoration:underline;cursor:pointer}
+#tab41 .pj-des select{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+#tab41 .pj-des.btn{text-decoration:none;color:inherit;padding:6px 12px}
+#tab41 .pj-dir{display:flex;align-items:center;gap:4px;flex:none}
+#tab41 .pj-dir .btn{min-width:92px}
+#tab41 .btn.azul,#tab41 .pj-dir .btn.primary{background:#1565c0!important;color:#fff!important;border-color:#1565c0!important;opacity:1!important}
+#tab41 .pj-mn{position:relative}#tab41 .pj-mn summary{list-style:none;cursor:pointer;border:1px solid var(--border);border-radius:8px;padding:7px 10px;background:#fff;color:#1565c0;font-weight:700}
+#tab41 .pj-mn summary::-webkit-details-marker{display:none}
+#tab41 .pj-mn>div{position:absolute;right:0;top:110%;z-index:20;background:#fff;border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.16);min-width:170px;padding:4px}
+#tab41 .pj-mn>div button{display:block;width:100%;text-align:left;border:0;background:transparent;padding:8px 10px;border-radius:6px;font-size:13px;cursor:pointer}
+#tab41 .pj-mn>div button:hover{background:#f1f5f7}
+#tab41 .pj-novo-f{position:absolute;left:-6px;top:-8px;background:#1565c0;color:#fff;font-size:10px;font-weight:800;border-radius:4px;padding:2px 7px;z-index:2}
+#tab41 .pj-lote{position:sticky;top:60px;z-index:10;display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#e3f2fd;border:1px solid #90caf9;border-radius:12px;padding:8px 12px;margin-bottom:10px}
+#tab41 .pj-thread{padding:0 14px 12px 44px}
+@media(max-width:760px){#tab41 .pj-lin{flex-wrap:wrap}#tab41 .pj-cx{flex-basis:calc(100% - 40px)}#tab41 .pj-resp{min-width:0}#tab41 .pj-dir{margin-left:auto}}
+/* ----- Chat estilo MSN ----- */
+#msnDock{position:fixed;right:20px;bottom:0;z-index:45;display:flex;flex-direction:row-reverse;align-items:flex-end;gap:10px;pointer-events:none}
+#msnDock>*{pointer-events:auto}
+body.msn-on #btnCentralPendencias{bottom:62px!important}
+.msn-l,.msn-w{width:268px;background:#fff;border:1px solid #cfd8dc;border-bottom:0;border-radius:10px 10px 0 0;box-shadow:0 -4px 22px rgba(0,0,0,.18);display:flex;flex-direction:column;overflow:hidden}
+.msn-w{width:310px}
+.msn-lh,.msn-wh{display:flex;align-items:center;gap:8px;padding:9px 12px;background:linear-gradient(#1a6f8f,#0f5671);color:#fff;cursor:pointer;user-select:none}
+.msn-lh span{font-weight:700;font-size:14px}.msn-lh small{opacity:.85;font-size:12px;flex:1}
+.msn-lh button,.msn-wh button{border:0;background:transparent;color:#fff;cursor:pointer;font-size:14px;opacity:.85;padding:0 2px}
+.msn-lh button:hover,.msn-wh button:hover{opacity:1}
+.msn-lb{max-height:min(60vh,460px);overflow:auto;padding:8px}
+.msn-lb input{width:100%;border:1px solid #cfd8dc;border-radius:8px;padding:7px 10px;font-size:13px;margin-bottom:8px;box-sizing:border-box}
+.msn-sep{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:#78909c;margin:8px 4px 4px}
+.msn-c{display:flex;align-items:center;gap:10px;padding:7px 6px;border-radius:8px;cursor:pointer}
+.msn-c:hover{background:#eef6f9}.msn-c.off{opacity:.6}
+.msn-c b{display:block;font-size:13.5px;color:#263238}.msn-c small,.msn-wt small{display:block;font-size:11.5px;color:#78909c}
+.msn-c>div{flex:1;min-width:0}
+.msn-av{position:relative;width:34px;height:34px;border-radius:50%;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;flex:none}
+.msn-dot{position:absolute;right:-1px;bottom:-1px;width:11px;height:11px;border-radius:50%;background:#b0bec5;border:2px solid #fff}.msn-dot.on{background:#2ecc71}
+.msn-n{background:#e53935;color:#fff;border-radius:10px;font-size:11px;font-weight:700;padding:1px 7px}
+.msn-wh{padding:7px 10px}.msn-wh .msn-av{width:30px;height:30px;font-size:13px}.msn-wh .msn-dot{border-color:#146482}
+.msn-wt{flex:1;min-width:0}.msn-wt b{display:block;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.msn-wt small{color:rgba(255,255,255,.8)}
+.msn-w.min{width:230px}
+.msn-w.pisca .msn-wh{animation:msnPisca 1s infinite}@keyframes msnPisca{50%{background:#f5a524}}
+.msn-ms{height:300px;overflow:auto;padding:10px;background:#f4f7f8;display:flex;flex-direction:column;gap:6px}
+.msn-m{align-self:flex-start;max-width:82%;background:#fff;border:1px solid #e0e6e9;border-radius:12px 12px 12px 3px;padding:6px 10px;font-size:13.5px;word-wrap:break-word}
+.msn-m.eu{align-self:flex-end;background:#dcf5e3;border-color:#c3e8cd;border-radius:12px 12px 3px 12px}
+.msn-m b{display:block;font-size:11.5px}.msn-m small{display:block;text-align:right;font-size:10px;color:#90a4ae}
+.msn-dia{align-self:center;font-size:11px;color:#78909c;background:#e6ecef;border-radius:8px;padding:1px 10px}
+.msn-vz{text-align:center;color:#90a4ae;font-size:13px;padding:14px}
+.msn-snd{position:relative;display:flex;gap:6px;align-items:flex-end;padding:8px;border-top:1px solid #e0e6e9;background:#fff}
+.msn-snd textarea{flex:1;border:1px solid #cfd8dc;border-radius:10px;padding:7px 10px;font-size:13.5px;resize:none;font-family:inherit;max-height:90px}
+.msn-emob,.msn-env{border:0;background:#eef3f5;border-radius:8px;width:34px;height:34px;cursor:pointer;font-size:16px}
+.msn-env{background:#0f6e8c;color:#fff}
+.msn-emo{position:absolute;left:6px;bottom:52px;background:#fff;border:1px solid #cfd8dc;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.18);padding:6px;display:grid;grid-template-columns:repeat(5,1fr);gap:2px}
+.msn-emo button{border:0;background:transparent;font-size:20px;cursor:pointer;border-radius:6px;padding:3px}.msn-emo button:hover{background:#eef3f5}
+@media(max-width:700px){
+  #msnDock{right:12px;left:12px;bottom:76px;flex-direction:column-reverse;align-items:stretch}
+  .msn-l,.msn-w{width:auto;border-radius:12px}
+  .msn-w:not(.min) .msn-ms{height:46vh}
+  body.msn-on #btnCentralPendencias{bottom:14px!important}
+}
 .pj-badge{background:#e53935;color:#fff;border-radius:10px;font-size:11px;padding:1px 7px;margin-left:4px}
 #sbico_projetos[data-badge]::after{content:attr(data-badge);position:absolute;top:0;right:0;background:#e53935;color:#fff;font-size:9px;font-weight:700;min-width:16px;height:16px;line-height:16px;border-radius:8px;text-align:center;padding:0 3px}
 .sbi .pj-badge{float:right}
@@ -6027,7 +6106,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-29 · build 516';
+const APP_BUILD='2026-11-29 · build 517';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -15075,12 +15154,11 @@ async function pjInit(){
   _pj.aba=_pj.aba||'pend';
   if(!_pj.filtro) _pj.filtro=_pjGestor()?'todos':'minhas';
   document.getElementById('tab41').dataset.v=_pj.aba;
+  try{ _pnlCarregarPend(); }catch(e){}
   await pjCarregarPend();
-  await pjAbrirCanal(_pj.canal);
   _pjIniciarPolls();
 }
 function _pjIniciarPolls(){
-  if(!_pj.tMsg) _pj.tMsg=setInterval(()=>{ if(_pjAtivo()) pjPollMsgs(); },3000);
   if(!_pj.tPend) _pj.tPend=setInterval(()=>{ if(_pjAtivo()) pjCarregarPend(true); },10000);
 }
 function _pjAtivo(){ return !document.hidden&&document.getElementById('tab41')?.classList.contains('active'); }
@@ -15102,65 +15180,144 @@ async function pjCarregarPend(silencioso){
   finally{ _pj.carregando=false; }
 }
 
-// ---------- pendências ----------
+// ---------- pendências (painel de tarefas) ----------
 function pjFiltro(f){ _pj.filtro=f; renderPjPend(); }
-function pjAba(a){ _pj.aba=a; document.getElementById('tab41').dataset.v=a; if(a==='chat') pjRolarFim(true); }
+function pjAba(a){ /* chat agora é o dock flutuante */ }
 function pjToggleConc(){ _pj.mostrarConc=!_pj.mostrarConc; renderPjPend(); }
+function pjToggleGrupo(k){ _pj.fechados=_pj.fechados||new Set(['conc']); if(_pj.fechados.has(k)) _pj.fechados.delete(k); else _pj.fechados.add(k); renderPjPend(); }
 
 function _pjVisiveis(){
-  const me=_pjMe(), f=_pj.filtro;
+  const me=_pjMe(), f=_pj.filtro, b=_eqNorm((document.getElementById('pjBusca')||{}).value||'');
   return _pj.pend.filter(p=>{
+    if(b){ const pdv=p.pdv_id?(pdvs.find(x=>x.id===p.pdv_id)||{}).numero:''; if(!_eqNorm([p.titulo,p.descricao,p.responsavel_nome,p.criado_por,pdv].join(' ')).includes(b)) return false; }
     if(f==='metas') return p.tipo==='meta';
     if(f==='minhas') return p.responsavel_id===me||p.criado_por_id===me&&p.tipo!=='meta'&&!p.responsavel_id;
     if(f==='todos'||!f) return true;
     return p.tipo!=='meta'&&p.responsavel_id===f;
   });
 }
+// pendências automáticas: sinais do próprio sistema que pedem uma ação (não são gravadas)
+function _pjAutomaticas(){
+  if(!_pjGestor()) return [];
+  const out=[], agora=Date.now();
+  try{
+    pdvs.filter(p=>p.ativo!==false&&!p.encerrado&&!['TESTE','INDUSTRIA'].includes(String(p.numero).toUpperCase())).forEach(p=>{
+      const i=_pnlInfo(p,agora);
+      if(i.sit==='concluido'&&!i.pv) out.push({auto:1,id:'a:cpv:'+p.id,pdvId:p.id,pdv:p.numero,titulo:`PDV ${p.numero}: peças concluídas e sem pedido de venda`,sub:'Se já foi embora, encerre para sair do Quadro e do Painel.',btn:'Encerrar',fn:`pjAuto('enc','${p.id}')`});
+      else if(['atrasado','risco','noprazo','semprazo'].includes(i.sit)&&i.pcs&&!i.prev) out.push({auto:1,id:'a:hp:'+p.id,pdvId:p.id,pdv:p.numero,titulo:`PDV ${p.numero}: sem horas previstas`,sub:'Defina as horas para acompanhar o estouro no Painel.',btn:'Definir',fn:`pjAuto('hor','${p.id}')`});
+    });
+    (_pnl.carr||[]).filter(c=>c.status==='Aguardando Fotos').forEach(c=>{
+      const p=pdvs.find(x=>x.id===c.pdv_id)||{}; const num=p.numero||c.pdv_numero||'';
+      out.push({auto:1,id:'a:ft:'+c.id,pdvId:p.id,pdv:num,titulo:`Envio do PDV ${String(num).replace(/^PDV\s*/i,'')} aguardando fotos`,sub:'O carregamento só fecha depois das fotos.',btn:'Abrir Expedição',fn:`pjAuto('exp','${c.id}')`});
+    });
+  }catch(e){ console.warn('auto:',e); }
+  return out;
+}
+async function pjAuto(k,id){
+  try{
+    if(k==='enc') await pdvEncerrar(id,true);
+    else if(k==='hor') await pnlPrevistas(id);
+    else if(k==='exp'){ showTab(36); return; }
+  }catch(e){ console.warn(e); }
+  setTimeout(renderPjPend,400);
+}
+function _pjGrupoDe(p,hoje,lim){
+  if(p.tipo==='meta') return 'metas';
+  if(!p.prazo) return 'depois';
+  return p.prazo<hoje?'atrasadas':(p.prazo===hoje?'hoje':(p.prazo<=lim?'semana':'depois'));
+}
+function pjMontaFiltro(){
+  const sel=document.getElementById('pjFiltroSel'); if(!sel) return;
+  const me=_pjMe(), gest=_pjGestor(), ab=_pj.pend.filter(p=>p.status!=='concluida');
+  const cont=id=>ab.filter(p=>p.tipo!=='meta'&&p.responsavel_id===id).length;
+  const ops=[['minhas',`Minhas (${ab.filter(p=>p.responsavel_id===me).length})`],...(gest?[['todos',`Todas (${ab.length})`]]:[]),['metas',`🎯 Metas (${ab.filter(p=>p.tipo==='meta').length})`],...(gest?_pjPessoas().filter(u=>u.id!==me).map(u=>[u.id,`${String(u.nome).split(' ')[0]} (${cont(u.id)})`]):[])];
+  const h=ops.map(([v,l])=>`<option value="${v}">${_pEsc(l)}</option>`).join('');
+  if(sel.dataset.h!==h){ sel.innerHTML=h; sel.dataset.h=h; }
+  sel.value=_pj.filtro;
+}
+function pjSel(id,v){ _pj.sel=_pj.sel||new Set(); if(v) _pj.sel.add(id); else _pj.sel.delete(id); renderPjPend(); }
+function pjSelLimpar(){ _pj.sel=new Set(); renderPjPend(); }
+async function pjLote(acao,valor){
+  const ids=[...(_pj.sel||[])]; if(!ids.length) return;
+  try{
+    for(const id of ids){
+      const p=_pj.pend.find(x=>x.id===id); if(!p) continue;
+      const d=acao==='concluir'?{status:'concluida',concluida_em:new Date().toISOString(),updated_at:new Date().toISOString(),lida_resp:true}
+        :{responsavel_id:valor,responsavel_nome:_pjNome(valor),lida_resp:valor===_pjMe(),updated_at:new Date().toISOString()};
+      const [r]=await api('PATCH','proj_pendencias',d,`?id=eq.${id}`); Object.assign(p,r||d);
+    }
+    showToast(acao==='concluir'?`${ids.length} pendência(s) concluída(s)`:`${ids.length} pendência(s) designada(s)`);
+    _pj.sel=new Set(); renderPjPend();
+  }catch(e){ console.error(e); showToast('Não foi possível atualizar.','err'); }
+}
+async function pjDesignarPara(id,valor){
+  if(!valor) return; _pj.sel=new Set([id]); await pjLote('designar',valor);
+}
+function pjOrdena(arr){
+  const o=(document.getElementById('pjOrdem')||{}).value||'prazo';
+  const prio=p=>p.prioridade==='alta'?0:1, prz=p=>String(p.prazo||'9999'), novo=(a,b)=>String(b.created_at).localeCompare(String(a.created_at));
+  return [...arr].sort(o==='novas'?novo:o==='prio'?(a,b)=>prio(a)-prio(b)||prz(a).localeCompare(prz(b))||novo(a,b):(a,b)=>prz(a).localeCompare(prz(b))||prio(a)-prio(b)||novo(a,b));
+}
 function renderPjPend(){
   const el=document.getElementById('pjPend'); if(!el) return;
-  const me=_pjMe(), gest=_pjGestor();
-  const abertas=_pj.pend.filter(p=>p.status!=='concluida');
-  const cont=id=>abertas.filter(p=>p.tipo!=='meta'&&p.responsavel_id===id).length;
-  const pessoas=_pjPessoas();
-  const chips=[['minhas','Minhas',abertas.filter(p=>p.responsavel_id===me).length],...(gest?[['todos','Todas',abertas.length]]:[]),['metas','🎯 Metas',abertas.filter(p=>p.tipo==='meta').length],...(gest?pessoas.filter(u=>u.id!==me).map(u=>[u.id,String(u.nome).split(' ')[0],cont(u.id)]):[])];
-  const vis=_pjVisiveis();
-  const ab=vis.filter(p=>p.status!=='concluida'), co=vis.filter(p=>p.status==='concluida');
-  const ordem=(a,b)=>(a.prioridade==='alta'?0:1)-(b.prioridade==='alta'?0:1)||String(a.prazo||'9999').localeCompare(String(b.prazo||'9999'))||String(b.created_at).localeCompare(String(a.created_at));
-  const metas=ab.filter(p=>p.tipo==='meta').sort(ordem), indiv=ab.filter(p=>p.tipo!=='meta').sort(ordem);
+  pjMontaFiltro();
+  const me=_pjMe(), hoje=_pjHoje();
+  const lim=(()=>{ const d=new Date(); d.setDate(d.getDate()+7); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; })();
+  _pj.fechados=_pj.fechados||new Set(['conc']);
+  const vis=_pjVisiveis(), ab=vis.filter(p=>p.status!=='concluida'), co=vis.filter(p=>p.status==='concluida');
+  const G={atrasadas:[],hoje:[],semana:[],depois:[],metas:[]};
+  ab.forEach(p=>G[_pjGrupoDe(p,hoje,lim)].push(p));
+  const auto=(_pj.filtro==='todos'&&!((document.getElementById('pjBusca')||{}).value))?_pjAutomaticas():[];
+  const defs=[['atrasadas','Atrasadas','venc'],['hoje','Para hoje','hoje'],['semana','Nos próximos 7 dias',''],['depois','Mais adiante / sem prazo',''],['metas','🎯 Metas do projeto','meta']];
   let corpo='';
-  if(metas.length) corpo+=`<div class="pj-sec">🎯 Metas do projeto</div>`+metas.map(pjCard).join('');
-  if(_pj.filtro==='todos'){
-    const grupos={}; indiv.forEach(p=>{ const k=p.responsavel_nome||'Sem responsável'; (grupos[k]=grupos[k]||[]).push(p); });
-    Object.keys(grupos).sort((a,b)=>a.localeCompare(b,'pt-BR')).forEach(k=>{ corpo+=`<div class="pj-sec"><i style="background:${_pjCor(k)}">${_pjIni(k)}</i>${_pEsc(k)} <small>${grupos[k].length}</small></div>`+grupos[k].map(pjCard).join(''); });
-  } else corpo+=indiv.map(pjCard).join('');
+  const grupo=(k,rot,cls,itens,fn)=>{
+    if(!itens.length) return '';
+    const fech=_pj.fechados.has(k);
+    return `<div class="pj-gp ${cls}"><button onclick="pjToggleGrupo('${k}')"><b>${itens.length}</b> ${rot} <i>${fech?'▸':'▾'}</i></button></div>${fech?'':itens.map(fn||pjCard).join('')}`;
+  };
+  defs.forEach(([k,rot,cls])=>{ corpo+=grupo(k,rot,cls,pjOrdena(G[k])); });
+  corpo+=grupo('auto','⚙️ Alertas do sistema','auto',auto,pjCardAuto);
+  corpo+=grupo('conc','Concluídas','conc',co.slice(0,80));
   if(!corpo) corpo=`<div class="pj-vazio">${_pj.filtro==='metas'?'Nenhuma meta aberta.':'Nada pendente por aqui. 🎉'}</div>`;
-  if(co.length) corpo+=`<button class="pj-conc" onclick="pjToggleConc()">${_pj.mostrarConc?'▾':'▸'} Concluídas (${co.length})</button>`+(_pj.mostrarConc?co.slice(0,60).map(pjCard).join(''):'');
-  el.innerHTML=`<div class="pj-card-h"><h4>📌 Pendências</h4><button class="btn primary" onclick="pjNova()">+ Nova</button></div>
-    <div class="pj-chips">${chips.map(([id,l,n])=>`<button class="${_pj.filtro===id?'on':''}" onclick="pjFiltro('${id}')">${_pEsc(l)}${n?` <b>${n}</b>`:''}</button>`).join('')}</div>
-    <div class="pj-lista">${corpo}</div>`;
+  const nSel=(_pj.sel||new Set()).size;
+  const gest=_pjGestor();
+  const barra=nSel?`<div class="pj-lote"><b>${nSel} selecionada(s)</b>${gest?`<label class="pj-des btn">Designar para…<select onchange="if(this.value)pjLote('designar',this.value)"><option value="">—</option>${_pjPessoas().map(u=>`<option value="${u.id}">${_pEsc(u.nome)}</option>`).join('')}</select></label>`:''}<button class="btn primary" onclick="pjLote('concluir')">✔ Concluir</button><button class="btn" onclick="pjSelLimpar()">Limpar</button></div>`:'';
+  el.innerHTML=barra+`<div class="pj-lista">${corpo}</div>`;
   if(_pj.aberta) pjMontaThread(_pj.aberta);
 }
-
+function pjCardAuto(a){
+  return `<div class="pj-item auto"><div class="pj-lin"><span class="pj-ico">⚙️</span><div class="pj-cx"><div class="pj-tit">${_pEsc(a.titulo)}</div><div class="pj-meta"><span class="pj-tag">${_pEsc(a.sub)}</span>${a.pdvId?`<span class="pj-tag pdv" onclick="projAbrirPdv('${a.pdvId}')">📦 ${_pEsc(String(a.pdv).replace(/^PDV\s*/i,''))}</span>`:''}</div></div>
+    <div class="pj-dir"><button class="btn primary" onclick="${a.fn}">${_pEsc(a.btn)}</button></div></div></div>`;
+}
 function pjCard(p){
   const me=_pjMe(), gest=_pjGestor(), meta=p.tipo==='meta', conc=p.status==='concluida';
   const n=_pj.coms.filter(c=>c.pendencia_id===p.id).length, nl=(_pj.nl.pend||{})[p.id]||0;
   const nova=p.responsavel_id===me&&!p.lida_resp&&!conc;
   const pode=gest||p.responsavel_id===me||p.criado_por_id===me;
-  const ic=p.status==='aberta'?'○':p.status==='andamento'?'◐':'●';
   const pc=(meta&&p.alvo)?Math.min(100,Math.round((p.progresso||0)/p.alvo*100)):0;
-  const pdv=p.pdv_id?(pdvs.find(x=>x.id===p.pdv_id)||{}).numero:'';
+  const pdvO=p.pdv_id?pdvs.find(x=>x.id===p.pdv_id):null, pdv=pdvO?pdvO.numero:'';
+  const sel=(_pj.sel||new Set()).has(p.id);
+  const rotBtn=p.status==='aberta'?'Iniciar':(p.status==='andamento'?'Concluir':'Reabrir');
+  const designa=gest||p.criado_por_id===me;
   return `<div class="pj-item ${conc?'conc':''} ${p.prioridade==='alta'&&!conc?'alta':''} ${_pj.aberta===p.id?'aberta':''}" id="pji_${p.id}">
+    ${nova?'<span class="pj-novo-f">NOVO</span>':''}
     <div class="pj-lin">
-      <button class="pj-st ${p.status}" ${pode?`onclick="pjCiclo('${p.id}')"`:'disabled'} title="${pode?'Mudar status':''}">${ic}</button>
+      ${pode?`<input type="checkbox" class="pj-ck" ${sel?'checked':''} onchange="pjSel('${p.id}',this.checked)">`:'<span class="pj-ck"></span>'}
       <div class="pj-cx" onclick="pjAbrir('${p.id}')">
-        <div class="pj-tit">${_pEsc(p.titulo)}${nova?' <span class="pj-novo">nova</span>':''}</div>
-        <div class="pj-meta">${p.prioridade==='alta'&&!conc?'<span class="pj-tag alta">🔴 alta</span>':''}${_pjPrazoHtml(p)}${pdv?`<span class="pj-tag">📦 ${_pEsc(pdv)}</span>`:''}${(!meta&&p.responsavel_nome&&_pj.filtro!==p.responsavel_id&&_pj.filtro!=='minhas'&&_pj.filtro!=='todos')?`<span class="pj-tag">👤 ${_pEsc(p.responsavel_nome.split(' ')[0])}</span>`:''}<span class="pj-tag ${nl?'unread':''}">💬 ${n}${nl?` · ${nl} nova${nl>1?'s':''}`:''}</span></div>
+        <div class="pj-tit"><span class="pj-stx ${p.status}">${p.status==='aberta'?'Aberta':p.status==='andamento'?'Em andamento':'Concluída'}</span> ${_pEsc(p.titulo)}</div>
+        <div class="pj-meta">${p.prioridade==='alta'&&!conc?'<span class="pj-tag alta">🔴 alta</span>':''}${_pjPrazoHtml(p)}${pdv?`<span class="pj-tag pdv" onclick="event.stopPropagation();projAbrirPdv('${pdvO.id}')">📦 ${_pEsc(String(pdv).replace(/^PDV\s*/i,''))}</span>`:''}<span class="pj-tag ${nl?'unread':''}">💬 ${n}${nl?` · ${nl} nova(s)`:''}</span></div>
         ${meta&&p.alvo?`<div class="pj-prog"><div class="pj-bar"><i style="width:${pc}%"></i></div><span>${p.progresso||0}/${p.alvo}</span>${gest?`<button onclick="event.stopPropagation();pjProg('${p.id}',-1)">−</button><button onclick="event.stopPropagation();pjProg('${p.id}',1)">+</button>`:''}</div>`:''}
+      </div>
+      ${meta?'':`<div class="pj-resp"><i style="background:${_pjCor(p.responsavel_nome)}">${_pjIni(p.responsavel_nome||'?')}</i><div><b>${_pEsc(String(p.responsavel_nome||'Sem responsável').split(' ')[0])}</b>${designa?`<label class="pj-des">Designar tarefa<select onchange="pjDesignarPara('${p.id}',this.value)"><option value="">—</option>${_pjPessoas().map(u=>`<option value="${u.id}">${_pEsc(u.nome)}</option>`).join('')}</select></label>`:''}</div></div>`}
+      <div class="pj-dir">
+        ${pode&&!meta?`<button class="btn ${p.status==='andamento'?'primary':(conc?'':'azul')}" onclick="pjCiclo('${p.id}')">${rotBtn}</button>`:''}
+        <details class="pj-mn"><summary title="Mais ações">▾</summary><div><button onclick="pjAbrir('${p.id}')">💬 Comentários</button>${pode?`<button onclick="pjEditar('${p.id}')">✏️ Editar</button><button style="color:#c62828" onclick="pjExcluir('${p.id}')">🗑 Excluir</button>`:''}</div></details>
       </div>
     </div>
     <div class="pj-thread" id="pjt_${p.id}"></div>
   </div>`;
 }
+document.addEventListener('click',e=>{ document.querySelectorAll('details.pj-mn[open]').forEach(d=>{ if(!d.contains(e.target)) d.removeAttribute('open'); }); });
 async function pjCiclo(id){
   const p=_pj.pend.find(x=>x.id===id); if(!p) return;
   const prox={aberta:'andamento',andamento:'concluida',concluida:'aberta'}[p.status];
@@ -15315,6 +15472,181 @@ async function pjEnviar(){
   inp.focus();
 }
 function pjMsgKey(e){ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); pjEnviar(); } }
+
+// ===== CHAT ESTILO MSN (janelinhas no canto da tela) =====
+const _msn={ok:false,lista:false,wins:[],msgs:{},nl:{},pres:{},som:true,tNl:null,tMsg:null,tPres:null,tPing:null,busca:'',emoji:null,tit:document.title,tTit:null,ultTotal:null};
+try{ _msn.som=localStorage.getItem('msnSom')!=='0'; }catch(e){}
+const _MSN_EMO=['😀','😂','😊','😍','👍','👏','🙏','👌','🔥','✅','⚠️','❓','📦','🚚','🔧','⏰','😅','😢','😮','🎉'];
+function _msnChave(c){ return c==='geral'?'geral':'dm:'+c; }
+function _msnQuery(c,extra){
+  const me=_pjMe();
+  const base=c==='geral'?'para_id=is.null':`or=(and(de_id.eq.${me},para_id.eq.${c}),and(de_id.eq.${c},para_id.eq.${me}))`;
+  return `proj_mensagens?select=*&${base}${extra||''}`;
+}
+function _msnOnline(id){ const t=_msn.pres[id]; return !!t&&(Date.now()-t)<90000; }
+function _msnVisto(id){
+  if(_msnOnline(id)) return 'Online';
+  const t=_msn.pres[id]; if(!t) return 'Offline';
+  const m=Math.round((Date.now()-t)/60000); return m<60?`Visto há ${m} min`:(m<1440?`Visto há ${Math.round(m/60)} h`:'Offline');
+}
+async function msnIniciar(){
+  if(_msn.ok||!usuarioLogado) return;
+  const tem=isAprovador()||(window._tabsPermitidas&&window._tabsPermitidas.has(41));
+  if(!tem) return;
+  try{ if(!_pj.usuarios.length) _pj.usuarios=await api('GET','usuarios','','?select=id,nome,email,cargo,perfil,ativo&order=nome.asc'); }catch(e){ return; }
+  if(!_pjPessoas().some(u=>u.id!==_pjMe())) return;
+  _msn.ok=true;
+  if(!document.getElementById('msnDock')){ const d=document.createElement('div'); d.id='msnDock'; document.body.appendChild(d); }
+  document.body.classList.add('msn-on');
+  document.addEventListener('click',e=>{ if(_msn.emoji&&!e.target.closest('.msn-emo,.msn-emob')){ _msn.emoji=null; msnRender(); } });
+  await msnPing(); await msnLerPres(); await msnPollNl();
+  _msn.tPing=setInterval(msnPing,40000);
+  _msn.tPres=setInterval(()=>{ if(!document.hidden) msnLerPres(); },20000);
+  _msn.tNl=setInterval(()=>{ if(!document.hidden) msnPollNl(); },5000);
+  _msn.tMsg=setInterval(()=>{ if(!document.hidden) msnPollMsgs(); },3000);
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ msnTitulo(); msnPollNl(); msnPollMsgs(); } });
+  msnRender();
+}
+async function msnPing(){
+  try{
+    const me=_pjMe(), agora=new Date().toISOString();
+    const r=await api('PATCH','proj_presenca',{visto_em:agora},`?usuario_id=eq.${me}&select=usuario_id`);
+    if(!r||!r.length) await api('POST','proj_presenca',{usuario_id:me,visto_em:agora});
+    _msn.pres[me]=Date.now();
+  }catch(e){}
+}
+async function msnLerPres(){
+  try{
+    const r=await _desGet('proj_presenca?select=usuario_id,visto_em&limit=200');
+    const p={}; r.rows.forEach(x=>{ const t=Date.parse(x.visto_em); if(t) p[x.usuario_id]=t; });
+    const ant=JSON.stringify(Object.keys(_msn.pres).filter(k=>_msnOnline(k)).sort());
+    _msn.pres=p; _msn.pres[_pjMe()]=Date.now();
+    if(JSON.stringify(Object.keys(p).filter(k=>_msnOnline(k)).sort())!==ant) msnRender();
+  }catch(e){}
+}
+function msnBip(){
+  if(!_msn.som) return;
+  try{ const C=window.AudioContext||window.webkitAudioContext; if(!C) return; const a=new C(), t=a.currentTime;
+    [[880,0],[1175,.13]].forEach(([f,d])=>{ const o=a.createOscillator(), g=a.createGain(); o.type='sine'; o.frequency.value=f; g.gain.setValueAtTime(0,t+d); g.gain.linearRampToValueAtTime(.12,t+d+.02); g.gain.exponentialRampToValueAtTime(.001,t+d+.22); o.connect(g); g.connect(a.destination); o.start(t+d); o.stop(t+d+.25); });
+    setTimeout(()=>{ try{ a.close(); }catch(e){} },700); }catch(e){}
+}
+function msnTitulo(){
+  const n=(_msn.nl&&_msn.nl.total)||0;
+  if(_msn.tTit){ clearInterval(_msn.tTit); _msn.tTit=null; }
+  if(!n||!document.hidden){ document.title=_msn.tit; return; }
+  let on=false; _msn.tTit=setInterval(()=>{ on=!on; document.title=on?`💬 (${n}) Nova mensagem`:_msn.tit; },1000);
+}
+async function msnPollNl(){
+  try{
+    const nl=await _desRpc('proj_nao_lidos',{}); if(!nl) return;
+    const ant=_msn.nl.chat||{}, novo=nl.chat||{}; let tocar=false;
+    Object.keys(novo).forEach(c=>{
+      if((novo[c]||0)>(ant[c]||0)){
+        const w=_msnWin(c);
+        if(w&&!w.min&&!document.hidden){ /* janela aberta: o poll de mensagens já cuida */ }
+        else{ tocar=true; if(c!=='geral'&&!w) msnAbrir(c,true); }
+      }
+    });
+    const sig=JSON.stringify(nl.chat||{}); const mudou=sig!==_msn.sigNl; _msn.sigNl=sig;
+    _msn.nl=nl; _pj.nl=Object.assign({},_pj.nl,nl); pjAtualizaBadge();
+    if(tocar&&_msn.ultTotal!=null) msnBip();
+    _msn.ultTotal=nl.total||0; msnTitulo(); if(mudou) msnRender();
+  }catch(e){}
+}
+function _msnWin(c){ return _msn.wins.find(w=>w.c===c); }
+function _msnNome(c){ return c==='geral'?'Equipe de Projetos':(_pjNome(c)||'?'); }
+async function msnAbrir(c,minimizada){
+  let w=_msnWin(c);
+  if(!w){
+    w={c,min:!!minimizada,draft:''}; _msn.wins.push(w);
+    if(_msn.wins.length>3){ const i=_msn.wins.findIndex(x=>x!==w&&x.min); _msn.wins.splice(i>=0?i:0,1); }
+  } else if(!minimizada){ w.min=false; }
+  _msn.lista=_msn.lista&&window.innerWidth>700;
+  msnRender();
+  if(!_msn.msgs[c]){
+    try{ const r=await _desGet(_msnQuery(c,'&order=created_at.desc&limit=80')); _msn.msgs[c]=r.rows.reverse(); }catch(e){ _msn.msgs[c]=[]; }
+    msnRender();
+  }
+  if(!w.min) msnLido(c);
+  if(!minimizada) setTimeout(()=>document.getElementById('msnIn_'+c.replace(/\W/g,''))?.focus(),60);
+}
+async function msnLido(c){
+  if((_msn.nl.chat||{})[c]){ delete _msn.nl.chat[c]; _msn.nl.total=Math.max(0,Object.values(_msn.nl.chat).reduce((a,b)=>a+b,0)+(Object.values(_msn.nl.pend||{}).reduce((a,b)=>a+b,0))); _pj.nl=Object.assign({},_pj.nl,_msn.nl); pjAtualizaBadge(); msnRender(); }
+  try{ await _desRpc('proj_marcar_lido',{p_chave:_msnChave(c)}); }catch(e){}
+}
+async function msnPollMsgs(){
+  for(const w of _msn.wins.slice()){
+    const c=w.c, lista=_msn.msgs[c]; if(!lista) continue;
+    const ult=lista.length?lista[lista.length-1].created_at:null;
+    try{
+      const r=await _desGet(_msnQuery(c,ult?`&created_at=gt.${encodeURIComponent(ult)}&order=created_at.asc&limit=100`:'&order=created_at.desc&limit=50'));
+      const novos=(ult?r.rows:r.rows.reverse()).filter(m=>!lista.some(x=>x.id===m.id));
+      if(novos.length){ lista.push(...novos); msnRender(); if(!w.min&&!document.hidden) msnLido(c); }
+    }catch(e){}
+  }
+}
+function msnFechar(c){ _msn.wins=_msn.wins.filter(w=>w.c!==c); msnRender(); }
+function msnMin(c){ const w=_msnWin(c); if(!w) return; w.min=!w.min; msnRender(); if(!w.min){ msnLido(c); setTimeout(()=>{ const b=document.getElementById('msnMs_'+c.replace(/\W/g,'')); if(b) b.scrollTop=b.scrollHeight; document.getElementById('msnIn_'+c.replace(/\W/g,''))?.focus(); },40); } }
+function msnLista(){ _msn.lista=!_msn.lista; msnRender(); }
+function msnSom(){ _msn.som=!_msn.som; try{ localStorage.setItem('msnSom',_msn.som?'1':'0'); }catch(e){} if(_msn.som) msnBip(); msnRender(); }
+function msnBusca(v){ _msn.busca=v; msnRender(true); }
+function msnEmoji(c){ _msn.emoji=(_msn.emoji===c)?null:c; msnRender(); }
+function msnInserir(c,e){ const w=_msnWin(c); if(!w) return; const i=document.getElementById('msnIn_'+c.replace(/\W/g,'')); if(i){ i.value+=e; w.draft=i.value; i.focus(); } _msn.emoji=null; msnRender(); setTimeout(()=>document.getElementById('msnIn_'+c.replace(/\W/g,''))?.focus(),30); }
+async function msnEnviar(c){
+  const w=_msnWin(c); const inp=document.getElementById('msnIn_'+c.replace(/\W/g,'')); if(!w||!inp) return;
+  const t=(inp.value||'').trim(); if(!t) return;
+  inp.value=''; w.draft='';
+  try{
+    const [r]=await api('POST','proj_mensagens',{de_id:_pjMe(),de_nome:usuarioLogado.nome,para_id:c==='geral'?null:c,texto:t});
+    const l=_msn.msgs[c]=_msn.msgs[c]||[]; if(!l.some(x=>x.id===r.id)) l.push(r);
+    msnRender();
+  }catch(e){ console.error(e); inp.value=t; w.draft=t; showToast('Mensagem não enviada. Tente de novo.','err'); }
+  setTimeout(()=>document.getElementById('msnIn_'+c.replace(/\W/g,''))?.focus(),30);
+}
+function msnKey(e,c){ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); msnEnviar(c); } }
+function _msnBolha(m,geral){
+  const eu=m.de_id===_pjMe();
+  return `<div class="msn-m ${eu?'eu':''}">${(!eu&&geral)?`<b style="color:${_pjCor(m.de_nome)}">${_pEsc(m.de_nome||'')}</b>`:''}<div>${_pEsc(m.texto).replace(/\n/g,'<br>')}</div><small>${_pjHora(m.created_at)}</small></div>`;
+}
+function _msnJanela(w){
+  const c=w.c, id=c.replace(/\W/g,''), geral=c==='geral', n=(_msn.nl.chat||{})[c]||0;
+  const on=geral?(Object.keys(_msn.pres).filter(k=>k!==_pjMe()&&_msnOnline(k)).length):_msnOnline(c);
+  const sub=geral?`${on} online`:_msnVisto(c);
+  const msgs=_msn.msgs[c];
+  let corpo='';
+  if(!w.min){
+    let dia=''; corpo=`<div class="msn-ms" id="msnMs_${id}">${msgs?(msgs.map(m=>{ const d=_pjDiaRot(m.created_at); const sep=d!==dia?`<div class="msn-dia">${d}</div>`:''; dia=d; return sep+_msnBolha(m,geral); }).join('')||`<div class="msn-vz">${geral?'Diga um oi para a equipe 👋':'Comece a conversa.'}</div>`):'<div class="msn-vz">Carregando…</div>'}</div>
+      <div class="msn-snd">${_msn.emoji===c?`<div class="msn-emo">${_MSN_EMO.map(e=>`<button onclick="msnInserir('${c}','${e}')">${e}</button>`).join('')}</div>`:''}
+        <button class="msn-emob" title="Emoticons" onclick="msnEmoji('${c}')">😊</button>
+        <textarea id="msnIn_${id}" rows="1" placeholder="Escreva uma mensagem…" onkeydown="msnKey(event,'${c}')" oninput="_msnWin('${c}').draft=this.value;this.style.height='auto';this.style.height=Math.min(90,this.scrollHeight)+'px'">${_pEsc(w.draft||'')}</textarea>
+        <button class="msn-env" onclick="msnEnviar('${c}')">➤</button></div>`;
+  }
+  return `<div class="msn-w ${w.min?'min':''} ${n&&w.min?'pisca':''}" id="msnW_${id}">
+    <div class="msn-wh" onclick="msnMin('${c}')"><span class="msn-av" style="background:${geral?'#0f6e8c':_pjCor(_msnNome(c))}">${geral?'👥':_pjIni(_msnNome(c))}${!geral?`<i class="msn-dot ${on?'on':''}"></i>`:''}</span>
+      <div class="msn-wt"><b>${_pEsc(_msnNome(c))}</b><small>${_pEsc(sub)}</small></div>${n?`<span class="msn-n">${n}</span>`:''}
+      <button title="Fechar" onclick="event.stopPropagation();msnFechar('${c}')">✕</button></div>${corpo}</div>`;
+}
+function msnRender(soLista){
+  const dock=document.getElementById('msnDock'); if(!dock||!_msn.ok) return;
+  const me=_pjMe(), pess=_pjPessoas().filter(u=>u.id!==me);
+  const nOn=pess.filter(u=>_msnOnline(u.id)).length, tot=(_msn.nl&&_msn.nl.total)||0;
+  const b=_eqNorm(_msn.busca||'');
+  const ord=[...pess].filter(u=>!b||_eqNorm(u.nome).includes(b)).sort((a,b2)=>(_msnOnline(b2.id)?1:0)-(_msnOnline(a.id)?1:0)||String(a.nome).localeCompare(String(b2.nome),'pt-BR'));
+  const nl=_msn.nl.chat||{};
+  const lista=`<div class="msn-l ${_msn.lista?'':'min'}">
+    <div class="msn-lh" onclick="msnLista()"><span>💬 Chat</span><small>${nOn} online</small>${tot?`<span class="msn-n">${tot>99?'99+':tot}</span>`:''}<button title="${_msn.som?'Som ligado':'Som desligado'}" onclick="event.stopPropagation();msnSom()">${_msn.som?'🔔':'🔕'}</button></div>
+    ${_msn.lista?`<div class="msn-lb"><input id="msnBusca" placeholder="Buscar contato…" value="${_pEsc(_msn.busca)}" oninput="msnBusca(this.value)">
+      <div class="msn-c" onclick="msnAbrir('geral')"><span class="msn-av" style="background:#0f6e8c">👥</span><div><b>Equipe de Projetos</b><small>conversa geral</small></div>${nl.geral?`<span class="msn-n">${nl.geral}</span>`:''}</div>
+      <div class="msn-sep">Contatos</div>
+      ${ord.map(u=>`<div class="msn-c ${_msnOnline(u.id)?'':'off'}" onclick="msnAbrir('${u.id}')"><span class="msn-av" style="background:${_pjCor(u.nome)}">${_pjIni(u.nome)}<i class="msn-dot ${_msnOnline(u.id)?'on':''}"></i></span><div><b>${_pEsc(u.nome)}</b><small>${_pEsc(_msnVisto(u.id))}</small></div>${nl[u.id]?`<span class="msn-n">${nl[u.id]}</span>`:''}</div>`).join('')||'<div class="msn-vz">Ninguém encontrado.</div>'}</div>`:''}</div>`;
+  if(soLista){ const l=dock.querySelector('.msn-l'); if(l&&document.activeElement&&document.activeElement.id==='msnBusca'){ const pos=document.activeElement.selectionStart; dock.querySelector('.msn-l').outerHTML=lista; const i=document.getElementById('msnBusca'); if(i){ i.focus(); try{ i.setSelectionRange(pos,pos); }catch(e){} } return; } }
+  // preserva rolagem e rascunho dos campos de texto
+  const rol={}; dock.querySelectorAll('.msn-ms').forEach(e=>{ rol[e.id]=[e.scrollTop,e.scrollHeight-e.scrollTop-e.clientHeight<60]; });
+  const foco=document.activeElement&&document.activeElement.id; const selPos=document.activeElement&&document.activeElement.selectionStart;
+  dock.innerHTML=_msn.wins.map(_msnJanela).join('')+lista;
+  dock.querySelectorAll('.msn-ms').forEach(e=>{ const r=rol[e.id]; e.scrollTop=(!r||r[1])?e.scrollHeight:r[0]; });
+  if(foco){ const f=document.getElementById(foco); if(f){ f.focus(); try{ if(selPos!=null) f.setSelectionRange(selPos,selPos); }catch(e){} } }
+}
 
 // ---------- selo de "não lido" (menu lateral) ----------
 function pjAtualizaBadge(){
@@ -19183,7 +19515,7 @@ function mostrarApp(){
   if(btnU) btnU.style.display=isAprovador()?'flex':'none';
   // Aplica permissões de acesso a módulos
   setTimeout(aplicarPermissoes, 300);
-  setTimeout(()=>{ try{ pjBadgeIniciar(); }catch(e){} },1500);
+  setTimeout(()=>{ try{ pjBadgeIniciar(); }catch(e){} try{ msnIniciar(); }catch(e){} },1500);
   // Mostra menu avançado do FC só para admin
   const menuAdv=document.getElementById('fcMenuAvancado');
   if(menuAdv) menuAdv.style.display=isAprovador()?'block':'none';
