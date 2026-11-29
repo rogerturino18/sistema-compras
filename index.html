@@ -3483,6 +3483,7 @@ body.msn-on #btnCentralPendencias{bottom:62px!important}
     <div style="margin-top:10px;display:flex;align-items:center;justify-content:space-between">
       <label style="font-weight:700;font-size:13px;color:#37474f">📁 Estrutura do equipamento <span style="font-weight:400;font-size:10px;color:#9e9e9e;text-transform:none">— clique numa montagem pra abrir o que tem dentro dela; pode ter montagem dentro de montagem, sem limite</span></label>
     </div>
+    <div style="position:relative;margin-top:6px"><input id="arvBusca" type="search" autocomplete="off" placeholder="🔎 Buscar item ou montagem nesta estrutura (nome, nº do desenho, material)…" oninput="arvBuscar(this.value)" style="width:100%;box-sizing:border-box;padding:8px 12px;border:1px solid #cfd8dc;border-radius:8px;font-size:13px"><div id="arvBuscaRes" style="display:none"></div></div>
     <div id="colunasArvore" style="margin-top:6px;display:inline-flex;max-width:100%;vertical-align:top;gap:0;overflow-x:auto;border:1px solid #e0e0e0;border-radius:10px;background:#fafafa"></div>
   </div>
   <div class="modal-actions" style="padding:0 22px 22px">
@@ -6162,7 +6163,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-29 · build 525';
+const APP_BUILD='2026-11-29 · build 526';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -11044,11 +11045,19 @@ function _tempId(){ return 'tmp_'+Date.now()+'_'+Math.random().toString(36).slic
 // nome (Montagem usa nome_montagem, Item usa denominação) — antes a ordem
 // seguia a ordem de criação no banco, que ficava desorganizada conforme foi
 // sendo preenchido em sessões diferentes.
+function _nomeNo(n){ return n.tipo==='montagem' ? (n.nome_montagem||'') : (n.denominacao||''); }
+// Ordem alfabética ignorando o prefixo de numeração ("4º DISTANCIAL" fica junto de "5º DISTANCIAL");
+// montagens primeiro, depois itens; nomes vazios (recém-criados) vão para o fim.
+function _chaveOrdem(n){
+  const nome=_nomeNo(n).trim(); const m=nome.match(/^(\d+)\s*[º°o.)\-]?\s*(.*)$/i);
+  return {base:(m&&m[2]?m[2]:nome), num:m?parseInt(m[1],10):0, vazio:!nome};
+}
 function _filhosDe(parentId){
   return _nosTemp.filter(n=>n.parent_id===parentId).sort((a,b)=>{
-    const nomeA = a.tipo==='montagem' ? (a.nome_montagem||'') : (a.denominacao||'');
-    const nomeB = b.tipo==='montagem' ? (b.nome_montagem||'') : (b.denominacao||'');
-    return nomeA.localeCompare(nomeB,'pt-BR');
+    const ka=_chaveOrdem(a), kb=_chaveOrdem(b);
+    if(ka.vazio!==kb.vazio) return ka.vazio?1:-1;
+    if((a.tipo==='montagem')!==(b.tipo==='montagem')) return a.tipo==='montagem'?-1:1;
+    return ka.base.localeCompare(kb.base,'pt-BR',{numeric:true,sensitivity:'base'})||(ka.num-kb.num)||_nomeNo(a).localeCompare(_nomeNo(b),'pt-BR',{numeric:true});
   });
 }
 
@@ -11418,6 +11427,39 @@ function _dragSolta(ev,destinoId,col){
   renderColunas();
 }
 
+let _arvBusca='';
+function _arvCasa(n,termos){ const t=_eqNorm([_nomeNo(n),n.desenho_peca,n.numero_desenho,n.material].join(' ')); return termos.every(x=>t.includes(x)); }
+function _arvCaminho(n){ const p=[]; let c=n; while(c&&c.parent_id){ c=_nosTemp.find(z=>z.id===c.parent_id); if(c) p.unshift(c); } return p; }
+function arvBuscar(v){
+  _arvBusca=String(v||'').trim(); const box=document.getElementById('arvBuscaRes'); if(!box) return;
+  if(!_arvBusca){ box.style.display='none'; box.innerHTML=''; renderColunas(); return; }
+  const termos=_eqNorm(_arvBusca).split(' ').filter(Boolean);
+  const achados=_nosTemp.filter(n=>_arvCasa(n,termos));
+  const linhas=achados.slice(0,12).map(n=>{
+    const cam=_arvCaminho(n).map(_nomeNo).map(x=>x||'Sem nome').join(' › ');
+    const ic=n.tipo==='montagem'?'📁':_iconeItemTipo(n.item_tipo);
+    return `<div onclick="arvIr('${n.id}')" style="padding:6px 10px;cursor:pointer;border-bottom:1px solid #eee;font-size:12px"><b>${ic} ${_pEsc(_nomeNo(n)||'Sem nome')}</b> <span style="color:#78909c">${_pEsc(n.desenho_peca||n.numero_desenho||'')}</span><div style="font-size:11px;color:#90a4ae">${cam?'em: '+_pEsc(cam):'direto no equipamento'}</div></div>`;
+  }).join('');
+  box.style.cssText='display:block;position:absolute;left:0;right:0;top:100%;z-index:30;background:#fff;border:1px solid #cfd8dc;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18);max-height:300px;overflow:auto;margin-top:2px';
+  box.innerHTML=achados.length?(linhas+(achados.length>12?`<div style="padding:6px 10px;font-size:11px;color:#78909c">+${achados.length-12} resultados — refine a busca</div>`:'')+'<div style="padding:6px 10px;font-size:11px;color:#78909c;background:#fafafa">Clique no resultado para abrir o local. As colunas mostram só os itens que casam com a busca (montagens ficam sempre visíveis, para você arrastar).</div>'):'<div style="padding:10px;font-size:12px;color:#90a4ae">Nada encontrado.</div>';
+  renderColunas();
+}
+function arvIr(id){
+  const n=_nosTemp.find(z=>z.id===id); if(!n) return;
+  _colunaPath=_arvCaminho(n).map(z=>z.id);
+  const box=document.getElementById('arvBuscaRes'); if(box) box.style.display='none';
+  renderColunas();
+  setTimeout(()=>{ const el=document.querySelector(`[data-no-id="${id}"]`); if(el){ el.scrollIntoView({block:'center',inline:'center',behavior:'smooth'}); el.style.outline='3px solid #f9a825'; setTimeout(()=>{ el.style.outline=''; },2200); } },60);
+}
+function _arvAplicaFiltro(){
+  const c=document.getElementById('colunasArvore'); if(!c||!_arvBusca) return;
+  const termos=_eqNorm(_arvBusca).split(' ').filter(Boolean);
+  c.querySelectorAll('[data-no-id]').forEach(el=>{
+    const n=_nosTemp.find(z=>z.id===el.dataset.noId); if(!n) return;
+    if(_arvCasa(n,termos)) el.style.background='#fff9c4';
+    else if(n.tipo!=='montagem') el.style.display='none';
+  });
+}
 function renderColunas(){
   const container = document.getElementById('colunasArvore');
   if(!container) return;
@@ -11528,6 +11570,7 @@ function renderColunas(){
     </div>`;
   }
   container.innerHTML = html;
+  _arvAplicaFiltro();
   _ajustarLarguraModalEquip(numColunas);
 }
 
@@ -11609,7 +11652,7 @@ function abrirModalDesenhoRecebido(desenhoId){
   pdvs.forEach(p=>{const o=document.createElement('option');o.value=p.id;o.textContent=rotuloPDV(p,true);selPDV.appendChild(o);});
   const optNovo=document.createElement('option'); optNovo.value='__novo__'; optNovo.textContent='+ Criar novo PDV...'; selPDV.appendChild(optNovo);
   document.getElementById('modalDesenhoRecebido').dataset.editId = desenhoId||'';
-  _colunaPath = [];
+  _colunaPath = []; _arvBusca=''; { const b=document.getElementById('arvBusca'); if(b) b.value=''; const r=document.getElementById('arvBuscaRes'); if(r) r.style.display='none'; }
 
   if(desenhoId){
     const d = desenhosRecebidos.find(x=>x.id===desenhoId);
