@@ -6019,7 +6019,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-29 · build 512';
+const APP_BUILD='2026-11-29 · build 513';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -27943,7 +27943,7 @@ function renderExpedicaoDetalhe(){
     `:''}
 
     ${c.status!=='Enviado'?`<div style="margin-top:16px"><button class="btn primary" onclick="expJaExpedido(['${c.id}'])">✅ Marcar como Enviado</button></div>`:((c.carregamento_itens||[]).length>1?`<div style="margin-top:16px"><button class="btn" onclick="expItensFicaram('${c.id}')">↩ Algum item ficou para depois?</button></div>`:'')}
-    ${c.status==='Enviado'?`<div style="background:#e8f5e9;border-radius:8px;padding:10px 14px;color:#2e7d32;font-size:13px;font-weight:600;margin-bottom:10px">✓ Enviado em ${c.carregado_em?new Date(c.carregado_em).toLocaleString('pt-BR'):'—'}</div>
+    ${c.status==='Enviado'?`<div style="background:#e8f5e9;border-radius:8px;padding:10px 14px;color:#2e7d32;font-size:13px;font-weight:600;margin-bottom:10px">✓ Enviado em ${c.carregado_em?new Date(c.carregado_em).toLocaleString('pt-BR'):'—'} <a onclick="expAlterarDataEnvio('${c.id}')" style="margin-left:10px;cursor:pointer;font-weight:500;text-decoration:underline">✏️ Alterar data</a></div>
     ${c.pedido_venda_id&&(pedidosVenda.find(p=>p.id===c.pedido_venda_id)||{}).status!=='Entregue'?`<button class="btn" onclick="marcarPVEntregue('${c.pedido_venda_id}')">🏷️ Marcar Pedido de Venda como Entregue</button>`:''}`:''}
 
     <div style="margin-top:20px"><button class="btn danger btn-sm" onclick="excluirCarregamento('${c.id}')">🗑️ Excluir carregamento</button></div>
@@ -28984,6 +28984,25 @@ function _expLerEnvio(modo){
     ship[inp.dataset.id]=modo==='ficaram'?max-v:v;
   });
   return {ship,erro};
+}
+async function expAlterarDataEnvio(id){
+  const c=carregamentos.find(x=>x.id===id); if(!c) return;
+  const d0=c.carregado_em?new Date(c.carregado_em):new Date(), p=n=>String(n).padStart(2,'0');
+  const v=await uiPrompt('Nova data e hora do envio (dd/mm/aaaa hh:mm):',`${p(d0.getDate())}/${p(d0.getMonth()+1)}/${d0.getFullYear()} ${p(d0.getHours())}:${p(d0.getMinutes())}`);
+  if(v==null||v==='') return;
+  const m=String(v).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?$/);
+  if(!m) return showToast('Formato inválido. Use dd/mm/aaaa hh:mm','err');
+  const dt=new Date(+m[3],+m[2]-1,+m[1],+(m[4]||12),+(m[5]||0));
+  if(isNaN(dt)||dt.getMonth()!==+m[2]-1) return showToast('Data inválida','err');
+  if(dt>new Date(Date.now()+864e5)) return showToast('A data do envio não pode ser no futuro','err');
+  const iso=dt.toISOString();
+  try{
+    await api('PATCH','carregamentos',{carregado_em:iso},`?id=eq.${id}&select=id`);
+    await api('PATCH','carregamento_itens',{carregado_em:iso},`?carregamento_id=eq.${id}&carregado=eq.true`);
+    c.carregado_em=iso; (c.carregamento_itens||[]).forEach(i=>{ if(i.carregado) i.carregado_em=iso; });
+    showToast('Data do envio alterada.');
+    renderExpedicaoDetalhe();
+  }catch(e){ showToast('Não foi possível concluir a operação. Tente novamente.','err'); }
 }
 function expItensFicaram(id){
   const c=carregamentos.find(x=>x.id===id); if(!c) return;
