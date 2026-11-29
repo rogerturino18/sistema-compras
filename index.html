@@ -2730,6 +2730,7 @@ html body #tab39 .pt-tb thead th{position:static!important;top:auto!important}
 #tab3 .mos-top span{font-size:11px;color:var(--gray);font-weight:600}
 #tab3 .mos-cli{font-size:12.5px;font-weight:600;color:var(--dark);line-height:1.25}
 #tab3 .mos-eqp{font-size:12px;color:var(--gray);line-height:1.25}
+#tab3 .mos-ent{float:right;font-size:12.5px;font-weight:500;color:var(--gray);cursor:pointer;text-transform:none;letter-spacing:0}
 #tab3 .mos-del{cursor:pointer;margin-left:6px;opacity:.55}#tab3 .mos-del:hover{opacity:1}
 #tab3 .mos-bar{height:5px;border-radius:5px;background:#e8edf1;margin-top:auto;overflow:hidden}
 #tab3 .mos-bar i{display:block;height:100%;background:linear-gradient(90deg,#2e9e5b,#5cc489)}
@@ -6006,7 +6007,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-28 · build 507';
+const APP_BUILD='2026-11-28 · build 508';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -14596,6 +14597,7 @@ function _projAplicaModo(){
 }
 
 function renderMesa(){
+  if(!_pnl.pendTs) _pnlCarregarPend();
   const el=document.getElementById('projMesa'); if(!el||!usuarioLogado) return;
   _tickIniciar();
   const agora=Date.now();
@@ -14626,7 +14628,7 @@ function renderMesa(){
       </div>`:''}
     </div>`;
   } else {
-    const lista=_pdvsOrdenadosProj();
+    const lista=_pdvsEmAberto();
     const pdvSel=pdvs.find(p=>p.id===_mesaPdv);
     const sug=(k)=>[...new Set(sessoesTrab.filter(x=>x[k]&&(!_mesaPdv||x.pdv_id===_mesaPdv)).map(x=>x[k]))].slice(0,30);
     html+=`<div class="mesa-form">
@@ -14823,6 +14825,11 @@ function _pnlPV(p){
   const aberto=l.filter(x=>!['Entregue','Faturado','Cancelado'].includes(x.status)&&x.prev_faturamento).sort((a,b)=>String(a.prev_faturamento).localeCompare(String(b.prev_faturamento)));
   return aberto[0]||l.sort((a,b)=>String(b.prev_faturamento||'').localeCompare(String(a.prev_faturamento||'')))[0];
 }
+// PDV que já foi embora (todos os carregamentos enviados ou pedido entregue): o projetista não desenha mais nada dele.
+function _pdvEntregue(p){ try{ return _pnlInfo(p,Date.now()).sit==='entregue'; }catch(e){ return false; } }
+function _pdvsEmAberto(){ return _pdvsOrdenadosProj().filter(p=>!_pdvEntregue(p)||p.id===_mesaPdv); }
+const _mos={ent:false};
+function _mosEnt(v){ _mos.ent=!!v; renderMosaico(); }
 function _pnlDias(iso){ if(!iso) return null; const a=new Date(iso+'T00:00:00'), h=new Date(); h.setHours(0,0,0,0); return Math.round((a-h)/864e5); }
 const _CIC=[['ped','Pedido'],['proj','Projeto'],['mat','Material'],['prod','Produção'],['exp','Expedição']];
 const _dig=x=>parseInt(String(x==null?'':x).replace(/\D/g,''),10)||0;
@@ -14874,9 +14881,9 @@ async function _pnlCarregarPend(){
   if(_pnl.busy||Date.now()-_pnl.pendTs<20000) return; _pnl.busy=true;
   try{
     const [r,c]=await Promise.all([_desGet('proj_pendencias?select=status,tipo,responsavel_nome&status=neq.concluida&limit=1000').catch(()=>({rows:_pnl.pend})),_desGet('carregamentos?select=id,pdv_id,pdv_numero,status&limit=2000').catch(()=>({rows:_pnl.carr}))]);
-    _pnl.pend=r.rows; _pnl.carr=c.rows; _pnl.pendTs=Date.now(); renderPainel(true);
+    _pnl.pend=r.rows; _pnl.carr=c.rows; _pnl.pendTs=Date.now(); if(_mesaModo==='quadro') renderMosaico(); else if(_mesaModo==='mesa'){ const f=document.activeElement; if(!(f&&f.closest&&f.closest('#projMesa')&&/INPUT|TEXTAREA|SELECT/.test(f.tagName))) renderMesa(); } else renderPainel(true);
   }catch(e){}
-  finally{ _pnl.busy=false; }
+  finally{ _pnl.busy=false; if(!_pnl.pendTs) _pnl.pendTs=Date.now()-10000; }
 }
 function pnlFiltro(v){ _pnl.so=v; renderPainel(true); }
 function renderPainel(noFetch){
@@ -15563,7 +15570,9 @@ function renderMosaico(){
     const pcs=pecasProjeto.filter(x=>x.pdv_id===p.id), conc=pcs.filter(x=>x.status==='concluido').length;
     return {pcs:pcs.length,conc,and:pcs.filter(x=>x.status==='trabalhando'||x.status==='pausado').length,aguard:pcs.filter(x=>x.status==='aguardando').length,gente:vivo[p.id]||[]};
   };
-  let lista=_pdvsOrdenadosProj();
+  let lista=_pdvsOrdenadosProj(); const _tot=lista.length;
+  const entregues=lista.filter(p=>_pdvEntregue(p)&&!vivo[p.id]);
+  if(!_mos.ent) lista=lista.filter(p=>!entregues.includes(p));
   if(b) lista=lista.filter(p=>_eqNorm([p.numero,p.cliente,p.equipamento].join(' ')).includes(b)||setoresPDV.some(x=>x.pdv_id===p.id&&_eqNorm(x.nome).includes(b))||pecasProjeto.some(x=>x.pdv_id===p.id&&_eqNorm(x.nome).includes(b)));
   const card=p=>{
     const i=info(p), tem=i.gente.length, pz=tem&&i.gente.every(g=>g.status==='pausado');
@@ -15582,8 +15591,9 @@ function renderMosaico(){
   el.innerHTML=`
     <div class="mos-kpis"><div><b>${Object.keys(vivo).length}</b><span>PDVs com trabalho agora</span></div><div><b>${pessoas}</b><span>projetistas trabalhando</span></div><div><b>${pecasProjeto.filter(x=>x.status==='aguardando').length}</b><span>peças aguardando</span></div></div>
     ${agora.length?`<div class="mos-h">🟢 Trabalhando agora</div><div class="mos-grid">${agora.map(card).join('')}</div>`:''}
-    <div class="mos-h">${agora.length?'Demais PDVs':'Todos os PDVs'} <small>(${resto.length})</small></div>
+    <div class="mos-h">${agora.length?'Demais PDVs':'PDVs em aberto'} <small>(${resto.length})</small>${entregues.length?`<label class="mos-ent"><input type="checkbox" ${_mos.ent?'checked':''} onchange="_mosEnt(this.checked)"> Mostrar já entregues (${entregues.length})</label>`:''}</div>
     <div class="mos-grid">${resto.map(card).join('')||'<div class="empty">Nenhum PDV encontrado.</div>'}</div>`;
+  _pnlCarregarPend();
   if(!_mosAut) _mosAut=setInterval(async()=>{
     if(_mesaModo!=='quadro'||!document.getElementById('tab3')?.classList.contains('active')||document.hidden||document.getElementById('filtroProjPDV')?.value) return;
     try{ const rs=await api('GET','sessoes_trabalho','','?order=iniciado_em.desc&limit=200'); rs.forEach(_mesaMesclar); renderMosaico(); }catch(e){}
