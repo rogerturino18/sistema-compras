@@ -6019,7 +6019,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-29 · build 511';
+const APP_BUILD='2026-11-29 · build 512';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -14970,9 +14970,9 @@ function renderPainel(noFetch){
       <div class="pnl-pp">${_pEsc(v.pd.numero||'PDV')}${v.pd.cliente?` <small>${_pEsc(v.pd.cliente)}</small>`:''}</div>
       <div class="pnl-pl">${_pEsc(den||v.ss.equipamento||v.pd.equipamento||'')}</div>
       <div class="pnl-pt"><span data-tick="net" data-sid="${v.ss.id}">${_eqHMS(_sessNetSec(v.ss,agora))}</span>${pz?` <em>${_pEsc(v.ss.motivo_pausa||'pausa')} · <span data-tick="pausa" data-ini="${_pEsc(v.ss.pausado_em||'')}">00:00:00</span></em>`:''}</div></div>`;
-  }).join('')||'<div class="pnl-vz">Nenhum projetista cadastrado.</div>'}</div></div>`;
+  }).join('')||'<div class="pnl-vz">Ninguém trabalhando agora.</div>'}</div></div>`;
   el.innerHTML=vivoHtml+`
-    <div class="pnl-kpis"><div><b>${ativos.length}</b><span>PDVs em andamento</span></div><div class="k-r"><b>${cont('atrasado')}</b><span>atrasados</span></div><div class="k-a"><b>${cont('risco')}</b><span>risco (≤ 7 dias)</span></div><div><b>${new Set(sessoesTrab.filter(s=>s.status==='ativo').map(s=>_eqNorm(s.usuario))).size}</b><span>projetistas trabalhando</span></div><div><b>${pessoas.reduce((t,x)=>t+x[1],0).toFixed(1)}h</b><span>horas na semana</span></div></div>
+    <div class="pnl-kpis"><div><b>${ativos.length}</b><span>PDVs em andamento</span></div><div class="k-r"><b>${cont('atrasado')}</b><span>atrasados</span></div><div class="k-a"><b>${cont('risco')}</b><span>risco (≤ 7 dias)</span></div><div><b>${new Set(abertas.filter(s=>s.status==='ativo').map(s=>_eqNorm(s.usuario))).size}</b><span>projetistas trabalhando</span></div><div><b>${pessoas.reduce((t,x)=>t+x[1],0).toFixed(1)}h</b><span>horas na semana</span></div></div>
     <div class="pnl-fun"><h4>Etapas com trabalho em aberto <small style="font-weight:500;color:var(--gray)">(um PDV pode estar em mais de uma etapa)</small></h4><div>${_CIC.filter(([k])=>k!=='ped').map(([k,l])=>{ const q=ativos.filter(x=>x.i.cic[k].est==='and'||x.i.cic[k].est==='ini'); return `<div class="${q.length?'on':''}"><b>${q.length}</b><span>${l}</span><small>${q.slice(0,6).map(x=>_pEsc(String(x.p.numero).replace(/^PDV\s*/i,''))).join(', ')}${q.length>6?'…':''}</small></div>`; }).join('<em>›</em>')}</div></div>
     <div class="pnl-graf">
       <div class="pnl-box"><h4>PDVs por situação</h4>${_pnlDonut(['atrasado','risco','noprazo','semprazo','concluido','expedicao'].map(k=>({rot:_PNL_SIT[k][0],v:cont(k),cor:_PNL_SIT[k][1]})),ativos.length,'PDVs')}</div>
@@ -15622,7 +15622,7 @@ function renderMosaico(){
     return {pcs:pcs.length,conc,and:pcs.filter(x=>x.status==='trabalhando'||x.status==='pausado').length,aguard:pcs.filter(x=>x.status==='aguardando').length,gente:vivo[p.id]||[]};
   };
   let lista=_pdvsOrdenadosProj(); const _tot=lista.length;
-  const entregues=lista.filter(p=>_pdvEntregue(p)&&!vivo[p.id]);
+  const entregues=lista.filter(p=>!vivo[p.id]&&['entregue','concluido'].includes(_pnlInfo(p,Date.now()).sit));
   if(!_mos.ent) lista=lista.filter(p=>!entregues.includes(p));
   if(b) lista=lista.filter(p=>_eqNorm([p.numero,p.cliente,p.equipamento].join(' ')).includes(b)||setoresPDV.some(x=>x.pdv_id===p.id&&_eqNorm(x.nome).includes(b))||pecasProjeto.some(x=>x.pdv_id===p.id&&_eqNorm(x.nome).includes(b)));
   const card=p=>{
@@ -15643,7 +15643,7 @@ function renderMosaico(){
   el.innerHTML=`
     <div class="mos-kpis"><div><b>${Object.keys(vivo).length}</b><span>PDVs com trabalho agora</span></div><div><b>${pessoas}</b><span>projetistas trabalhando</span></div><div><b>${pecasProjeto.filter(x=>x.status==='aguardando').length}</b><span>peças aguardando</span></div></div>
     ${agora.length?`<div class="mos-h">🟢 Trabalhando agora</div><div class="mos-grid">${agora.map(card).join('')}</div>`:''}
-    <div class="mos-h">${agora.length?'Demais PDVs':'PDVs em aberto'} <small>(${resto.length})</small>${entregues.length?`<label class="mos-ent"><input type="checkbox" ${_mos.ent?'checked':''} onchange="_mosEnt(this.checked)"> Mostrar já entregues (${entregues.length})</label>`:''}${(!isProjetista()&&cand.length)?`<a class="mos-ent" style="margin-right:14px;color:var(--blue,#0f6e8c)" onclick="pdvEncerrarLote()">✔ Encerrar PDVs antigos (${cand.length})</a>`:''}</div>
+    <div class="mos-h">${agora.length?'Demais PDVs':'PDVs em aberto'} <small>(${resto.length})</small>${entregues.length?`<label class="mos-ent"><input type="checkbox" ${_mos.ent?'checked':''} onchange="_mosEnt(this.checked)"> Mostrar concluídos/entregues (${entregues.length})</label>`:''}${(!isProjetista()&&cand.length)?`<a class="mos-ent" style="margin-right:14px;color:var(--blue,#0f6e8c)" onclick="pdvEncerrarLote()">✔ Encerrar PDVs antigos (${cand.length})</a>`:''}</div>
     <div class="mos-grid">${resto.map(card).join('')||'<div class="empty">Nenhum PDV encontrado.</div>'}</div>`;
   _pnlCarregarPend();
   if(!_mosAut) _mosAut=setInterval(async()=>{
