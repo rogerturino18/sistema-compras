@@ -1901,6 +1901,14 @@ table[style*="min-width:1606px"][style*="table-layout:fixed"] td:nth-child(4) * 
   <div class="stat-row" id="statsPV"></div>
   <div class="toolbar">
     <input type="text" id="buscaPV" placeholder="Buscar nº, cliente, vendedor..." oninput="renderPedidosVenda()" style="flex:1">
+    <select id="ordemPV" onchange="renderPedidosVenda()" title="Ordenar">
+      <option value="num_d">↕ Nº (maior → menor)</option>
+      <option value="num_a">↕ Nº (menor → maior)</option>
+      <option value="val_d">↕ Valor (maior → menor)</option>
+      <option value="val_a">↕ Valor (menor → maior)</option>
+      <option value="status">↕ Status</option>
+      <option value="data_d">↕ Data (mais recente)</option>
+    </select>
     <select id="filtroPVStatus" onchange="renderPedidosVenda()">
       <option value="">Todos os status</option>
       <option value="Orçamento">📝 Orçamento</option>
@@ -6019,7 +6027,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-29 · build 515';
+const APP_BUILD='2026-11-29 · build 516';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -19609,6 +19617,9 @@ function renderPedidosVenda(){
   let lista=[...pedidosVenda];
   if(b) lista=lista.filter(p=>(p.numero+''+p.cliente_nome+p.vendedor+'').toLowerCase().includes(b));
   if(st) lista=lista.filter(p=>p.status===st);
+  { const o=document.getElementById('ordemPV')?.value||'num_d', n=p=>parseInt(String(p.numero||'').replace(/\D/g,''))||0, v=p=>Number(p.total)||0, d=p=>new Date(p.data_inclusao||0).getTime()||0;
+    const ST=['Em Produção','Aprovado','Orçamento','Faturado','Entregue','Cancelado'], si=p=>{ const i=ST.indexOf(p.status); return i<0?99:i; };
+    lista.sort(o==='num_a'?(a,b)=>n(a)-n(b):o==='val_d'?(a,b)=>v(b)-v(a)||n(b)-n(a):o==='val_a'?(a,b)=>v(a)-v(b)||n(b)-n(a):o==='status'?(a,b)=>si(a)-si(b)||n(b)-n(a):o==='data_d'?(a,b)=>d(b)-d(a)||n(b)-n(a):(a,b)=>n(b)-n(a)); }
   if(!lista.length){tbody.innerHTML=`<tr><td colspan="9" style="text-align:center;padding:24px;color:#bdbdbd">Nenhum pedido</td></tr>`;return;}
   tbody.innerHTML=lista.map(p=>`<tr>
     <td onclick="imprimirPV('${p.id}')" title="Abrir pedido de venda" style="padding:7px 10px;font-weight:700;color:#2e7d32;cursor:pointer;text-decoration:underline;text-decoration-color:#a5d6a7;text-underline-offset:3px">Nº ${p.numero||'—'}</td>
