@@ -6019,7 +6019,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-29 · build 514';
+const APP_BUILD='2026-11-29 · build 515';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -6388,12 +6388,22 @@ async function _autoPVEmProducao(){
     if(typeof pedidosVenda==='undefined'||!pedidosVenda.length||!ordens.length) return;
     const pdvDe=new Map(pdvs.map(p=>[p.id,_pdvNumOrd(p)]));
     const comOrdem=new Set(ordens.filter(o=>o.pdv_id&&!o.excluida_em&&o.status!=='cancelada').map(o=>pdvDe.get(o.pdv_id)).filter(Boolean));
-    for(const pv of pedidosVenda){
-      if(pv.status!=='Aprovado'||_pvProdTentado.has(pv.id)) continue;
+    // Expedição manda: se todos os carregamentos do PDV já foram enviados, o pedido está Entregue.
+    let car=[]; try{ car=(await _desGet('carregamentos?select=id,pdv_id,pdv_numero,pedido_venda_id,status&limit=2000')).rows; }catch(e){ return; }
+    const envTodos=pv=>{
       const n=parseInt(String(pv.numero).replace(/\D/g,''))||0;
-      if(!n||!comOrdem.has(n)) continue;
+      const cs=car.filter(c=>c.pedido_venda_id===pv.id||(n&&(parseInt(String(c.pdv_numero||'').replace(/\D/g,''))||pdvDe.get(c.pdv_id))===n));
+      return cs.length>0&&cs.every(c=>c.status==='Enviado');
+    };
+    for(const pv of pedidosVenda){
+      if(!['Aprovado','Em Produção'].includes(pv.status)||_pvProdTentado.has(pv.id)) continue;
+      const n=parseInt(String(pv.numero).replace(/\D/g,''))||0;
+      if(!n) continue;
+      let novo=null;
+      if(envTodos(pv)) novo='Entregue'; else if(pv.status==='Aprovado'&&comOrdem.has(n)) novo='Em Produção';
+      if(!novo) continue;
       _pvProdTentado.add(pv.id);
-      try{ await api('PATCH','pedidos_venda',{status:'Em Produção'},`?id=eq.${pv.id}&select=id`); pv.status='Em Produção'; }catch(e){}
+      try{ await api('PATCH','pedidos_venda',{status:novo},`?id=eq.${pv.id}&select=id`); pv.status=novo; }catch(e){}
     }
   }catch(e){ console.warn('autoPV:',e); }
 }
