@@ -2952,6 +2952,18 @@ html body #projDesenhos thead th{position:static!important;top:auto!important}
   #tab3 .des-cd .t{font-weight:600;font-size:14px;margin-top:4px;word-break:break-word}#tab3 .des-cd .s{font-size:12.5px;color:var(--gray);margin-top:2px}
   #tab3 .des-cd .m{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}#tab3 .des-cd .m span{font-size:11px;background:#eef1f4;color:#546e7a;border-radius:10px;padding:2px 8px}
 }
+#projPainel .pnl-vivo{background:#fff;border:1px solid var(--border);border-radius:16px;padding:14px 16px;margin-bottom:14px}
+#projPainel .pnl-vivo h4{margin:0 0 10px;font-size:15px;color:var(--dark)}#projPainel .pnl-vivo h4 small{font-weight:500;color:var(--gray);font-size:12px;margin-left:6px}
+#projPainel .pnl-vg{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+#projPainel .pnl-pv{border:1px solid var(--border);border-left:5px solid #2e9e5b;border-radius:12px;padding:11px 13px;cursor:pointer;background:#f6fbf8}
+#projPainel .pnl-pv.pz{border-left-color:#f5a524;background:#fffaf0}#projPainel .pnl-pv.livre{border-left-color:#b0bec5;background:#f7f9fa;cursor:default}
+#projPainel .pnl-pn{display:flex;align-items:center;gap:8px}#projPainel .pnl-pn b{font-size:14px}
+#projPainel .pnl-pn i{width:26px;height:26px;border-radius:50%;background:#2e9e5b;color:#fff;font-style:normal;font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+#projPainel .pnl-pv.pz .pnl-pn i{background:#f5a524}#projPainel .pnl-pv.livre .pnl-pn i{background:#b0bec5}
+#projPainel .pnl-pn span{margin-left:auto;font-size:11px;font-weight:700;color:#2e7d32}#projPainel .pnl-pv.pz .pnl-pn span{color:#b36b00}
+#projPainel .pnl-pp{font-size:17px;font-weight:800;color:var(--dark);margin-top:8px}#projPainel .pnl-pp small{font-size:12px;font-weight:600;color:var(--gray)}
+#projPainel .pnl-pl{font-size:12.5px;color:var(--gray);margin-top:2px;word-break:break-word}
+#projPainel .pnl-pt{margin-top:8px;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--dark)}#projPainel .pnl-pt em{display:block;font-size:12px;font-style:normal;font-weight:600;color:#b36b00}
 #tab39 .pt-foot{position:sticky;bottom:0;padding-right:170px !important;background:rgba(255,255,255,.97);border:1px solid var(--border);border-radius:12px;padding:12px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:14px;box-shadow:0 -2px 10px rgba(0,0,0,.07)}
 </style>
   <div style="margin-bottom:16px">
@@ -6007,7 +6019,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-28 · build 508';
+const APP_BUILD='2026-11-29 · build 510';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -14817,7 +14829,7 @@ function renderEquipeProj(){
 }
 // ===== PAINEL DE PROJETOS (gráficos + cartões de PDV com prazo e horas) =====
 // Prazo = previsão de faturamento do pedido de venda de mesmo número do PDV (PV 70 ↔ PDV 70).
-const _pnl={pend:[],carr:[],pendTs:0,busy:false,so:'ativos'};
+const _pnl={pend:[],carr:[],users:[],pendTs:0,busy:false,so:'ativos'};
 const _PNL_SIT={atrasado:['Atrasado','#e53935'],risco:['Risco de atraso','#f5a524'],noprazo:['No prazo','#2e9e5b'],semprazo:['Sem previsão','#90a4ae'],concluido:['Projeto pronto','#1565c0'],expedicao:['Na expedição','#00838f'],entregue:['Entregue','#b0bec5']};
 function _pnlPV(p){
   const n=_pdvNumOrd(p); if(!n) return null;
@@ -14827,6 +14839,26 @@ function _pnlPV(p){
 }
 // PDV que já foi embora (todos os carregamentos enviados ou pedido entregue): o projetista não desenha mais nada dele.
 function _pdvEntregue(p){ try{ return _pnlInfo(p,Date.now()).sit==='entregue'; }catch(e){ return false; } }
+function _pdvsCandEncerrar(){
+  const vivos=new Set(sessoesTrab.filter(s=>s.status==='ativo'||s.status==='pausado').map(_pdvIdDaSessao));
+  return pdvs.filter(p=>{
+    if(p.ativo===false||p.encerrado||['TESTE','INDUSTRIA'].includes(String(p.numero).toUpperCase())||vivos.has(p.id)) return false;
+    const i=_pnlInfo(p,Date.now());
+    return i.sit!=='entregue'&&i.sit!=='expedicao'&&!i.pv&&i.pcs>0&&i.conc===i.pcs;
+  });
+}
+async function pdvEncerrar(id,v){
+  const p=pdvs.find(x=>x.id===id); if(!p) return;
+  if(v&&!await uiConfirm(`Encerrar o PDV ${p.numero}? Ele sai do Quadro e do Painel (pode ser reaberto em "Mostrar já entregues").`)) return;
+  try{ await api('PATCH','pdvs',{encerrado:!!v},`?id=eq.${id}`); p.encerrado=!!v; showToast(v?'PDV encerrado.':'PDV reaberto.'); renderMosaico(); if(typeof renderPainel==='function'&&_mesaModo==='painel') renderPainel(true); }
+  catch(e){ showToast('Não foi possível concluir a operação. Tente novamente.','err'); }
+}
+async function pdvEncerrarLote(){
+  const c=_pdvsCandEncerrar(); if(!c.length) return;
+  if(!await uiConfirm(`Encerrar ${c.length} PDV(s) sem pedido de venda, sem carregamento e com todas as peças concluídas?\n\n${c.map(p=>p.numero).join(', ')}`)) return;
+  try{ for(const p of c){ await api('PATCH','pdvs',{encerrado:true},`?id=eq.${p.id}`); p.encerrado=true; } showToast(`${c.length} PDV(s) encerrado(s).`); renderMosaico(); }
+  catch(e){ showToast('Não foi possível concluir a operação. Tente novamente.','err'); }
+}
 function _pdvsEmAberto(){ return _pdvsOrdenadosProj().filter(p=>!_pdvEntregue(p)||p.id===_mesaPdv); }
 const _mos={ent:false};
 function _mosEnt(v){ _mos.ent=!!v; renderMosaico(); }
@@ -14855,7 +14887,7 @@ function _pnlInfo(p,agora){
   const pv=_pnlPV(p), prazo=pv&&pv.prev_faturamento||null, dias=_pnlDias(prazo);
   const cic=_cicloPdv(p,pv,pcs.length,conc);
   // se a expedição já enviou tudo, o PDV está entregue mesmo que o status do pedido não tenha sido atualizado
-  const fechado=(!!pv&&['Entregue','Faturado','Cancelado'].includes(pv.status))||cic.exp.est==='feito';
+  const fechado=p.encerrado===true||(!!pv&&['Entregue','Faturado','Cancelado'].includes(pv.status))||cic.exp.est==='feito';
   let sit;
   if(fechado) sit='entregue'; else if(cic.exp.est==='and') sit='expedicao'; else if(pcs.length&&conc===pcs.length) sit='concluido'; else if(dias==null) sit='semprazo'; else if(dias<0) sit='atrasado'; else if(dias<=7) sit='risco'; else sit='noprazo';
   const sess=sessoesTrab.filter(s=>_pdvIdDaSessao(s)===p.id);
@@ -14880,8 +14912,8 @@ function _pnlDonut(partes,centro,sub){
 async function _pnlCarregarPend(){
   if(_pnl.busy||Date.now()-_pnl.pendTs<20000) return; _pnl.busy=true;
   try{
-    const [r,c]=await Promise.all([_desGet('proj_pendencias?select=status,tipo,responsavel_nome&status=neq.concluida&limit=1000').catch(()=>({rows:_pnl.pend})),_desGet('carregamentos?select=id,pdv_id,pdv_numero,status&limit=2000').catch(()=>({rows:_pnl.carr}))]);
-    _pnl.pend=r.rows; _pnl.carr=c.rows; _pnl.pendTs=Date.now(); if(_mesaModo==='quadro') renderMosaico(); else if(_mesaModo==='mesa'){ const f=document.activeElement; if(!(f&&f.closest&&f.closest('#projMesa')&&/INPUT|TEXTAREA|SELECT/.test(f.tagName))) renderMesa(); } else renderPainel(true);
+    const [r,c,u]=await Promise.all([_desGet('proj_pendencias?select=status,tipo,responsavel_nome&status=neq.concluida&limit=1000').catch(()=>({rows:_pnl.pend})),_desGet('carregamentos?select=id,pdv_id,pdv_numero,status&limit=2000').catch(()=>({rows:_pnl.carr})),_desGet('usuarios?select=id,nome,cargo,perfil,ativo&limit=300').catch(()=>({rows:_pnl.users}))]);
+    _pnl.pend=r.rows; _pnl.carr=c.rows; _pnl.users=u.rows; _pnl.pendTs=Date.now(); if(_mesaModo==='quadro') renderMosaico(); else if(_mesaModo==='mesa'){ const f=document.activeElement; if(!(f&&f.closest&&f.closest('#projMesa')&&/INPUT|TEXTAREA|SELECT/.test(f.tagName))) renderMesa(); } else renderPainel(true);
   }catch(e){}
   finally{ _pnl.busy=false; if(!_pnl.pendTs) _pnl.pendTs=Date.now()-10000; }
 }
@@ -14903,7 +14935,7 @@ function renderPainel(noFetch){
   const filtro=_pnl.so;
   let lista=filtro==='todos'?L.filter(x=>x.i.pcs||x.i.pv):filtro==='atencao'?ativos.filter(x=>x.i.sit==='atrasado'||x.i.sit==='risco'):ativos;
   const ordem={atrasado:0,risco:1,noprazo:2,semprazo:3,expedicao:4,concluido:5,entregue:6};
-  lista=[...lista].sort((a,b)=>ordem[a.i.sit]-ordem[b.i.sit]||String(a.i.prazo||'9999').localeCompare(String(b.i.prazo||'9999')));
+  // ordem numérica do PDV (a lista já vem ordenada por _pdvsOrdenadosProj)
   const card=({p,i})=>{
     const [rot,cor]=_PNL_SIT[i.sit], pct=i.pcs?Math.round(i.conc/i.pcs*100):0;
     const hb=i.prev?Math.min(100,i.real/i.prev*100):0, estour=i.prev&&i.real>i.prev;
@@ -14921,7 +14953,25 @@ function renderPainel(noFetch){
       ${i.gente.length?`<div class="pnl-gente">${i.gente.map(g=>`<i title="${_pEsc(g)} trabalhando agora">${_pEsc(String(g).charAt(0).toUpperCase())}</i>`).join('')}<small>trabalhando agora</small></div>`:(i.quem.length?`<div class="pnl-gente off">${i.quem.slice(0,4).map(g=>`<i title="${_pEsc(g)}">${_pEsc(String(g).charAt(0).toUpperCase())}</i>`).join('')}</div>`:'')}
     </div>`;
   };
-  el.innerHTML=`
+  // ---- Trabalhando agora (tempo real): quem está em qual PDV / peça ----
+  const abertas=sessoesTrab.filter(x=>(x.status==='ativo'||x.status==='pausado')&&!(x.peca_id&&(pecasProjeto.find(pc=>pc.id===x.peca_id)||{}).status==='concluido'));
+  const nomes=new Map(); (_pnl.users.length?_pnl.users:(_eq.usuarios||[])).filter(_eqEhProjetista).forEach(u=>nomes.set(_eqNorm(u.nome),u.nome));
+  abertas.forEach(x=>{ if(x.usuario&&!nomes.has(_eqNorm(x.usuario))) nomes.set(_eqNorm(x.usuario),x.usuario); });
+  const vivoCards=[...nomes.entries()].map(([k,nome])=>{
+    const ss=abertas.filter(x=>_eqNorm(x.usuario)===k).sort((a,b)=>String(b.iniciado_em).localeCompare(String(a.iniciado_em)))[0];
+    if(!ss) return {nome,livre:true};
+    _tickSess[ss.id]=ss; const pd=pdvs.find(x=>x.id===_pdvIdDaSessao(ss))||{};
+    return {nome,ss,pd};
+  }).sort((a,b)=>(a.livre?1:0)-(b.livre?1:0)||String(a.nome).localeCompare(String(b.nome),'pt-BR'));
+  const vivoHtml=`<div class="pnl-vivo"><h4>🟢 Trabalhando agora <small>${abertas.length} em atividade · atualiza sozinho</small></h4><div class="pnl-vg">${vivoCards.map(v=>{
+    if(v.livre) return `<div class="pnl-pv livre"><div class="pnl-pn"><i>${_pEsc(String(v.nome).charAt(0).toUpperCase())}</i><b>${_pEsc(v.nome)}</b></div><div class="pnl-pl">Sem trabalho em aberto</div></div>`;
+    const pz=v.ss.status==='pausado', den=_sessDen(v.ss)||((pecasProjeto.find(x=>x.id===v.ss.peca_id)||{}).nome)||'';
+    return `<div class="pnl-pv ${pz?'pz':'ok'}" onclick="${v.pd.id?`projAbrirPdv('${v.pd.id}')`:''}"><div class="pnl-pn"><i>${_pEsc(String(v.nome).charAt(0).toUpperCase())}</i><b>${_pEsc(v.nome)}</b><span>${pz?'⏸ pausa':'● trabalhando'}</span></div>
+      <div class="pnl-pp">${_pEsc(v.pd.numero||'PDV')}${v.pd.cliente?` <small>${_pEsc(v.pd.cliente)}</small>`:''}</div>
+      <div class="pnl-pl">${_pEsc(den||v.ss.equipamento||v.pd.equipamento||'')}</div>
+      <div class="pnl-pt"><span data-tick="net" data-sid="${v.ss.id}">${_eqHMS(_sessNetSec(v.ss,agora))}</span>${pz?` <em>${_pEsc(v.ss.motivo_pausa||'pausa')} · <span data-tick="pausa" data-ini="${_pEsc(v.ss.pausado_em||'')}">00:00:00</span></em>`:''}</div></div>`;
+  }).join('')||'<div class="pnl-vz">Nenhum projetista cadastrado.</div>'}</div></div>`;
+  el.innerHTML=vivoHtml+`
     <div class="pnl-kpis"><div><b>${ativos.length}</b><span>PDVs em andamento</span></div><div class="k-r"><b>${cont('atrasado')}</b><span>atrasados</span></div><div class="k-a"><b>${cont('risco')}</b><span>risco (≤ 7 dias)</span></div><div><b>${new Set(sessoesTrab.filter(s=>s.status==='ativo').map(s=>_eqNorm(s.usuario))).size}</b><span>projetistas trabalhando</span></div><div><b>${pessoas.reduce((t,x)=>t+x[1],0).toFixed(1)}h</b><span>horas na semana</span></div></div>
     <div class="pnl-fun"><h4>Etapas com trabalho em aberto <small style="font-weight:500;color:var(--gray)">(um PDV pode estar em mais de uma etapa)</small></h4><div>${_CIC.filter(([k])=>k!=='ped').map(([k,l])=>{ const q=ativos.filter(x=>x.i.cic[k].est==='and'||x.i.cic[k].est==='ini'); return `<div class="${q.length?'on':''}"><b>${q.length}</b><span>${l}</span><small>${q.slice(0,6).map(x=>_pEsc(String(x.p.numero).replace(/^PDV\s*/i,''))).join(', ')}${q.length>6?'…':''}</small></div>`; }).join('<em>›</em>')}</div></div>
     <div class="pnl-graf">
@@ -14933,11 +14983,12 @@ function renderPainel(noFetch){
     <div class="pnl-filtro"><h4>PDVs</h4><div><button class="${filtro==='ativos'?'on':''}" onclick="pnlFiltro('ativos')">Em andamento</button><button class="${filtro==='atencao'?'on':''}" onclick="pnlFiltro('atencao')">⚠️ Atenção</button><button class="${filtro==='todos'?'on':''}" onclick="pnlFiltro('todos')">Todos</button></div></div>
     <div class="pnl-grid">${lista.map(card).join('')||'<div class="empty">Nenhum PDV nesta visão.</div>'}</div>
     <div class="pnl-nota">Ciclo: Projeto = peças concluídas · Material = itens da lista comprados · Produção = ordens concluídas · Expedição = carregamentos enviados. Segue a Expedição: PDV com carregamento ainda não enviado aparece como “Na expedição” (não conta como atrasado do projeto) e, quando todos os carregamentos foram enviados, conta como entregue mesmo que o pedido não tenha sido atualizado. Prazo = previsão de faturamento do pedido de venda de mesmo número. “Em andamento” = PDV com pedido ainda não entregue ou peças cadastradas. Horas = tempo líquido (sem pausas) registrado na Minha mesa.</div>`;
+  _tickIniciar();
   if(!noFetch) _pnlCarregarPend();
   if(!_pnl.aut) _pnl.aut=setInterval(async()=>{
     if(_mesaModo!=='painel'||!document.getElementById('tab3')?.classList.contains('active')||document.hidden) return;
-    try{ const rs=await api('GET','sessoes_trabalho','','?order=iniciado_em.desc&limit=200'); rs.forEach(_mesaMesclar); _pnl.pendTs=0; renderPainel(); }catch(e){}
-  },15000);
+    try{ const rs=await api('GET','sessoes_trabalho','','?order=iniciado_em.desc&limit=200'); rs.forEach(_mesaMesclar); renderPainel(); }catch(e){}
+  },5000);
 }
 async function pnlPrevistas(id){
   const p=pdvs.find(x=>x.id===id); if(!p) return;
@@ -15578,7 +15629,7 @@ function renderMosaico(){
     const i=info(p), tem=i.gente.length, pz=tem&&i.gente.every(g=>g.status==='pausado');
     const pc=i.pcs?Math.round(i.conc/i.pcs*100):0;
     return `<div class="mos-card ${tem?(pz?'pz':'ok'):''}" onclick="projAbrirPdv('${p.id}')">
-      <div class="mos-top"><b>${_pEsc(p.numero||'—')}</b><span>${i.pcs?`${i.conc}/${i.pcs} peças`:'sem peças'}${(!i.pcs&&!isProjetista())?` <a class="mos-del" title="Excluir este PDV (sem peças)" onclick="event.stopPropagation();deletarPDV('${p.id}')">🗑</a>`:''}</span></div>
+      <div class="mos-top"><b>${_pEsc(p.numero||'—')}</b>${p.encerrado&&!isProjetista()?` <a class="mos-del" title="Reabrir este PDV" onclick="event.stopPropagation();pdvEncerrar('${p.id}',false)">↩</a>`:''}<span>${i.pcs?`${i.conc}/${i.pcs} peças`:'sem peças'}${!isProjetista()?` <a class="mos-del" title="Encerrar: este PDV já foi embora" onclick="event.stopPropagation();pdvEncerrar('${p.id}',true)">✔</a>`:''}${(!i.pcs&&!isProjetista())?` <a class="mos-del" title="Excluir este PDV (sem peças)" onclick="event.stopPropagation();deletarPDV('${p.id}')">🗑</a>`:''}</span></div>
       <div class="mos-cli">${_pEsc(p.cliente||'')}</div><div class="mos-eqp">${_pEsc(p.equipamento||'')}</div>
       ${_pnlChip(p)}
       ${i.pcs?`<div class="mos-bar"><i style="width:${pc}%"></i></div>`:''}
@@ -15586,12 +15637,13 @@ function renderMosaico(){
       ${tem?`<div class="mos-pro">${i.gente.map(g=>`<span class="mos-chip ${g.status==='pausado'?'pz':'ok'}" title="${_pEsc(_sessDen(g)||'')}"><i>${_pEsc(String(g.usuario||'?').charAt(0).toUpperCase())}</i>${_pEsc(String(g.usuario||'').split(' ')[0])}${g.status==='pausado'?' ⏸':''}</span>`).join('')}</div>`:''}
     </div>`;
   };
+  const cand=_pdvsCandEncerrar();
   const agora=lista.filter(p=>vivo[p.id]), resto=lista.filter(p=>!vivo[p.id]);
   const pessoas=new Set(Object.values(vivo).flat().filter(s=>s.status==='ativo').map(s=>_eqNorm(s.usuario))).size;
   el.innerHTML=`
     <div class="mos-kpis"><div><b>${Object.keys(vivo).length}</b><span>PDVs com trabalho agora</span></div><div><b>${pessoas}</b><span>projetistas trabalhando</span></div><div><b>${pecasProjeto.filter(x=>x.status==='aguardando').length}</b><span>peças aguardando</span></div></div>
     ${agora.length?`<div class="mos-h">🟢 Trabalhando agora</div><div class="mos-grid">${agora.map(card).join('')}</div>`:''}
-    <div class="mos-h">${agora.length?'Demais PDVs':'PDVs em aberto'} <small>(${resto.length})</small>${entregues.length?`<label class="mos-ent"><input type="checkbox" ${_mos.ent?'checked':''} onchange="_mosEnt(this.checked)"> Mostrar já entregues (${entregues.length})</label>`:''}</div>
+    <div class="mos-h">${agora.length?'Demais PDVs':'PDVs em aberto'} <small>(${resto.length})</small>${entregues.length?`<label class="mos-ent"><input type="checkbox" ${_mos.ent?'checked':''} onchange="_mosEnt(this.checked)"> Mostrar já entregues (${entregues.length})</label>`:''}${(!isProjetista()&&cand.length)?`<a class="mos-ent" style="margin-right:14px;color:var(--blue,#0f6e8c)" onclick="pdvEncerrarLote()">✔ Encerrar PDVs antigos (${cand.length})</a>`:''}</div>
     <div class="mos-grid">${resto.map(card).join('')||'<div class="empty">Nenhum PDV encontrado.</div>'}</div>`;
   _pnlCarregarPend();
   if(!_mosAut) _mosAut=setInterval(async()=>{
