@@ -1102,7 +1102,8 @@ table[style*="min-width:1606px"][style*="table-layout:fixed"] td:nth-child(4) * 
   <div class="user-menu-item" id="menuBtnFx" onclick="slFx.alterna()">✨ Animações: ligadas</div>
   <div class="user-menu-item" id="menuBtnUsuarios" onclick="abrirGestaoUsuarios()" style="display:none">👥 Gestão de Usuários</div>
     <div class="user-menu-item" onclick="abrirDiagnostico()">🩺 Diagnóstico do sistema</div>
-  <div class="user-menu-item" id="menuBtnBackup" onclick="backupCompleto(true)" style="display:none">💾 Baixar backup completo</div>
+  <div class="user-menu-item" id="menuBtnBackup" onclick="backupCompleto(true)" style="display:none">💾 Fazer backup agora</div>
+  <div class="user-menu-item" id="menuBtnBackupPasta" onclick="backupEscolherPasta()" style="display:none">📁 Pasta do backup: não definida</div>
   <div class="user-menu-item danger" onclick="fazerLogout()">🚪 Sair</div>
   <div style="padding:8px 14px;font-size:10px;color:#b0bec5;border-top:1px solid #eee;text-align:center" id="appVersaoLabel">versão —</div>
 </div>
@@ -6186,7 +6187,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-29 · build 530';
+const APP_BUILD='2026-11-29 · build 531';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -12010,9 +12011,46 @@ const _BKP_TABELAS={
   lixeira_estrutura:'*'
 };
 let _bkpRodando=false;
+function _bkpIdb(){ return new Promise((res,rej)=>{ const r=indexedDB.open('sl_backup',1); r.onupgradeneeded=()=>r.result.createObjectStore('kv'); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }); }
+async function _bkpIdbGet(k){ const db=await _bkpIdb(); return new Promise((res,rej)=>{ const q=db.transaction('kv').objectStore('kv').get(k); q.onsuccess=()=>res(q.result); q.onerror=()=>rej(q.error); }); }
+async function _bkpIdbSet(k,v){ const db=await _bkpIdb(); return new Promise((res,rej)=>{ const t=db.transaction('kv','readwrite'); t.objectStore('kv').put(v,k); t.oncomplete=()=>res(); t.onerror=()=>rej(t.error); }); }
+async function _bkpRotuloPasta(){ try{ const h=await _bkpIdbGet('pasta'); const b=document.getElementById('menuBtnBackupPasta'); if(b) b.textContent='📁 Pasta do backup: '+(h?h.name:'não definida'); }catch(e){} }
+async function backupEscolherPasta(){
+  if(!window.showDirectoryPicker){ uiAlert('Este navegador não deixa escolher uma pasta. Use o Google Chrome ou o Edge.'); return; }
+  try{
+    const h=await window.showDirectoryPicker({id:'sl-backup',mode:'readwrite'});
+    await _bkpIdbSet('pasta',h); await _bkpRotuloPasta();
+    showToast('📁 Pasta do backup definida: '+h.name);
+    backupCompleto(true);
+  }catch(e){ if(e&&e.name!=='AbortError'){ console.warn(e); uiAlert('Não foi possível usar essa pasta. Escolha uma subpasta, por exemplo Documentos › Backup SL Óleos (o Chrome não aceita Downloads, Documentos ou Desktop diretamente).'); } }
+}
+// Define onde gravar ANTES de buscar os dados (a permissão do navegador precisa de um clique recente).
+async function _bkpDestino(manual){
+  let h=null; try{ h=await _bkpIdbGet('pasta'); }catch(e){}
+  if(!h) return null;
+  try{
+    let p=await h.queryPermission({mode:'readwrite'});
+    if(p!=='granted'){
+      const ok=manual||await uiConfirm('Backup diário: permitir que o sistema grave o backup na pasta "'+h.name+'"?');
+      if(!ok) return null;
+      p=await h.requestPermission({mode:'readwrite'});
+    }
+    return p==='granted'?h:null;
+  }catch(e){ console.warn('pasta do backup:',e); return null; }
+}
+async function _bkpGravar(h,blob,nome){
+  if(h){
+    try{ const fh=await h.getFileHandle(nome,{create:true}); const w=await fh.createWritable(); await w.write(blob); await w.close(); return 'pasta "'+h.name+'"'; }
+    catch(e){ console.warn('gravar na pasta falhou, baixando:',e); }
+  }
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=nome; document.body.appendChild(a); a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },4000);
+  return 'pasta Downloads';
+}
 async function backupCompleto(manual){
   if(_bkpRodando) return; _bkpRodando=true;
   try{
+    const destino=await _bkpDestino(manual);
     if(manual) showToast('💾 Gerando backup… aguarde alguns segundos.');
     const out={gerado_em:new Date().toISOString(),build:(typeof APP_BUILD!=='undefined'?APP_BUILD:''),gerado_por:(usuarioLogado&&usuarioLogado.nome)||'',tabelas:{}};
     for(const t of Object.keys(_BKP_TABELAS)){
@@ -12025,17 +12063,16 @@ async function backupCompleto(manual){
     }
     const hoje=new Date().toLocaleDateString('sv-SE');
     const blob=new Blob([JSON.stringify(out)],{type:'application/json'});
-    const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`backup-sl-oleos-${hoje}.json`; document.body.appendChild(a); a.click();
-    setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },4000);
+    const onde=await _bkpGravar(destino,blob,`backup-sl-oleos-${hoje}.json`);
     try{ localStorage.setItem('sl_backup_dia',hoje); }catch(e){}
-    showToast(`💾 Backup salvo na pasta Downloads (backup-sl-oleos-${hoje}.json)`,'ok',6000);
+    showToast(`💾 Backup salvo na ${onde} (backup-sl-oleos-${hoje}.json)`,'ok',6000);
   }catch(e){ console.error('backup:',e); showToast('Não foi possível gerar o backup agora.','err'); }
   finally{ _bkpRodando=false; }
 }
 function _backupDiarioAuto(){
   try{
     if(!isAprovador()) return;
-    const b=document.getElementById('menuBtnBackup'); if(b) b.style.display='';
+    const b=document.getElementById('menuBtnBackup'); if(b) b.style.display=''; const b2=document.getElementById('menuBtnBackupPasta'); if(b2) b2.style.display=''; _bkpRotuloPasta();
     const hoje=new Date().toLocaleDateString('sv-SE');
     if(localStorage.getItem('sl_backup_dia')===hoje) return;
     setTimeout(()=>backupCompleto(false),25000);
