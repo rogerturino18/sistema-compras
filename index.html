@@ -6208,7 +6208,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-29 · build 534';
+const APP_BUILD='2026-11-29 · build 535';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -10757,11 +10757,11 @@ function _fdsNoPeriodo(inicio, fim){
   for(let guard=0; dia<fim && guard<400; guard++){
     const dow=dia.getDay();
     const fer=(dow!==0&&dow!==6)?_feriadoDe(dia):null;
-    if(dow===6 || fer){ // sábado ou feriado em dia de semana (domingo nunca trabalha)
+    if(dow===6 || dow===0 || fer){ // sábado, domingo ou feriado: só contam como hora extra, se marcados
       const ini=Math.max(0, dia.toDateString()===inicio.toDateString()? inicio.getHours()*60+inicio.getMinutes():0);
       const fimMin=dia.toDateString()===fim.toDateString()? fim.getHours()*60+fim.getMinutes():24*60;
       const clip=(x,y)=>Math.max(0,Math.min(fimMin,y)-Math.max(ini,x));
-      // sábado: só até o meio-dia (07:00–12:00); feriado: turno inteiro. Sempre recortado pelo início/fim informados
+      // sábado: só até o meio-dia (07:00–12:00); domingo e feriado: turno inteiro. Sempre recortado pelo início/fim informados
       const m=dow===6 ? clip(TURNO_MANHA_INI,TURNO_MANHA_FIM) : clip(TURNO_MANHA_INI,TURNO_MANHA_FIM)+clip(TURNO_TARDE_INI,TURNO_TARDE_FIM);
       const dd=`${String(dia.getDate()).padStart(2,'0')}/${String(dia.getMonth()+1).padStart(2,'0')}`;
       lista.push({key:_chaveDia(dia), rotulo:fer?`Feriado ${dd}`:`${DIAS[dow]} ${dd}`, feriado:fer?fer.nome:null, minPadrao:m,
@@ -10785,8 +10785,8 @@ function _renderFDS(tela, boxId, inicio, fim, aoMudar){
   if(!lista.length){ box.innerHTML=''; return; }
   lista.forEach(x=>{ if(!st[x.key]) st[x.key]={on:x.tipo==='digitado',min:x.minPadrao,decidido:x.tipo==='digitado'}; });
   box.innerHTML=`<div style="margin-top:8px;border:1px dashed #1565c0;border-radius:10px;padding:10px;background:#f3f8ff">
-    <div style="font-size:12px;font-weight:700;color:#1565c0;margin-bottom:2px">📅 Sábado / feriado no período</div>
-    <div style="font-size:11px;color:#546e7a;margin-bottom:6px">Sábado (até 12:00) e feriado só contam como hora extra. Se a data informada é um sábado ou feriado, já vem marcado; se o período apenas passa por ele, o sistema pergunta ao salvar.</div>
+    <div style="font-size:12px;font-weight:700;color:#1565c0;margin-bottom:2px">📅 Sábado / domingo / feriado no período</div>
+    <div style="font-size:11px;color:#546e7a;margin-bottom:6px">Sábado (até 12:00), domingo e feriado só contam como hora extra. Se a data informada é um sábado, domingo ou feriado, já vem marcado; se o período apenas passa por ele, o sistema pergunta ao salvar.</div>
     ${lista.map(x=>`<div style="display:flex;align-items:center;gap:8px;margin-bottom:5px">
       <input type="checkbox" ${st[x.key].on?'checked':''} onchange="_fdsEstado['${tela}']['${x.key}'].on=this.checked;_fdsEstado['${tela}']['${x.key}'].decidido=true;${aoMudar}" style="width:18px;height:18px;flex:none;padding:0;margin:0;cursor:pointer">
       <span style="min-width:92px;font-size:13px;font-weight:600" title="${x.feriado||''}">${x.rotulo}</span>
@@ -10803,10 +10803,10 @@ async function _confirmarSabadosMeio(tela, inicio, fim){
     if(!st[x.key]) st[x.key]={on:x.tipo==='digitado',min:x.minPadrao,decidido:x.tipo==='digitado'};
     if(x.tipo==='meio' && !st[x.key].decidido){
       const h=Math.floor(x.minPadrao/60), m=x.minPadrao%60;
-      const dd=x.rotulo.split(' ')[1], hh=`${h}h${m?String(m).padStart(2,'0'):''}`;
+      const dd=x.rotulo.split(' ')[1], hh=`${h}h${m?String(m).padStart(2,'0'):''}`, domingo=x.rotulo.startsWith('Dom');
       const sim=await uiConfirm(x.feriado
         ?`O operador trabalhou no feriado ${dd} (${x.feriado})?\n\nO período informado passa por esse feriado. Se sim, serão contados até ${hh} (turno inteiro) como hora extra.`
-        :`O operador trabalhou no sábado ${dd}?\n\nO período informado passa por esse sábado. Se sim, serão contados até ${hh} (07:00 às 12:00) como hora extra.`,
+        :(domingo?`O operador trabalhou no domingo ${dd}?\n\nO período informado passa por esse domingo. Se sim, serão contados até ${hh} (turno inteiro) como hora extra.`:`O operador trabalhou no sábado ${dd}?\n\nO período informado passa por esse sábado. Se sim, serão contados até ${hh} (07:00 às 12:00) como hora extra.`),
         {tipo:'pergunta',okTxt:'Sim, trabalhou',cancelTxt:'Não trabalhou'});
       st[x.key].on=!!sim; st[x.key].min=x.minPadrao; st[x.key].decidido=true;
     }
@@ -10885,7 +10885,7 @@ function calcularHorasUteis(inicio, fim, extras){
   const m=total%60;
   const texto=`${String(h).padStart(2,'0')}h ${String(m).padStart(2,'0')}min`;
   let detalhe=diasContados>1?`${diasContados} dias úteis · ${util} minutos úteis`:`${util} minutos úteis`;
-  if(extraTotal) detalhe+=` + ${extraTotal} min de hora extra (sábado)`;
+  if(extraTotal) detalhe+=` + ${extraTotal} min de hora extra (sáb/dom/feriado)`;
   return {minutos:total, texto, detalhe};
 }
 
