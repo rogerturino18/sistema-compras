@@ -1102,6 +1102,7 @@ table[style*="min-width:1606px"][style*="table-layout:fixed"] td:nth-child(4) * 
   <div class="user-menu-item" id="menuBtnFx" onclick="slFx.alterna()">✨ Animações: ligadas</div>
   <div class="user-menu-item" id="menuBtnUsuarios" onclick="abrirGestaoUsuarios()" style="display:none">👥 Gestão de Usuários</div>
     <div class="user-menu-item" onclick="abrirDiagnostico()">🩺 Diagnóstico do sistema</div>
+  <div class="user-menu-item" id="menuBtnBackup" onclick="backupCompleto(true)" style="display:none">💾 Baixar backup completo</div>
   <div class="user-menu-item danger" onclick="fazerLogout()">🚪 Sair</div>
   <div style="padding:8px 14px;font-size:10px;color:#b0bec5;border-top:1px solid #eee;text-align:center" id="appVersaoLabel">versão —</div>
 </div>
@@ -6185,7 +6186,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-29 · build 529';
+const APP_BUILD='2026-11-29 · build 530';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -6659,6 +6660,7 @@ async function loadAll(silencioso, tabelas){
     }
     if(!_loadAllFalhas.length && typeof _autoReligarMinimosOrfaos==='function') _autoReligarMinimosOrfaos();
     if(!_loadAllFalhas.length) _autoPVEmProducao();
+    if(!silencioso && !window._bkpAgendado){ window._bkpAgendado=true; _backupDiarioAuto(); }
     if(!_feriadosExtrasOk) carregarFeriadosExtras();
     _iniciarRealtime(); // só faz algo na 1ª vez — depois fica escutando sozinho
     const _tRend0=performance.now();
@@ -11998,6 +12000,47 @@ async function salvarDesenhoRecebido(){
   }
 }
 
+// ---------- Backup completo em arquivo (salvo no computador) ----------
+const _BKP_TABELAS={
+  desenhos_recebidos:'*',montagens_recebidas:'*',itens_desenho_recebido:'*',pdvs:'*',setores_pdv:'*',pecas_projeto:'*',produtos_pdv:'*',
+  ordens_producao:'id,numero,produto_id,pdv_id,descricao,desenho,material,quantidade,dt_abertura,criado_por,created_at,peso,terceirizado_nome,terceirizado_data,terceirizado_obs,terceirizado_retorno,terceirizado_prazo,status,concluido_por,concluido_em,observacao,excluida_em,peso_pronto,qtd_comprada,qtd_estoque,compra_nf_numero,compra_fornecedor,compra_nf_data,compra_valor_unit,compra_nfe_id,estoque_item_id,estoque_mov_id,compra_nfs',
+  itens:'id,pdv,cliente,equipamento,desenho,qtd,und,descritivo,material,espessura,medida1,medida2,descricao_peca,fornecedor,valor_unitario,peso,dt_compra,comprado,created_at,editado_por,editado_em,descricao_item,origem_projeto,num_pedido_compra,categoria',
+  compras_internas:'*',pedidos_venda:'*',carregamentos:'*',clientes:'*',fornecedores:'*',estoque_itens:'*',sessoes_trabalho:'*',desenhos:'*',
+  proj_direcionamentos:'id,pdv_id,setor_id,tipo,titulo,texto,ordem,projetista_id,projetista_nome,status,prazo,visto_em,iniciado_em,feito_em,obs_feito,conferido_em,obs_conferencia,tem_img,criado_por_id,criado_por,created_at,updated_at',
+  lixeira_estrutura:'*'
+};
+let _bkpRodando=false;
+async function backupCompleto(manual){
+  if(_bkpRodando) return; _bkpRodando=true;
+  try{
+    if(manual) showToast('💾 Gerando backup… aguarde alguns segundos.');
+    const out={gerado_em:new Date().toISOString(),build:(typeof APP_BUILD!=='undefined'?APP_BUILD:''),gerado_por:(usuarioLogado&&usuarioLogado.nome)||'',tabelas:{}};
+    for(const t of Object.keys(_BKP_TABELAS)){
+      const linhas=[]; let off=0;
+      for(;;){
+        const r=await api('GET',t,'',`?select=${_BKP_TABELAS[t]}&order=id.asc&limit=1000&offset=${off}`);
+        linhas.push(...r); if(r.length<1000) break; off+=1000; if(off>200000) break;
+      }
+      out.tabelas[t]=linhas;
+    }
+    const hoje=new Date().toLocaleDateString('sv-SE');
+    const blob=new Blob([JSON.stringify(out)],{type:'application/json'});
+    const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`backup-sl-oleos-${hoje}.json`; document.body.appendChild(a); a.click();
+    setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },4000);
+    try{ localStorage.setItem('sl_backup_dia',hoje); }catch(e){}
+    showToast(`💾 Backup salvo na pasta Downloads (backup-sl-oleos-${hoje}.json)`,'ok',6000);
+  }catch(e){ console.error('backup:',e); showToast('Não foi possível gerar o backup agora.','err'); }
+  finally{ _bkpRodando=false; }
+}
+function _backupDiarioAuto(){
+  try{
+    if(!isAprovador()) return;
+    const b=document.getElementById('menuBtnBackup'); if(b) b.style.display='';
+    const hoje=new Date().toLocaleDateString('sv-SE');
+    if(localStorage.getItem('sl_backup_dia')===hoje) return;
+    setTimeout(()=>backupCompleto(false),25000);
+  }catch(e){}
+}
 // ---------- Lixeira: cópia de segurança da estrutura antes de excluir/salvar ----------
 async function _lixSnapshot(desenhoId, motivo){
   const d=desenhosRecebidos.find(x=>x.id===desenhoId); if(!d) return;
@@ -12043,6 +12086,7 @@ async function lixRestaurar(id){
   }catch(e){ console.error(e); showToast('Não foi possível restaurar.','err'); }
 }
 async function deletarDesenhoRecebido(id){
+  if(!isAprovador()){ showToast('Somente administradores podem excluir um equipamento inteiro.','err',5000); return; }
   const dEq=desenhosRecebidos.find(x=>x.id===id)||{}, pEq=pdvs.find(x=>x.id===dEq.pdv_id)||{};
   const num=String(pEq.numero||'').replace(/\D/g,'');
   const resp=await uiPrompt(`Excluir o equipamento "${dEq.nome_equipamento||''}" do ${pEq.numero||'PDV'} e TODA a estrutura dele (montagens e itens)?\n\nPara confirmar, digite o número do PDV (${num||'—'}). Uma cópia vai para a Lixeira.`,'');
