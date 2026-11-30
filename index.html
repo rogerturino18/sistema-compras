@@ -6208,7 +6208,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-29 · build 535';
+const APP_BUILD='2026-11-29 · build 536';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -12037,7 +12037,7 @@ function orgIniciar(id){
   const p=pdvs.find(x=>x.id===d.pdv_id)||{};
   const rotulo=`${p.numero||'PDV'} — ${d.nome_equipamento||'Equipamento'}`;
   if(_org.id===id){ _org.nos=_coletarArvoreDoEquipamento(id); _org.rotulo=rotulo; }
-  else _org={id,nos:_coletarArvoreDoEquipamento(id),aberto:new Set(),zoom:1,auto:true,rotulo};
+  else { _org={id,nos:_coletarArvoreDoEquipamento(id),aberto:new Set(),zoom:1,auto:true,rotulo}; if(!_org.nos.some(n=>n.tipo==='montagem')) _org.aberto.add('root'); }
   orgRender();
 }
 function orgTog(id){ if(_org.aberto.has(id)) _org.aberto.delete(id); else _org.aberto.add(id); orgRender(true); }
@@ -12078,7 +12078,7 @@ function orgRender(manterRolagem){
     const aberto=_org.aberto.has(n.id);
     const nome=isRoot?_org.rotulo:(_nomeNo(n)||'Montagem sem nome'), cod=isRoot?'':(n.numero_desenho||'');
     const caixa=`<div class="onode ${isRoot?'root':'mont'}" onclick="${f.length?`orgTog('${n.id}')`:''}" ondblclick="orgEditar('${n.id}')" title="${f.length?'Clique: abrir/fechar peças · ':''}duplo clique: editar">${_pEsc(nome)}<small>${_pEsc(cod)}${(!isRoot&&n.quantidade&&Number(n.quantidade)!==1)?' · ×'+_pEsc(String(n.quantidade)):''}</small>${f.length?`<small>${aberto?'▾':'▸'} ${f.length} peça${f.length>1?'s':''} diretas</small>`:''}${tot.length?`<div class="obar"><i style="width:${pc}%"></i></div><small>${ok}/${tot.length} prontas</small>`:''}</div>`;
-    return `<li>${caixa}${(f.length&&aberto)?`<div class="ostack">${ordenar(f).map(caixaItem).join('')}</div>`:''}${subs.length?(subs.length>ORG_POR_LINHA?(()=>{ const nl=Math.ceil(subs.length/ORG_POR_LINHA), pl=Math.ceil(subs.length/nl); let h='<div class="orgrows">'; for(let i=0;i<subs.length;i+=pl) h+='<ul>'+subs.slice(i,i+pl).map(noHtml).join('')+'</ul>'; return h+'</div>'; })():`<ul>${subs.map(noHtml).join('')}</ul>`):''}</li>`;
+    return `<li>${caixa}${(f.length&&aberto)?(()=>{ const cols=Math.ceil(f.length/8), rows=Math.ceil(f.length/cols); return `<div class="ostack"${f.length>8?` style="display:grid;grid-template-rows:repeat(${rows},auto);grid-auto-flow:column;grid-auto-columns:max-content;gap:4px 8px;align-items:stretch"`:''}>${ordenar(f).map(caixaItem).join('')}</div>`; })():''}${subs.length?(subs.length>ORG_POR_LINHA?(()=>{ const nl=Math.ceil(subs.length/ORG_POR_LINHA), pl=Math.ceil(subs.length/nl); let h='<div class="orgrows">'; for(let i=0;i<subs.length;i+=pl) h+='<ul>'+subs.slice(i,i+pl).map(noHtml).join('')+'</ul>'; return h+'</div>'; })():`<ul>${subs.map(noHtml).join('')}</ul>`):''}</li>`;
   }
   const raiz={id:'root',tipo:'montagem'}; porPai.root=porPai.root||[];
   el.innerHTML=`<div class="org" style="width:max-content;margin:0 auto"><ul style="justify-content:center">${noHtml(raiz)}</ul></div>`;
