@@ -2952,8 +2952,12 @@ html body #projDesenhos thead th{position:static!important;top:auto!important}
 .ostack{margin:6px 0 0;padding-left:12px;border-left:2px solid #90a4ae;display:flex;flex-direction:column;gap:4px;align-items:stretch;text-align:left}
 .oitem{background:#fff;border:1px solid #cfd8dc;border-left:5px solid #b0bec5;border-radius:6px;padding:4px 8px;font-size:11px;max-width:230px;min-width:170px;cursor:default}
 .oitem b{display:block;font-size:11.5px;color:#263238}.oitem span{color:#78909c}
+.oitem.sem{background:#ef6c00;border-color:#e65100;border-left-color:#bf360c;cursor:pointer;animation:orgPisca 1.6s ease-in-out infinite}.oitem.sem b,.oitem.sem span{color:#fff}
+.oitem.comnovo{background:#8e24aa;border-color:#6a1b9a;border-left-color:#4a148c;cursor:pointer}.oitem.comnovo b,.oitem.comnovo span{color:#fff}
+.oflag{display:block;font-style:normal;font-size:10px;font-weight:800;color:#fff;background:rgba(0,0,0,.22);border-radius:4px;padding:1px 5px;margin-bottom:2px;width:max-content}
+@keyframes orgPisca{50%{box-shadow:0 0 0 3px rgba(239,108,0,.35)}}
 .oitem.ok{border-left-color:#2e7d32}.oitem.and{border-left-color:#e08a00}.oitem.ag{border-left-color:#78909c}.oitem.sem{border-left-color:#1e88e5}.oitem.com{border-left-color:#8e24aa}
-.org-lg{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 3px 0 8px;vertical-align:middle;background:#b0bec5}.org-lg.ok{background:#2e7d32}.org-lg.and{background:#e08a00}.org-lg.sem{background:#1e88e5}.org-lg.com{background:#8e24aa}
+.org-lg{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 3px 0 8px;vertical-align:middle;background:#b0bec5}.org-lg.ok{background:#2e7d32}.org-lg.and{background:#e08a00}.org-lg.sem{background:#ef6c00}.org-lg.com{background:#8e24aa}
 /* ----- Chat estilo MSN ----- */
 #msnDock{position:fixed;right:20px;bottom:0;z-index:45;display:flex;flex-direction:row-reverse;align-items:flex-end;gap:10px;pointer-events:none}
 #msnDock>*{pointer-events:auto}
@@ -6208,7 +6212,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-29 · build 536';
+const APP_BUILD='2026-11-29 · build 537';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -12027,7 +12031,7 @@ const ORG_POR_LINHA=10;
 let _org={id:null,nos:[],aberto:new Set(),zoom:1};
 function _orgFolha(n,porPai){ return n.tipo==='item' && !(porPai[n.id]&&porPai[n.id].length); }
 function _orgStatusItem(n){
-  if((n.item_tipo||n.tipo_item)==='comercial') return 'com';
+  if((n.item_tipo||n.tipo_item)==='comercial'||(n.item_tipo||n.tipo_item)==='materia_prima') return n.item_compra_id?'com':'comnovo';
   const o=n.ordem_id?ordens.find(x=>x.id===n.ordem_id):null;
   if(!o) return 'sem'; if(o.status==='concluido') return 'ok'; if(o.status==='aguardando') return 'ag'; return 'and';
 }
@@ -12039,6 +12043,18 @@ function orgIniciar(id){
   if(_org.id===id){ _org.nos=_coletarArvoreDoEquipamento(id); _org.rotulo=rotulo; }
   else { _org={id,nos:_coletarArvoreDoEquipamento(id),aberto:new Set(),zoom:1,auto:true,rotulo}; if(!_org.nos.some(n=>n.tipo==='montagem')) _org.aberto.add('root'); }
   orgRender();
+}
+async function orgPedirMontagem(id){
+  const m=montagensRecebidas.find(x=>x.id===id); if(!m) return;
+  if(await uiConfirm(`Abrir a Ordem de Produção da montagem "${m.nome_montagem||'sem nome'}"?`,{tipo:'pergunta',okTxt:'Sim, abrir OP',cancelTxt:'Agora não'})) criarOPdaMontagem(id);
+}
+async function orgPedirAcao(id){
+  const it=itensDesenhoRecebido.find(i=>i.id===id); if(!it) return;
+  const comercial=(it.tipo==='comercial'||it.tipo==='materia_prima');
+  const nome=(it.denominacao||'peça')+(it.desenho_peca?' ('+it.desenho_peca+')':'');
+  const ok=await uiConfirm(comercial?`Lançar "${nome}" na Lista de Compras?`:`Abrir a Ordem de Produção de "${nome}"?`,{tipo:'pergunta',okTxt:comercial?'Sim, lançar':'Sim, abrir OP',cancelTxt:'Agora não'});
+  if(!ok) return;
+  if(comercial) adicionarItemAListaCompras(id); else criarOPdoItemDesenho(id);
 }
 function orgTog(id){ if(_org.aberto.has(id)) _org.aberto.delete(id); else _org.aberto.add(id); orgRender(true); }
 function orgTudo(abrir){ _org.aberto=new Set(); if(abrir){ _org.nos.forEach(n=>_org.aberto.add(n.id)); _org.aberto.add('root'); } orgRender(true); }
@@ -12071,13 +12087,13 @@ function orgRender(manterRolagem){
   const folhasDe=n=>(porPai[n.id]||[]).filter(c=>_orgFolha(c,porPai));
   const subDe=n=>(porPai[n.id]||[]).filter(c=>!_orgFolha(c,porPai));
   const todasFolhas=n=>{ let r=folhasDe(n); subDe(n).forEach(s=>{ r=r.concat(todasFolhas(s)); }); return r; };
-  const caixaItem=c=>`<div class="oitem ${_orgStatusItem(c)}" ondblclick="orgEditar('${c.id}')" title="Duplo clique para editar"><b>${_pEsc(_nomeNo(c)||'Sem nome')}</b><span>${_pEsc(c.desenho_peca||'')}${c.quantidade&&Number(c.quantidade)!==1?' · ×'+_pEsc(String(c.quantidade)):''}</span></div>`;
+  const caixaItem=c=>{ const st=_orgStatusItem(c), novo=(st==='sem'||st==='comnovo'); return `<div class="oitem ${st}" ${novo?`onclick="orgPedirAcao('${c.id}')"`:''} ondblclick="orgEditar('${c.id}')" title="${st==='sem'?'Falta abrir a OP — clique para abrir':st==='comnovo'?'Falta lançar na Lista de Compras — clique para lançar':'Duplo clique para editar'}">${novo?`<i class="oflag">${st==='sem'?'🔧 abrir OP':'📋 lançar compra'}</i>`:''}<b>${_pEsc(_nomeNo(c)||'Sem nome')}</b><span>${_pEsc(c.desenho_peca||'')}${c.quantidade&&Number(c.quantidade)!==1?' · ×'+_pEsc(String(c.quantidade)):''}</span></div>`; };
   function noHtml(n){
     const f=folhasDe(n), subs=ordenar(subDe(n)), isRoot=n.id==='root';
     const tot=todasFolhas(n), ok=tot.filter(x=>_orgStatusItem(x)==='ok').length, pc=tot.length?Math.round(ok/tot.length*100):0;
     const aberto=_org.aberto.has(n.id);
     const nome=isRoot?_org.rotulo:(_nomeNo(n)||'Montagem sem nome'), cod=isRoot?'':(n.numero_desenho||'');
-    const caixa=`<div class="onode ${isRoot?'root':'mont'}" onclick="${f.length?`orgTog('${n.id}')`:''}" ondblclick="orgEditar('${n.id}')" title="${f.length?'Clique: abrir/fechar peças · ':''}duplo clique: editar">${_pEsc(nome)}<small>${_pEsc(cod)}${(!isRoot&&n.quantidade&&Number(n.quantidade)!==1)?' · ×'+_pEsc(String(n.quantidade)):''}</small>${f.length?`<small>${aberto?'▾':'▸'} ${f.length} peça${f.length>1?'s':''} diretas</small>`:''}${tot.length?`<div class="obar"><i style="width:${pc}%"></i></div><small>${ok}/${tot.length} prontas</small>`:''}</div>`;
+    const caixa=`<div class="onode ${isRoot?'root':'mont'}" onclick="${f.length?`orgTog('${n.id}')`:''}" ondblclick="orgEditar('${n.id}')" title="${f.length?'Clique: abrir/fechar peças · ':''}duplo clique: editar">${_pEsc(nome)}<small>${_pEsc(cod)}${(!isRoot&&n.quantidade&&Number(n.quantidade)!==1)?' · ×'+_pEsc(String(n.quantidade)):''}</small>${(!isRoot&&!n.ordem_id&&(porPai[n.id]||[]).length)?`<small class="oflag" onclick="event.stopPropagation();orgPedirMontagem('${n.id}')" style="cursor:pointer;background:#ef6c00;border-radius:4px;padding:1px 5px;display:inline-block">🔧 abrir OP da montagem</small>`:''}${f.length?`<small>${aberto?'▾':'▸'} ${f.length} peça${f.length>1?'s':''} diretas</small>`:''}${tot.length?`<div class="obar"><i style="width:${pc}%"></i></div><small>${ok}/${tot.length} prontas</small>`:''}</div>`;
     return `<li>${caixa}${(f.length&&aberto)?(()=>{ const cols=Math.ceil(f.length/8), rows=Math.ceil(f.length/cols); return `<div class="ostack"${f.length>8?` style="display:grid;grid-template-rows:repeat(${rows},auto);grid-auto-flow:column;grid-auto-columns:max-content;gap:4px 8px;align-items:stretch"`:''}>${ordenar(f).map(caixaItem).join('')}</div>`; })():''}${subs.length?(subs.length>ORG_POR_LINHA?(()=>{ const nl=Math.ceil(subs.length/ORG_POR_LINHA), pl=Math.ceil(subs.length/nl); let h='<div class="orgrows">'; for(let i=0;i<subs.length;i+=pl) h+='<ul>'+subs.slice(i,i+pl).map(noHtml).join('')+'</ul>'; return h+'</div>'; })():`<ul>${subs.map(noHtml).join('')}</ul>`):''}</li>`;
   }
   const raiz={id:'root',tipo:'montagem'}; porPai.root=porPai.root||[];
@@ -12755,7 +12771,7 @@ function renderDesenhosRecebidos(){
           <button class="btn btn-sm" onclick="orgTudo(true)">▾ Abrir todas as peças</button><button class="btn btn-sm" onclick="orgTudo(false)">▸ Recolher peças</button>
           <span id="orgStats" style="font-size:12px;color:#546e7a;margin-left:auto"></span>
         </div>
-        <div style="padding:4px 14px;font-size:11px;color:#78909c;background:#fff">Clique numa montagem para abrir/fechar as peças · duplo clique abre a edição ali · <span class="org-lg ok"></span>pronta <span class="org-lg and"></span>em produção <span class="org-lg ag"></span>aguardando <span class="org-lg sem"></span>sem OP <span class="org-lg com"></span>comercial</div>
+        <div style="padding:4px 14px;font-size:11px;color:#78909c;background:#fff">Clique numa montagem para abrir/fechar as peças · duplo clique abre a edição ali · <span class="org-lg ok"></span>pronta <span class="org-lg and"></span>em produção <span class="org-lg ag"></span>aguardando <span class="org-lg sem"></span>laranja = falta abrir OP (clique) <span class="org-lg com"></span>roxo = falta lançar compra</div>
         <div id="orgCorpo" style="overflow:auto;height:calc(100vh - 230px);min-height:420px;padding:14px;background:#f6f8f9;display:flex;align-items:flex-start;justify-content:center"></div>
       </div>` : `<div style="padding:16px;text-align:center;color:#9e9e9e;font-size:12px">Nenhuma montagem ou item cadastrado neste equipamento — use ✏️ para montar a estrutura</div>`}
     </div>`;
