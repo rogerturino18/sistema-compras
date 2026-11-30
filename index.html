@@ -1330,6 +1330,10 @@ table[style*="min-width:1606px"][style*="table-layout:fixed"] td:nth-child(4) * 
   </div></div>
   <div class="modal-actions" style="padding:0 22px 22px"><button class="btn" onclick="fecharModal('modalDirNovo')">Cancelar</button><button class="btn primary" onclick="dirSalvar()">Enviar direcionamento</button></div>
 </div></div>
+<div class="modal-bg" id="modalLixeiraEstr"><div class="modal" style="max-width:760px">
+  <div class="modal-header"><h3>🗑 Lixeira de estruturas de equipamento</h3><div class="modal-header-actions"><button class="modal-header-btn" onclick="fecharModal('modalLixeiraEstr')">✕</button></div></div>
+  <div class="modal-body"><p style="font-size:12px;color:#546e7a;margin:0 0 10px">Guarda uma cópia completa (montagens e itens) de todo equipamento excluído e de antes de cada salvamento (as 5 últimas). "Restaurar" recria o equipamento como um novo, com a mesma estrutura.</p><div id="lixLista"><div class="empty">Carregando…</div></div></div>
+</div></div>
 <div class="modal-bg" id="modalMesaFim"><div class="modal" style="max-width:600px">
   <div class="modal-header"><h3>✔ Finalizar trabalho</h3><div class="modal-header-actions"><button class="modal-header-btn" onclick="fecharModal('modalMesaFim')">✕</button></div></div>
   <div class="modal-body" id="mesaFimCorpo"></div>
@@ -3465,7 +3469,7 @@ body.msn-on #btnCentralPendencias{bottom:62px!important}
       <h2 style="font-size:18px;font-weight:700;color:#263238;margin:0">📐 Estrutura de Equipamentos</h2>
       <p style="font-size:12px;color:#546e7a;margin:4px 0 0">PDV → Equipamento → Montagens → Itens. Itens "Fabricar" abrem Ordem de Produção; itens "Comercial" entram na Lista de Compras.</p>
     </div>
-    <button class="btn primary" onclick="abrirModalDesenhoRecebido(null)" style="white-space:nowrap">+ Novo Equipamento Recebido</button>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="lixAbrir()" style="white-space:nowrap" title="Equipamentos apagados e cópias de segurança de antes de cada salvamento">🗑 Lixeira / recuperar</button><button class="btn primary" onclick="abrirModalDesenhoRecebido(null)" style="white-space:nowrap">+ Novo Equipamento Recebido</button></div>
   </div>
   <div class="stat-row" id="statsDesenhos"></div>
   <div class="toolbar" style="margin-bottom:12px">
@@ -6181,7 +6185,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-29 · build 528';
+const APP_BUILD='2026-11-29 · build 529';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -11858,6 +11862,7 @@ async function salvarDesenhoRecebido(){
           novoMaterial: no.material
         } : null;
       }).filter(Boolean);
+      try{ await _lixSnapshot(editId,'salvar'); }catch(e){ console.warn('cópia de segurança do salvamento falhou',e); }
       const gruposAntiga = _agruparPorProfundidade(arvoreAntiga);
       for(const p of Object.keys(gruposAntiga).map(Number).sort((a,b)=>b-a)){
         await Promise.all(gruposAntiga[p].map(n => n.tipo==='montagem'
@@ -11993,8 +11998,57 @@ async function salvarDesenhoRecebido(){
   }
 }
 
+// ---------- Lixeira: cópia de segurança da estrutura antes de excluir/salvar ----------
+async function _lixSnapshot(desenhoId, motivo){
+  const d=desenhosRecebidos.find(x=>x.id===desenhoId); if(!d) return;
+  const nos=_coletarArvoreDoEquipamento(desenhoId);
+  const p=pdvs.find(x=>x.id===d.pdv_id)||{};
+  await api('POST','lixeira_estrutura',{desenho_id:desenhoId,pdv_id:d.pdv_id||null,rotulo:`${p.numero||'PDV'} — ${d.nome_equipamento||'Equipamento'}`,motivo,dados:{desenho:d,nos},apagado_por:(usuarioLogado&&usuarioLogado.nome)||null});
+  if(motivo==='salvar'){
+    try{ const velhos=await api('GET','lixeira_estrutura','',`?desenho_id=eq.${desenhoId}&motivo=eq.salvar&select=id&order=apagado_em.desc&offset=5`);
+      if(velhos&&velhos.length) await api('DELETE','lixeira_estrutura','',`?id=in.(${velhos.map(v=>v.id).join(',')})`); }catch(e){}
+  }
+}
+async function lixAbrir(){
+  abrirModal('modalLixeiraEstr'); const el=document.getElementById('lixLista'); el.innerHTML='<div class="empty">Carregando…</div>';
+  try{
+    const l=await api('GET','lixeira_estrutura','','?select=id,rotulo,motivo,apagado_por,apagado_em,restaurado_em,dados&order=apagado_em.desc&limit=60');
+    el.innerHTML=l.length?l.map(x=>{ const n=((x.dados||{}).nos||[]).length, ap=x.motivo==='excluir';
+      return `<div style="display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid #eceff1"><div style="flex:1;min-width:0"><b style="font-size:13px">${_pEsc(x.rotulo||'')}</b><div style="font-size:11px;color:#78909c">${ap?'🗑 EXCLUÍDO':'💾 cópia de antes de salvar'} · ${new Date(x.apagado_em).toLocaleString('pt-BR')} · ${_pEsc(x.apagado_por||'—')} · ${n} montagens/itens${x.restaurado_em?' · já restaurado':''}</div></div><button class="btn ${ap?'primary':''}" onclick="lixRestaurar('${x.id}')">↩ Restaurar</button></div>`; }).join(''):'<div class="empty">Nada na lixeira.</div>';
+  }catch(e){ el.innerHTML='<div class="empty">Não foi possível carregar a lixeira.</div>'; }
+}
+async function _lixPostNo(tab,obj){
+  try{ return (await api('POST',tab,obj))?.[0]?.id; }
+  catch(e){ const o={...obj,ordem_id:null}; if('item_compra_id' in o){ o.item_compra_id=null; o.compra_nfe_id=null; } return (await api('POST',tab,o))?.[0]?.id; }
+}
+async function lixRestaurar(id){
+  if(!await uiConfirm('Restaurar esta estrutura? Será criado um equipamento novo com as montagens e itens da cópia.')) return;
+  try{
+    const [r]=await api('GET','lixeira_estrutura','',`?id=eq.${id}`); const d=(r.dados||{}).desenho||{}, nos=(r.dados||{}).nos||[];
+    const cab={pdv_id:d.pdv_id,data_recebimento:d.data_recebimento,numero_geral:d.numero_geral||null,projetista:d.projetista||null,observacao:d.observacao||null,nome_equipamento:d.nome_equipamento||null,criado_por:d.criado_por||null};
+    const novo=(await api('POST','desenhos_recebidos',cab))?.[0]; const dId=novo.id;
+    const mapa={}; let rest=nos.slice(), prog=true;
+    while(rest.length&&prog){ prog=false;
+      const leva=rest.filter(n=>n.parent_id===null||mapa[n.parent_id]!==undefined);
+      await Promise.all(leva.map(async n=>{
+        const pai=n.parent_id===null?null:nos.find(x=>x.id===n.parent_id), pr=n.parent_id===null?null:mapa[n.parent_id];
+        if(n.tipo==='montagem') mapa[n.id]=await _lixPostNo('montagens_recebidas',{desenho_id:n.parent_id===null?dId:null,montagem_pai_id:(pai&&pai.tipo==='montagem')?pr:null,item_pai_id:(pai&&pai.tipo==='item')?pr:null,nome_montagem:n.nome_montagem||null,numero_desenho:n.numero_desenho||null,material:n.material||null,quantidade:Number(n.quantidade)||1,ordem_id:n.ordem_id||null});
+        else mapa[n.id]=await _lixPostNo('itens_desenho_recebido',{desenho_id:n.parent_id===null?dId:null,montagem_id:(pai&&pai.tipo==='montagem')?pr:null,item_pai_id:(pai&&pai.tipo==='item')?pr:null,item_numero:n.item_numero||null,denominacao:n.denominacao||null,desenho_peca:n.desenho_peca||null,material:n.material||null,quantidade:Number(n.quantidade)||1,tipo:n.item_tipo||n.tipo_item||'fabricar',ordem_id:n.ordem_id||null,item_compra_id:n.item_compra_id||null,qtd_comprada:n.qtd_comprada??null,compra_fornecedor:n.compra_fornecedor||null,compra_nf_numero:n.compra_nf_numero||null,compra_nf_data:n.compra_nf_data||null,compra_valor_unit:n.compra_valor_unit??null,compra_nfe_id:n.compra_nfe_id||null,compra_nfs:Array.isArray(n.compra_nfs)?n.compra_nfs:[]});
+      }));
+      if(leva.length) prog=true; rest=rest.filter(n=>mapa[n.id]===undefined);
+    }
+    await api('PATCH','lixeira_estrutura',{restaurado_em:new Date().toISOString()},`?id=eq.${id}`);
+    fecharModal('modalLixeiraEstr'); showToast(`Estrutura restaurada (${Object.keys(mapa).length} de ${nos.length} itens/montagens)`); await loadAll();
+    if(rest.length) uiAlert(`${rest.length} item(ns) não puderam ser restaurados (pai ausente).`);
+  }catch(e){ console.error(e); showToast('Não foi possível restaurar.','err'); }
+}
 async function deletarDesenhoRecebido(id){
-  if(!await uiConfirm('Excluir este equipamento e toda a estrutura dele (montagens e itens)?')) return;
+  const dEq=desenhosRecebidos.find(x=>x.id===id)||{}, pEq=pdvs.find(x=>x.id===dEq.pdv_id)||{};
+  const num=String(pEq.numero||'').replace(/\D/g,'');
+  const resp=await uiPrompt(`Excluir o equipamento "${dEq.nome_equipamento||''}" do ${pEq.numero||'PDV'} e TODA a estrutura dele (montagens e itens)?\n\nPara confirmar, digite o número do PDV (${num||'—'}). Uma cópia vai para a Lixeira.`,'');
+  if(resp===null||resp===undefined) return;
+  if(String(resp).replace(/\D/g,'')!==num||!num){ showToast('Número do PDV não confere. Nada foi excluído.','err'); return; }
+  try{ await _lixSnapshot(id,'excluir'); }catch(e){ console.error(e); showToast('Não consegui guardar a cópia de segurança; nada foi excluído.','err'); return; }
   try{
     // Mesma lógica robusta do salvamento: apaga por id, do mais profundo pro mais
     // raso (em paralelo dentro de cada nível), sem depender de qual FK específica liga cada nó.
