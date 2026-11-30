@@ -1332,6 +1332,12 @@ table[style*="min-width:1606px"][style*="table-layout:fixed"] td:nth-child(4) * 
   </div></div>
   <div class="modal-actions" style="padding:0 22px 22px"><button class="btn" onclick="fecharModal('modalDirNovo')">Cancelar</button><button class="btn primary" onclick="dirSalvar()">Enviar direcionamento</button></div>
 </div></div>
+<div class="modal-bg" id="modalOrganograma"><div class="modal" style="max-width:98vw;width:98vw;height:92vh;display:flex;flex-direction:column">
+  <div class="modal-header"><h3 id="orgTitulo">🌳 Organograma</h3><div class="modal-header-actions"><button class="modal-header-btn" onclick="fecharModal('modalOrganograma')">✕</button></div></div>
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 18px;border-bottom:1px solid #eceff1"><button class="btn" onclick="orgZoom(-0.1)">−</button><button class="btn" onclick="orgZoom(0)">100%</button><button class="btn" onclick="orgZoom(0.1)">+</button><button class="btn" onclick="orgTudo(true)">▾ Abrir todas as peças</button><button class="btn" onclick="orgTudo(false)">▸ Recolher peças</button><button class="btn" id="orgBtnEditar">✏️ Editar equipamento</button><span id="orgStats" style="font-size:12px;color:#546e7a;margin-left:auto"></span></div>
+  <div style="padding:4px 18px;font-size:11px;color:#78909c">Clique numa caixa de montagem para abrir/fechar as peças dela · duplo clique abre a edição naquele ponto · legenda: <span class="org-lg ok"></span>pronta <span class="org-lg and"></span>em produção <span class="org-lg ag"></span>aguardando <span class="org-lg sem"></span>sem OP <span class="org-lg com"></span>comercial</div>
+  <div id="orgCorpo" style="flex:1;overflow:auto;padding:16px;background:#f6f8f9"></div>
+</div></div>
 <div class="modal-bg" id="modalLixeiraEstr"><div class="modal" style="max-width:760px">
   <div class="modal-header"><h3>🗑 Lixeira de estruturas de equipamento</h3><div class="modal-header-actions"><button class="modal-header-btn" onclick="fecharModal('modalLixeiraEstr')">✕</button></div></div>
   <div class="modal-body"><p style="font-size:12px;color:#546e7a;margin:0 0 10px">Guarda uma cópia completa (montagens e itens) de todo equipamento excluído e de antes de cada salvamento (as 5 últimas). "Restaurar" recria o equipamento como um novo, com a mesma estrutura.</p><div id="lixLista"><div class="empty">Carregando…</div></div></div>
@@ -2933,6 +2939,26 @@ html body #projDesenhos thead th{position:static!important;top:auto!important}
 .dir-body{padding:2px 14px 12px 56px}.dir-tx2{font-size:14px;line-height:1.5;margin-bottom:8px}.dir-nota{border-radius:8px;background:#e8f5e9;padding:6px 10px;font-size:13px;margin:6px 0}.dir-nota.rf{background:#fdecea}
 .dir-gp{margin-bottom:14px}.dir-gh{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 4px;cursor:pointer;border-bottom:2px solid #0f5671;margin-bottom:8px}.dir-gh small{color:var(--gray)}.dir-ver{margin-left:auto;font-size:12px;color:#1565c0}
 @media(max-width:760px){.dir-h{flex-wrap:wrap}.dir-ac{width:100%;justify-content:flex-start}.dir-body{padding-left:14px}}
+/* ----- Organograma ----- */
+.org ul{padding-top:22px;position:relative;display:flex;justify-content:center;margin:0;padding-left:0}
+.org li{list-style:none;position:relative;padding:22px 6px 0;text-align:center;display:flex;flex-direction:column;align-items:center}
+.org li::before,.org li::after{content:'';position:absolute;top:0;right:50%;width:50%;height:22px;border-top:2px solid #90a4ae}
+.org li::after{right:auto;left:50%;border-left:2px solid #90a4ae}
+.org li:only-child::before,.org li:only-child::after{display:none}.org li:only-child{padding-top:0}
+.org li:first-child::before,.org li:last-child::after{border:0 none}
+.org li:last-child::before{border-right:2px solid #90a4ae;border-radius:0 6px 0 0}.org li:first-child::after{border-radius:6px 0 0 0}
+.org ul ul::before{content:'';position:absolute;top:0;left:50%;border-left:2px solid #90a4ae;height:22px}
+.org>ul{padding-top:0}
+.onode{min-width:150px;max-width:210px;background:#0f6e8c;color:#fff;border-radius:8px;padding:8px 10px;font-size:12px;font-weight:700;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.2);position:relative}
+.onode small{display:block;font-weight:500;opacity:.9;font-size:11px;margin-top:2px}
+.onode.root{background:#0b4a5f;font-size:14px;padding:12px 18px;min-width:220px}
+.onode.mont{background:#1a7d9c}
+.onode .obar{height:5px;background:rgba(255,255,255,.3);border-radius:3px;margin-top:6px;overflow:hidden}.onode .obar i{display:block;height:100%;background:#8be28b}
+.ostack{margin:6px 0 0;padding-left:12px;border-left:2px solid #90a4ae;display:flex;flex-direction:column;gap:4px;align-items:stretch;text-align:left}
+.oitem{background:#fff;border:1px solid #cfd8dc;border-left:5px solid #b0bec5;border-radius:6px;padding:4px 8px;font-size:11px;max-width:230px;min-width:170px;cursor:default}
+.oitem b{display:block;font-size:11.5px;color:#263238}.oitem span{color:#78909c}
+.oitem.ok{border-left-color:#2e7d32}.oitem.and{border-left-color:#e08a00}.oitem.ag{border-left-color:#78909c}.oitem.sem{border-left-color:#1e88e5}.oitem.com{border-left-color:#8e24aa}
+.org-lg{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 3px 0 8px;vertical-align:middle;background:#b0bec5}.org-lg.ok{background:#2e7d32}.org-lg.and{background:#e08a00}.org-lg.sem{background:#1e88e5}.org-lg.com{background:#8e24aa}
 /* ----- Chat estilo MSN ----- */
 #msnDock{position:fixed;right:20px;bottom:0;z-index:45;display:flex;flex-direction:row-reverse;align-items:flex-end;gap:10px;pointer-events:none}
 #msnDock>*{pointer-events:auto}
@@ -6187,7 +6213,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-11-29 · build 531';
+const APP_BUILD='2026-11-29 · build 532';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -12001,6 +12027,53 @@ async function salvarDesenhoRecebido(){
   }
 }
 
+// ---------- Organograma da estrutura do equipamento (visualização) ----------
+let _org={id:null,nos:[],aberto:new Set(),zoom:1};
+function _orgFolha(n,porPai){ return n.tipo==='item' && !(porPai[n.id]&&porPai[n.id].length); }
+function _orgStatusItem(n){
+  if((n.item_tipo||n.tipo_item)==='comercial') return 'com';
+  const o=n.ordem_id?ordens.find(x=>x.id===n.ordem_id):null;
+  if(!o) return 'sem'; if(o.status==='concluido') return 'ok'; if(o.status==='aguardando') return 'ag'; return 'and';
+}
+function orgAbrir(id){
+  const d=desenhosRecebidos.find(x=>x.id===id); if(!d) return;
+  const p=pdvs.find(x=>x.id===d.pdv_id)||{};
+  _org={id,nos:_coletarArvoreDoEquipamento(id),aberto:new Set(),zoom:1,rotulo:`${p.numero||'PDV'} — ${d.nome_equipamento||'Equipamento'}`};
+  document.getElementById('orgTitulo').textContent='🌳 Organograma — '+_org.rotulo;
+  document.getElementById('orgBtnEditar').onclick=()=>{ fecharModal('modalOrganograma'); abrirModalDesenhoRecebido(id); };
+  abrirModal('modalOrganograma'); orgRender();
+}
+function orgTog(id){ if(_org.aberto.has(id)) _org.aberto.delete(id); else _org.aberto.add(id); orgRender(true); }
+function orgTudo(abrir){ _org.aberto=new Set(); if(abrir){ _org.nos.forEach(n=>_org.aberto.add(n.id)); _org.aberto.add('root'); } orgRender(true); }
+function orgZoom(d){ _org.zoom=d===0?1:Math.max(.4,Math.min(1.6,_org.zoom+d)); const e=document.querySelector('#orgCorpo .org'); if(e) e.style.zoom=_org.zoom; }
+function orgEditar(nodeId){
+  const id=_org.id; fecharModal('modalOrganograma'); abrirModalDesenhoRecebido(id);
+  if(nodeId&&nodeId!=='root') setTimeout(()=>{ try{ arvIr(nodeId); }catch(e){} },400);
+}
+function orgRender(manterRolagem){
+  const el=document.getElementById('orgCorpo'); if(!el) return;
+  const rol=manterRolagem?[el.scrollLeft,el.scrollTop]:null;
+  const nos=_org.nos, porPai={}; nos.forEach(n=>{ const k=n.parent_id===null?'root':n.parent_id; (porPai[k]=porPai[k]||[]).push(n); });
+  const ordenar=l=>[...l].sort((a,b)=>String(_nomeNo(a)).localeCompare(String(_nomeNo(b)),'pt-BR',{numeric:true}));
+  const folhasDe=n=>(porPai[n.id]||[]).filter(c=>_orgFolha(c,porPai));
+  const subDe=n=>(porPai[n.id]||[]).filter(c=>!_orgFolha(c,porPai));
+  const todasFolhas=n=>{ let r=folhasDe(n); subDe(n).forEach(s=>{ r=r.concat(todasFolhas(s)); }); return r; };
+  const caixaItem=c=>`<div class="oitem ${_orgStatusItem(c)}" ondblclick="orgEditar('${c.id}')" title="Duplo clique para editar"><b>${_pEsc(_nomeNo(c)||'Sem nome')}</b><span>${_pEsc(c.desenho_peca||'')}${c.quantidade&&Number(c.quantidade)!==1?' · ×'+_pEsc(String(c.quantidade)):''}</span></div>`;
+  function noHtml(n){
+    const f=folhasDe(n), subs=ordenar(subDe(n)), isRoot=n.id==='root';
+    const tot=todasFolhas(n), ok=tot.filter(x=>_orgStatusItem(x)==='ok').length, pc=tot.length?Math.round(ok/tot.length*100):0;
+    const aberto=_org.aberto.has(n.id);
+    const nome=isRoot?_org.rotulo:(_nomeNo(n)||'Montagem sem nome'), cod=isRoot?'':(n.numero_desenho||'');
+    const caixa=`<div class="onode ${isRoot?'root':'mont'}" onclick="${f.length?`orgTog('${n.id}')`:''}" ondblclick="orgEditar('${n.id}')" title="${f.length?'Clique: abrir/fechar peças · ':''}duplo clique: editar">${_pEsc(nome)}<small>${_pEsc(cod)}${(!isRoot&&n.quantidade&&Number(n.quantidade)!==1)?' · ×'+_pEsc(String(n.quantidade)):''}</small>${f.length?`<small>${aberto?'▾':'▸'} ${f.length} peça${f.length>1?'s':''} diretas</small>`:''}${tot.length?`<div class="obar"><i style="width:${pc}%"></i></div><small>${ok}/${tot.length} prontas</small>`:''}</div>`;
+    return `<li>${caixa}${(f.length&&aberto)?`<div class="ostack">${ordenar(f).map(caixaItem).join('')}</div>`:''}${subs.length?`<ul>${subs.map(noHtml).join('')}</ul>`:''}</li>`;
+  }
+  const raiz={id:'root',tipo:'montagem'}; porPai.root=porPai.root||[];
+  el.innerHTML=`<div class="org" style="zoom:${_org.zoom};display:inline-block;min-width:100%"><ul style="justify-content:center">${noHtml(raiz)}</ul></div>`;
+  const nMont=nos.filter(n=>n.tipo==='montagem').length, nPec=nos.filter(n=>n.tipo==='item').length, nOk=nos.filter(n=>n.tipo==='item'&&_orgStatusItem(n)==='ok').length;
+  document.getElementById('orgStats').textContent=`${nMont} montagens · ${nPec} peças · ${nOk} prontas`;
+  if(rol){ el.scrollLeft=rol[0]; el.scrollTop=rol[1]; }
+}
+
 // ---------- Backup completo em arquivo (salvo no computador) ----------
 const _BKP_TABELAS={
   desenhos_recebidos:'*',montagens_recebidas:'*',itens_desenho_recebido:'*',pdvs:'*',setores_pdv:'*',pecas_projeto:'*',produtos_pdv:'*',
@@ -12664,6 +12737,7 @@ function renderDesenhosRecebidos(){
             ? `<button class="btn btn-sm" style="background:#f3e5f5;color:#6a1b9a;border-color:#ce93d8" onclick="restaurarPDVConcluido('${d.id}')" title="Tira da seção Concluídos e volta pra tela inicial">↩️ Restaurar</button>`
             : `<button class="btn btn-sm" style="background:#e8f5e9;color:#2e7d32;border-color:#a5d6a7" onclick="concluirPDVForcado('${d.id}')" title="Concluir à força — fecha todas as ordens já criadas neste equipamento que ainda estejam abertas, e move pra Concluídos">✅ Concluir PDV</button>`}
           <button class="btn btn-sm" onclick="_sincronizarPdvOrdensDoEquipamento('${d.id}')" title="Garante que todas as ordens já criadas a partir deste equipamento estejam com o mesmo PDV dele — use se editou o PDV antes desta opção existir">🔄 Sincronizar PDV</button>
+          <button class="btn btn-sm" onclick="orgAbrir('${d.id}')" title="Ver a estrutura como organograma">🌳 Organograma</button>
           <button class="btn btn-sm" onclick="abrirModalDesenhoRecebido('${d.id}')" title="Editar">✏️</button>
           <button class="btn btn-sm danger" onclick="deletarDesenhoRecebido('${d.id}')" title="Excluir">🗑</button>
         </div>
