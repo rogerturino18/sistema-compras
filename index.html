@@ -6215,7 +6215,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-12-01 · build 541';
+const APP_BUILD='2026-12-01 · build 542';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -13753,7 +13753,9 @@ async function _prosseguirSalvarOrdem(obj, contexto){
 }
 
 // ===== GESTÃO DE IMPRESSÃO =====
+let _giSel=new Set(); // seleção mantida ao trocar a busca/filtro
 function abrirGestaoImpressao(){
+  _giSel=new Set();
   renderGestaoImpressao();
   abrirModal('modalGestaoImpressao');
 }
@@ -13790,7 +13792,7 @@ function renderGestaoImpressao(){
       ${g.ordens.map(o=>{
         const statusLabel=o.status==='concluido'?'<span style="color:#2e7d32;font-size:10px">✅ Concluída</span>':o.status==='em_andamento'?'<span style="color:#e65100;font-size:10px">⚙️ Em andamento</span>':'<span style="color:#9e9e9e;font-size:10px">⏳ Aguardando</span>';
         return `<label style="display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid #e0e0e0;border-radius:8px;cursor:pointer;margin-bottom:4px;background:#fff;transition:background 0.15s" onmouseover="this.style.background='#f5f7f5'" onmouseout="this.style.background='#fff'">
-          <input type="checkbox" class="gi_check" value="${o.id}" onchange="atualizarContadorImpressao()" style="accent-color:#1565c0;width:15px;height:15px;flex-shrink:0">
+          <input type="checkbox" class="gi_check" value="${o.id}" ${_giSel.has(o.id)?'checked':''} onchange="_giMarcar(this)" style="accent-color:#1565c0;width:15px;height:15px;flex-shrink:0">
           <div style="flex:1;min-width:0">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
               <span style="font-weight:700;font-size:13px">Nº ${o.numero}</span>
@@ -13807,12 +13809,14 @@ function renderGestaoImpressao(){
   atualizarContadorImpressao();
 }
 
+function _giMarcar(cb){ if(cb.checked) _giSel.add(cb.value); else _giSel.delete(cb.value); atualizarContadorImpressao(); }
 function atualizarContadorImpressao(){
-  const checks=document.querySelectorAll('.gi_check:checked');
-  const total=document.querySelectorAll('.gi_check').length;
-  const selecionadas=checks.length;
+  const visiveis=[...document.querySelectorAll('.gi_check')];
+  const visSel=visiveis.filter(c=>c.checked).length;
+  const total=visiveis.length;
+  const selecionadas=_giSel.size;
   const agrupar=!!document.getElementById('gi_agruparIguais')?.checked;
-  const ordensSelecionadas=[...checks].map(c=>ordens.find(o=>o.id===c.value)).filter(Boolean);
+  const ordensSelecionadas=[..._giSel].map(id=>ordens.find(o=>o.id===id)).filter(Boolean);
   const fichas=agruparOrdensIguaisParaImpressao(ordensSelecionadas,agrupar);
   const folhas=Math.ceil(fichas.length/2);
   const contador=document.getElementById('gi_contador');
@@ -13828,13 +13832,11 @@ function atualizarContadorImpressao(){
   }
   btn.disabled=selecionadas===0;
   btn.style.opacity=selecionadas===0?'0.5':'1';
-  if(selTodas) selTodas.indeterminate=(selecionadas>0&&selecionadas<total);
-  if(selTodas&&selecionadas===total&&total>0) selTodas.checked=true;
-  if(selTodas&&selecionadas===0) selTodas.checked=false;
+  if(selTodas){ selTodas.indeterminate=(visSel>0&&visSel<total); selTodas.checked=(total>0&&visSel===total); }
 }
 
 function toggleSelecionarTodasOrdens(cb){
-  document.querySelectorAll('.gi_check').forEach(c=>{c.checked=cb.checked;});
+  document.querySelectorAll('.gi_check').forEach(c=>{c.checked=cb.checked; if(cb.checked) _giSel.add(c.value); else _giSel.delete(c.value);});
   atualizarContadorImpressao();
 }
 
@@ -13883,7 +13885,7 @@ function logoOrdemProducaoSVG(){
 }
 
 function imprimirOrdensSelecionadas(){
-  const ids=[...document.querySelectorAll('.gi_check:checked')].map(c=>c.value);
+  const ids=[..._giSel];
   if(!ids.length){showToast('Selecione ao menos uma ordem','err');return;}
   const ordensSelecionadas=ids.map(id=>ordens.find(o=>o.id===id)).filter(Boolean);
   const agrupar=!!document.getElementById('gi_agruparIguais')?.checked;
