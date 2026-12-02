@@ -6215,7 +6215,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-12-01 · build 542';
+const APP_BUILD='2026-12-02 · build 543';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -28606,14 +28606,17 @@ function _itensDeProducaoParaCarregamento(carregamentoId, pdvId, pv){
   const ordensDoPdv = pdvId ? ordens.filter(o=>o.pdv_id===pdvId && !o.excluida_em).sort((a,b)=>(a.numero||0)-(b.numero||0)) : [];
   const comerciais = _itensComerciaisDoPdv(pdvId);
   if(ordensDoPdv.length || comerciais.length){
+    // O PostgREST exige as mesmas chaves em todas as linhas do POST em lote:
+    // ordens e itens comerciais têm campos diferentes, então completa com null.
     return ordensDoPdv.map(o=>({
       carregamento_id: carregamentoId,
       ordem_producao_id: o.id,
+      item_desenho_id: null,
       numero_ordem: o.numero||null,
       desenho: o.desenho||'',
       descricao: o.descricao||'',
       qtd: o.quantidade||1,
-    })).concat(comerciais.map(i=>_linhaCarregamentoComercial(carregamentoId, i)));
+    })).concat(comerciais.map(i=>({ ordem_producao_id:null, numero_ordem:null, ..._linhaCarregamentoComercial(carregamentoId, i) })));
   }
   const itensPV=Array.isArray(pv?.itens)?pv.itens:[];
   return itensPV.map(it=>({ carregamento_id: carregamentoId, descricao: it.descricao||'', qtd: it.qtd||0 }));
