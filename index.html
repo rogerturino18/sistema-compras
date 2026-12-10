@@ -4189,8 +4189,8 @@ body.msn-on #btnCentralPendencias{bottom:62px!important}
             <input id="req_numero" readonly style="width:100%;padding:8px 10px;border:1px solid #ce93d8;border-radius:8px;font-size:13px;background:#f0f0f0;font-weight:700">
           </div>
           <div style="flex:2;min-width:220px">
-            <label style="font-size:11px;font-weight:700;color:#1565c0;text-transform:uppercase;display:block;margin-bottom:4px">Destino (PDV ou Departamento) *</label>
-            <select id="req_destino" style="width:100%;padding:8px 10px;border:1px solid #ce93d8;border-radius:8px;font-size:13px">
+            <label style="font-size:11px;font-weight:700;color:#1565c0;text-transform:uppercase;display:block;margin-bottom:4px">Destino padrão (PDV ou Departamento)</label>
+            <select id="req_destino" onchange="_reqDestinoPadrao()" title="Destino sugerido para os itens novos. Cada item pode ter o seu próprio destino na coluna da tabela." style="width:100%;padding:8px 10px;border:1px solid #ce93d8;border-radius:8px;font-size:13px">
               <option value="">— Selecionar destino —</option>
               <optgroup label="── PDVs ──" id="req_destino_pdvs"></optgroup>
               <optgroup label="── Departamentos ──">
@@ -4204,7 +4204,7 @@ body.msn-on #btnCentralPendencias{bottom:62px!important}
           </div>
           <div style="flex:1;min-width:140px">
             <label style="font-size:11px;font-weight:700;color:#1565c0;text-transform:uppercase;display:block;margin-bottom:4px">Solicitante</label>
-            <input id="req_solicitante" type="text" placeholder="Quem precisou do material" style="width:100%;padding:8px 10px;border:1px solid #ce93d8;border-radius:8px;font-size:13px">
+            <input id="req_solicitante" type="text" placeholder="Quem precisou do material" oninput="const c=this.selectionStart;this.value=this.value.toUpperCase();this.setSelectionRange(c,c)" style="text-transform:uppercase;width:100%;padding:8px 10px;border:1px solid #ce93d8;border-radius:8px;font-size:13px">
           </div>
           <div style="flex:0 0 130px">
             <label style="font-size:11px;font-weight:700;color:#1565c0;text-transform:uppercase;display:block;margin-bottom:4px">Data</label>
@@ -4223,8 +4223,9 @@ body.msn-on #btnCentralPendencias{bottom:62px!important}
           <button style="background:#7b1fa2;color:#fff;border:none;border-radius:6px;padding:6px 14px;font-size:12px;font-weight:600;cursor:pointer" onclick="addItemReq()">+ Adicionar Itens na Requisição</button>
         </div>
         <div style="overflow-x:auto;border:1px solid #e0e0e0;border-radius:8px">
-          <table style="width:100%;border-collapse:collapse;font-size:12px;min-width:600px">
+          <table style="width:100%;border-collapse:collapse;font-size:12px;min-width:760px">
             <thead><tr style="background:#f3e5f5">
+              <th style="padding:7px 10px;color:#1565c0;font-size:11px;text-align:left;width:190px">Destino *</th>
               <th style="padding:7px 10px;color:#1565c0;font-size:11px;text-align:left">Item / Descrição</th>
               <th style="padding:7px 10px;color:#1565c0;font-size:11px">Material</th>
               <th style="padding:7px 10px;color:#1565c0;font-size:11px">Saldo Atual</th>
@@ -4235,6 +4236,7 @@ body.msn-on #btnCentralPendencias{bottom:62px!important}
             <tbody id="reqItensBody"></tbody>
           </table>
         </div>
+        <div id="reqAvisoDestinos" style="font-size:11px;color:#7b1fa2;margin-top:6px"></div>
       </div>
       <!-- Rodapé -->
       <div style="display:flex;justify-content:space-between;padding:12px 20px;border-top:1px solid #e0e0e0;background:#f9f4ff">
@@ -6215,7 +6217,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-12-02 · build 545';
+const APP_BUILD='2026-12-10 · build 546';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -22436,7 +22438,7 @@ function abrirModalReq(id){
   document.getElementById('modalReqTitulo').textContent=id?`Requisição Nº ${r?.numero||''}`:'Nova Requisição de Material';
   document.getElementById('req_numero').value=r?.numero||(maxNum+1);
   if(document.getElementById('req_depto')) document.getElementById('req_depto').value=r?.departamento||'';
-  document.getElementById('req_solicitante').value=r?.solicitante||'';
+  document.getElementById('req_solicitante').value=(r?.solicitante||'').toUpperCase();
   document.getElementById('req_obs').value=r?.observacao||'';
   document.getElementById('req_data').value=r?.data||new Date().toISOString().split('T')[0];
   // Populate unified destino select with PDVs
@@ -22479,6 +22481,8 @@ function abrirModalReq(id){
     else selDest.value='';
   }
   reqItensLocal=Array.isArray(r?.itens)?JSON.parse(JSON.stringify(r.itens)):[];
+  _reqDestinoAnt=selDest?selDest.value:'';
+  reqItensLocal.forEach(it=>{ if(!it.destino) it.destino=_reqDestinoAnt; });
   // Ao editar, atualiza o saldo exibido no barracão escolhido com o estoque real de agora.
   reqItensLocal.forEach(it=>{
     const item=estoqueItens.find(x=>x.id===it.item_id);
@@ -22551,21 +22555,44 @@ function selecionarItemReq(itemId,barracao){
   if(saldo<=0){showToast(`Sem saldo no ${barracao}`,'err');return;}
   // O mesmo item pode ser retirado dos dois barracões, mas não repetido no mesmo local.
   if(reqItensLocal.find(x=>x.item_id===itemId&&x.barracao===barracao)){showToast(`Item já adicionado do ${barracao}`,'err');return;}
-  reqItensLocal.push({item_id:itemId,descricao:item.tipo_peca||item.descricao||'',material:item.material||'',unidade:item.unidade||'PC',qtd:1,saldo_atual:saldo,barracao});
+  reqItensLocal.push({item_id:itemId,descricao:item.tipo_peca||item.descricao||'',material:item.material||'',unidade:item.unidade||'PC',qtd:1,saldo_atual:saldo,barracao,destino:document.getElementById('req_destino')?.value||''});
   fecharModal('modalBuscaItemReq');
   renderReqItens();
 }
 
+// ---- Destino por item (uma requisição pode atender vários PDVs/departamentos) ----
+let _reqDestinoAnt='';
+function _reqSelectDestinoHtml(i,valor){
+  const base=document.getElementById('req_destino'); if(!base) return '';
+  let html=base.innerHTML.replace(/ id="req_destino_pdvs"/,'');
+  if(valor) html=html.split('value="'+valor+'"').join('value="'+valor+'" selected');
+  const vazio=!valor;
+  return `<select onchange="reqItensLocal[${i}].destino=this.value;_reqAvisoDestinos()" style="width:100%;padding:6px;border:1px solid ${vazio?'#e53935':'#ce93d8'};border-radius:6px;font-size:12px;font-family:inherit">${html}</select>`;
+}
+function _reqDestinoPadrao(){ // trocou o destino padrão: aplica nos itens que ainda estavam no padrão anterior (ou sem destino)
+  const novo=document.getElementById('req_destino')?.value||'';
+  reqItensLocal.forEach(it=>{ if(!it.destino || it.destino===_reqDestinoAnt) it.destino=novo; });
+  _reqDestinoAnt=novo;
+  renderReqItens();
+}
+function _reqAvisoDestinos(){
+  const el=document.getElementById('reqAvisoDestinos'); if(!el) return;
+  const ds=new Set(reqItensLocal.map(it=>it.destino).filter(Boolean));
+  const base=parseInt(document.getElementById('req_numero')?.value)||0;
+  el.textContent=ds.size>1?`ℹ️ Itens para ${ds.size} destinos diferentes: ao salvar, o sistema cria ${ds.size} requisições (Nº ${base} a ${base+ds.size-1}), uma por destino.`:'';
+}
 function renderReqItens(){
   const tbody=document.getElementById('reqItensBody');
   if(!tbody)return;
   if(!reqItensLocal.length){
-    tbody.innerHTML=`<tr><td colspan="6" style="text-align:center;padding:16px;color:#bdbdbd;font-size:12px">Clique em "+ Adicionar Itens na Requisição"</td></tr>`;
+    tbody.innerHTML=`<tr><td colspan="7" style="text-align:center;padding:16px;color:#bdbdbd;font-size:12px">Clique em "+ Adicionar Itens na Requisição"</td></tr>`;
+    _reqAvisoDestinos();
     return;
   }
   tbody.innerHTML=reqItensLocal.map((it,i)=>{
     const saldoColor=it.saldo_atual<=0?'color:#c62828;font-weight:700':'color:#2e7d32';
     return `<tr style="border-bottom:1px solid #f0f4f0">
+      <td style="padding:4px 6px">${_reqSelectDestinoHtml(i,it.destino)}</td>
       <td style="padding:7px 10px;font-weight:600;font-size:12px">${it.descricao}<div style="margin-top:4px"><span style="display:inline-block;padding:2px 7px;border-radius:10px;background:${it.barracao==='Barracão 2'?'#f3e5f5':'#e3f2fd'};color:${it.barracao==='Barracão 2'?'#7b1fa2':'#1565c0'};font-size:10px;font-weight:700">${it.barracao||'Barracão não definido'}</span></div></td>
       <td style="padding:7px 10px;font-size:12px;color:var(--green)">${it.material||'—'}</td>
       <td style="padding:7px 10px;font-size:12px;${saldoColor}">${(it.saldo_atual||0).toLocaleString('pt-BR',{maximumFractionDigits:3})} ${it.unidade}</td>
@@ -22577,14 +22604,8 @@ function renderReqItens(){
 }
 
 async function salvarRequisicao(){
-  const destinoVal=document.getElementById('req_destino')?.value||'';
-  if(!destinoVal){showToast('Selecione o destino (PDV ou Departamento)','err');return;}
   if(!reqItensLocal.length){showToast('Adicione pelo menos um item','err');return;}
-  // Parse destino
-  const isPdvDest=destinoVal.startsWith('pdv:');
-  const depto=isPdvDest?'PDV':destinoVal.replace('depto:','');
-  const pvDestId=isPdvDest?destinoVal.replace('pdv:',''):null;
-  const pvDest=pvDestId?pdvs.find(p=>p.id===pvDestId):null; // usa pdvs, não pedidosVenda
+  if(reqItensLocal.some(it=>!it.destino)){showToast('Escolha o destino (PDV ou Departamento) de todos os itens','err');return;}
   // Check stock
   for(const it of reqItensLocal){
     if(!['Barracão 1','Barracão 2'].includes(it.barracao)){
@@ -22595,66 +22616,77 @@ async function salvarRequisicao(){
       if(!await uiConfirm(`⚠️ ${it.descricao}: saldo atual ${it.saldo_atual} ${it.unidade}, você quer retirar ${it.qtd}. Continuar mesmo assim?`)) return;
     }
   }
-  const pdvId=pvDestId||null;
-  const pdv=pvDest||null;
-  const numero=parseInt(document.getElementById('req_numero').value)||0;
-  // Debug: log usuarioLogado para identificar campos disponíveis
-  console.log('[Req] usuarioLogado:', JSON.stringify({email:usuarioLogado?.email, perfil:usuarioLogado?.perfil, cargo:usuarioLogado?.cargo, is_admin:usuarioLogado?.is_admin, nome:usuarioLogado?.nome}));
-  console.log('[Req] isAprovador():', isAprovador());
+  // Agrupa os itens por destino: cada destino vira uma requisição (mantém relatórios por PDV/departamento corretos)
+  const grupos=new Map();
+  reqItensLocal.forEach(it=>{ if(!grupos.has(it.destino)) grupos.set(it.destino,[]); grupos.get(it.destino).push(it); });
+  const numeroBase=parseInt(document.getElementById('req_numero').value)||0;
   const reqOriginal=editReqId?requisicoes.find(x=>x.id===editReqId):null;
   if(editReqId&&(!reqOriginal||!['Aberta','Aguardando Aprovação'].includes(reqOriginal.status))){
     showToast('Esta requisição não pode mais ser editada porque o estoque já foi movimentado.','err',6000);
     return;
   }
   const ehAprovador=isAprovador();
-  const obj={
-    numero, status: editReqId ? reqOriginal.status : ((ehAprovador||isExpedicao()) ? 'Atendida' : 'Aguardando Aprovação'),
-    departamento:depto,
-    pdv_id:pdvId||null,
-    pdv_nome:pvDest?(_numPdv(pvDest)+(pvDest.cliente?' — '+pvDest.cliente:'')+(pvDest.equipamento?' | '+pvDest.equipamento:'')):(isPdvDest?pvDestId:null),
-    solicitante:document.getElementById('req_solicitante').value.trim()||null,
-    data:document.getElementById('req_data').value||new Date().toISOString().split('T')[0],
-    observacao:document.getElementById('req_obs').value.trim()||null,
-    itens:reqItensLocal,
-    criado_por:usuarioLogado?.nome||null
-  };
+  const btn=document.getElementById('btnSalvarReq'); if(btn) btn.disabled=true;
+  const criadas=[]; let k=0;
   try{
-    // Save requisition
-    let savedId = editReqId;
-    if(editReqId){
-      const patchObj={...obj}; delete patchObj.criado_por;
-      await api('PATCH','requisicoes_material',patchObj,`?id=eq.${editReqId}`);
-    }
-    else {
-      const res = await api('POST','requisicoes_material',obj);
-      if(res&&res[0]) savedId = res[0].id;
-    }
-    // Only baixar estoque if approved (admin creates directly as Atendida)
-    if(!editReqId && obj.status === 'Atendida'){
-      for(const it of reqItensLocal){
-        await api('POST','estoque_movimentacoes',{
-          item_id:it.item_id, tipo:'saida', subtipo:'requisicao',
-          quantidade:it.qtd, unidade_saida:it.unidade, data:obj.data,
-          barracao:it.barracao,
-          departamento:depto, pdv_id:pdvId,
-          observacao:`Req. Nº ${numero} — ${isPdvDest&&pdv?_numPdv(pdv):depto}`,
-          criado_por:usuarioLogado?.nome||null
-        });
+    for(const [destinoVal,itens] of grupos){
+      const isPdvDest=destinoVal.startsWith('pdv:');
+      const depto=isPdvDest?'PDV':destinoVal.replace('depto:','');
+      const pdvId=isPdvDest?destinoVal.replace('pdv:',''):null;
+      const pdv=pdvId?pdvs.find(p=>p.id===pdvId):null; // usa pdvs, não pedidosVenda
+      const numero=numeroBase+k;
+      const itensSalvar=itens.map(({destino,...resto})=>resto);
+      const obj={
+        numero, status: editReqId ? reqOriginal.status : ((ehAprovador||isExpedicao()) ? 'Atendida' : 'Aguardando Aprovação'),
+        departamento:depto,
+        pdv_id:pdvId||null,
+        pdv_nome:pdv?(_numPdv(pdv)+(pdv.cliente?' — '+pdv.cliente:'')+(pdv.equipamento?' | '+pdv.equipamento:'')):(isPdvDest?pdvId:null),
+        solicitante:document.getElementById('req_solicitante').value.trim().toUpperCase()||null,
+        data:document.getElementById('req_data').value||new Date().toISOString().split('T')[0],
+        observacao:document.getElementById('req_obs').value.trim()||null,
+        itens:itensSalvar,
+        criado_por:usuarioLogado?.nome||null
+      };
+      if(editReqId && k===0){
+        const patchObj={...obj}; delete patchObj.criado_por; delete patchObj.numero; // a edição mantém o número original
+        await api('PATCH','requisicoes_material',patchObj,`?id=eq.${editReqId}`);
+        obj.numero=reqOriginal.numero||numero;
+      } else {
+        if(editReqId) obj.numero=numeroBase+k; // destinos extras de uma edição
+        await api('POST','requisicoes_material',obj);
       }
-      showToast(`✅ Requisição Nº ${numero} aprovada e estoque atualizado!`);
-    } else if(editReqId) {
-      showToast(`✅ Requisição Nº ${numero} atualizada. O estoque ainda não foi movimentado.`);
-    } else {
-      showToast(`📋 Requisição Nº ${numero} enviada para aprovação!`, 'ok', 5000);
-      // Atualiza badge de aprovações pendentes imediatamente
+      // Baixa o estoque só se já nasce aprovada (admin/expedição cria direto como Atendida)
+      if((!editReqId||k>0) && obj.status==='Atendida'){
+        for(const it of itensSalvar){
+          await api('POST','estoque_movimentacoes',{
+            item_id:it.item_id, tipo:'saida', subtipo:'requisicao',
+            quantidade:it.qtd, unidade_saida:it.unidade, data:obj.data,
+            barracao:it.barracao,
+            departamento:depto, pdv_id:pdvId,
+            observacao:`Req. Nº ${obj.numero} — ${isPdvDest&&pdv?_numPdv(pdv):depto}`,
+            criado_por:usuarioLogado?.nome||null
+          });
+        }
+      }
+      criadas.push({numero:obj.numero,status:obj.status,itens:itensSalvar});
+      k++;
+    }
+    const nums=criadas.map(c=>c.numero).join(', ');
+    if(editReqId && criadas.length===1) showToast(`✅ Requisição Nº ${criadas[0].numero} atualizada. O estoque ainda não foi movimentado.`);
+    else if(criadas[0].status==='Atendida') showToast(`✅ Requisição${criadas.length>1?'ões':''} Nº ${nums} aprovada${criadas.length>1?'s':''} e estoque atualizado!`);
+    else {
+      showToast(`📋 Requisição${criadas.length>1?'ões':''} Nº ${nums} enviada${criadas.length>1?'s':''} para aprovação!`, 'ok', 5000);
       setTimeout(()=>{ if(typeof verificarAprovacoesPendentes==='function') verificarAprovacoesPendentes(); }, 500);
     }
     fecharModal('modalReq');
     await loadAll();
-    if(obj.status==='Atendida' && typeof checarAlertaItem==='function'){
-      for(const it of reqItensLocal) checarAlertaItem(it.item_id, it.qtd);
+    if(criadas[0].status==='Atendida' && typeof checarAlertaItem==='function'){
+      for(const c of criadas) for(const it of c.itens) checarAlertaItem(it.item_id, it.qtd);
     }
-  }catch(e){showToast('Erro ao salvar requisição','err');console.error(e);}
+  }catch(e){
+    showToast(criadas.length?`Erro ao salvar. Já foram criadas as requisições Nº ${criadas.map(c=>c.numero).join(', ')}; confira a lista antes de tentar de novo.`:'Erro ao salvar requisição','err',7000);
+    console.error(e);
+  } finally { if(btn) btn.disabled=false; }
 }
 
 async function cancelarRequisicao(id){
