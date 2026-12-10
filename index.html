@@ -6217,7 +6217,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-12-10 · build 554';
+const APP_BUILD='2026-12-10 · build 555';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -6771,10 +6771,24 @@ const _DASH_MIN_SEV={crit:{cor:'#c62828',bg:'#ffebee',txt:'Críticos',dica:'meno
 function dashMinSev(v){ _dashMinSev=(_dashMinSev===v)?null:v; _dashMinTodos=false; _renderDashGraficoEstoqueMin(); }
 function dashMinBusca(v){ _dashMinBusca=v||''; _dashMinTodos=false; _renderDashGraficoEstoqueMin(true); }
 function dashMinMais(){ _dashMinTodos=!_dashMinTodos; _renderDashGraficoEstoqueMin(); }
+// Arrastar um item do painel até o nome de um vendedor (ou "Sem vendedor") para trocar o vendedor dele.
+let _dashMinArrasto=null;
+function _dashMinArrastar(ev,nome){ _dashMinArrasto=nome; try{ ev.dataTransfer.setData('text/plain',nome); ev.dataTransfer.effectAllowed='move'; }catch(e){}
+  const el=document.getElementById('dashGraficoEstoqueMin'); if(el) el.classList.add('dmin-arrastando'); }
+function _dashMinFimArrasto(){ _dashMinArrasto=null; const el=document.getElementById('dashGraficoEstoqueMin'); if(el) el.classList.remove('dmin-arrastando'); document.querySelectorAll('[data-vend]').forEach(b=>_dashMinSaiu(b)); }
+function _dashMinSobre(ev,btn){ if(!_dashMinArrasto) return; ev.preventDefault(); if(btn.dataset.bg===undefined) btn.dataset.bg=btn.style.background; btn.style.outline='2px dashed var(--green)'; btn.style.outlineOffset='2px'; btn.style.background='#e8f5e9'; }
+function _dashMinSaiu(btn){ btn.style.outline=''; btn.style.outlineOffset=''; if(btn.dataset.bg!==undefined){ btn.style.background=btn.dataset.bg; delete btn.dataset.bg; } }
+async function _dashMinSoltar(ev,btn){
+  ev.preventDefault(); const nome=_dashMinArrasto; _dashMinFimArrasto(); if(!nome) return;
+  const v=btn.getAttribute('data-vend')||'';
+  const atual=((minimosGenericos||[]).find(m=>m.chave===nome)?.vendedor)||'';
+  if(v===atual){ showToast('Já está em '+(v||'Sem vendedor')); return; }
+  await salvarVendedorMinimo(nome,v);
+}
 function _dashLinhaMin(x,mostraVend){
   const sev=_DASH_MIN_SEV[x.sev], falta=Math.max(0,x.min-x.saldo);
   const nomeAttr=x.nome.replace(/"/g,'&quot;');
-  return `<div onclick="irParaEstoqueItem(decodeURIComponent('${encodeURIComponent(x.nome)}'))" title="Clique para ver no Estoque" class="dmin-row" style="display:grid;grid-template-columns:8px minmax(0,1fr) 120px;gap:10px;align-items:center;padding:8px 10px;border:1px solid #edf1ef;border-left:0;border-radius:8px;background:#fff;margin-bottom:6px;cursor:pointer;position:relative">
+  return `<div onclick="irParaEstoqueItem(decodeURIComponent('${encodeURIComponent(x.nome)}'))" title="Clique para ver no Estoque · arraste até um vendedor lá em cima para trocar" class="dmin-row" draggable="true" ondragstart="_dashMinArrastar(event,decodeURIComponent('${encodeURIComponent(x.nome)}'))" ondragend="_dashMinFimArrasto()" style="display:grid;grid-template-columns:8px minmax(0,1fr) 120px;gap:10px;align-items:center;padding:8px 10px;border:1px solid #edf1ef;border-left:0;border-radius:8px;background:#fff;margin-bottom:6px;cursor:pointer;position:relative">
     <span style="position:absolute;left:0;top:0;bottom:0;width:4px;border-radius:8px 0 0 8px;background:${sev.cor}"></span>
     <span></span>
     <div style="min-width:0">
@@ -6809,7 +6823,8 @@ function _renderDashGraficoEstoqueMin(manterBusca){
       <div style="font-size:22px;font-weight:800;color:${c.cor};line-height:1">${cont[k]}</div>
       <div style="font-size:10.5px;font-weight:700;color:${c.cor};margin-top:3px">${c.txt}</div></button>`; };
   const chip=(v,txt,n)=>{ const on=(_dashMinFiltro===v)||(v==='__todos'&&_dashMinFiltro===null);
-    return `<button onclick="dashMinFiltrar(${v==='__todos'?"'__todos'":JSON.stringify(v).replace(/"/g,'&quot;')})" style="border:1px solid ${on?'var(--green)':'#dfe5e1'};background:${on?'var(--green)':'#fff'};color:${on?'#fff':'#546e7a'};border-radius:20px;padding:4px 11px;font-size:11.5px;font-weight:600;cursor:pointer;font-family:inherit">${txt} <span style="opacity:.75">${n}</span></button>`; };
+    const alvo=v==='__todos'?'':` data-vend="${String(v).replace(/"/g,'&quot;')}" ondragover="_dashMinSobre(event,this)" ondragleave="_dashMinSaiu(this)" ondrop="_dashMinSoltar(event,this)"`;
+    return `<button${alvo} onclick="dashMinFiltrar(${v==='__todos'?"'__todos'":JSON.stringify(v).replace(/"/g,'&quot;')})" style="border:1px solid ${on?'var(--green)':'#dfe5e1'};background:${on?'var(--green)':'#fff'};color:${on?'#fff':'#546e7a'};border-radius:20px;padding:4px 11px;font-size:11.5px;font-weight:600;cursor:pointer;font-family:inherit">${txt} <span style="opacity:.75">${n}</span></button>`; };
   const engrenagem=`<button onclick="abrirGerenciarMinimos()" title="Gerenciar mínimos" aria-label="Gerenciar mínimos" style="margin-left:auto;width:30px;height:30px;border:1px solid #dfe5e1;background:#fff;border-radius:50%;font-size:15px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0">⚙️</button>`;
   const chips=`<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0">${chip('__todos','Todos',todos.length)}${vends.map(v=>chip(v,rot(v),todos.filter(x=>x.vendedor===v).length)).join('')}${engrenagem}</div>`;
   const busca=`<input id="dashMinBuscaInp" type="search" placeholder="🔍 Buscar item..." value="${_dashMinBusca.replace(/"/g,'&quot;')}" oninput="dashMinBusca(this.value)" style="width:100%;padding:7px 10px;border:1px solid #dfe5e1;border-radius:8px;font-size:12px;margin-bottom:10px;box-sizing:border-box">`;
