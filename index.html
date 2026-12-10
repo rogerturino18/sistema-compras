@@ -6217,7 +6217,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-12-10 · build 553';
+const APP_BUILD='2026-12-10 · build 554';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -26304,6 +26304,7 @@ function _rmVisiveis(){
 }
 function _rmRender(manterBusca){
   const el=document.getElementById('rmCorpo'); if(!el) return;
+  const _rolLista=document.getElementById('rmLista')?.scrollTop||0, _rolCorpo=el.scrollTop;
   const todas=_rmLista();
   if(!todas.length){ el.innerHTML='<div class="empty">Nenhuma ordem terceirizada no momento</div>'; return; }
   _rmSel=new Set([..._rmSel].filter(id=>todas.some(o=>o.id===id)));
@@ -26324,7 +26325,7 @@ function _rmRender(manterBusca){
       <input id="rmBuscaInp" type="search" placeholder="🔍 Buscar nº, descrição ou desenho..." value="${_rmBusca.replace(/"/g,'&quot;')}" oninput="_rmBusca=this.value;_rmRender(true)" style="flex:1;padding:7px 10px;border:1px solid #dfe5e1;border-radius:8px;font-size:12px">
       <label style="font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer"><input type="checkbox" ${todosVis?'checked':''} onchange="_rmVisiveis().forEach(o=>this.checked?_rmSel.add(o.id):_rmSel.delete(o.id));_rmRender()"> Marcar todas (${vis.length})</label>
     </div>
-    <div style="max-height:34vh;overflow-y:auto;border:1px solid #e0e0e0;border-radius:8px;margin-bottom:12px">${linhas||'<div class="empty" style="padding:14px">Nenhuma ordem neste filtro</div>'}</div>
+    <div id="rmLista" style="max-height:34vh;overflow-y:auto;border:1px solid #e0e0e0;border-radius:8px;margin-bottom:12px">${linhas||'<div class="empty" style="padding:14px">Nenhuma ordem neste filtro</div>'}</div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px">
       <div><label style="font-size:11px;font-weight:700;color:#1565c0;text-transform:uppercase;display:block;margin-bottom:4px">Data de retorno</label>
         <input type="date" id="rmData" value="${hoje()}" style="padding:8px 10px;border:1px solid #ce93d8;border-radius:8px;font-size:13px"></div>
@@ -26337,7 +26338,9 @@ function _rmRender(manterBusca){
       <button class="btn" onclick="fecharModal('modalRetornoMassa')">Fechar</button>
       <button id="rmBtn" class="btn primary" onclick="confirmarRetornoMassa()">Confirmar retorno (${_rmSel.size})</button>
     </div>`;
-  if(manterBusca){ const i=document.getElementById('rmBuscaInp'); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length); } }
+  // Mantém a posição da rolagem: sem isso a lista volta ao topo a cada marcação.
+  const _l=document.getElementById('rmLista'); if(_l) _l.scrollTop=_rolLista; el.scrollTop=_rolCorpo;
+  if(manterBusca){ const i=document.getElementById('rmBuscaInp'); if(i){ i.focus({preventScroll:true}); i.setSelectionRange(i.value.length,i.value.length); } }
 }
 async function confirmarRetornoMassa(){
   const acao=document.querySelector('[name="rmAcao"]:checked')?.value;
