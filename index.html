@@ -1225,7 +1225,7 @@ table[style*="min-width:1606px"][style*="table-layout:fixed"] td:nth-child(4) * 
     </div>
     <div class="dash-col">
       <div class="card" style="margin:0;border-left:3px solid #ef6c00">
-        <h3>🚚 Terceirizado — ordens ativas</h3>
+        <h3 style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">🚚 Terceirizado — ordens ativas <button class="btn btn-sm" onclick="abrirRetornoMassa()" title="Dar retorno em várias ordens de uma vez" style="font-size:11.5px">📦 Retorno em massa</button></h3>
         <div id="dashTerceirizado"><div class="empty">Nenhuma ordem terceirizada no momento</div></div>
       </div>
     </div>
@@ -6217,7 +6217,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-12-10 · build 548';
+const APP_BUILD='2026-12-10 · build 549';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -26277,6 +26277,86 @@ async function confirmarRetornoTerc(){
     console.error('[RetornoTerc]',e);
     showToast('❌ Erro: '+e.message,'err',6000);
   }
+}
+// ===== Retorno em massa do terceirizado =====
+let _rmSel=new Set(), _rmForn='', _rmBusca='';
+function abrirRetornoMassa(){
+  _rmSel=new Set(); _rmForn=''; _rmBusca='';
+  let m=document.getElementById('modalRetornoMassa');
+  if(!m){
+    m=document.createElement('div'); m.className='modal-bg'; m.id='modalRetornoMassa';
+    m.innerHTML=`<div class="modal" style="max-width:640px;width:96vw">
+      <div class="modal-header"><h3>📦 Retorno em massa — Terceirizado</h3><div class="modal-header-actions"><button class="modal-header-btn" onclick="fecharModal('modalRetornoMassa')">✕</button></div></div>
+      <div class="modal-body" id="rmCorpo"></div></div>`;
+    document.body.appendChild(m);
+  }
+  _rmRender(); abrirModal('modalRetornoMassa');
+}
+function _rmLista(){ return (ordens||[]).filter(o=>o.status==='terceirizado').sort((a,b)=>String(a.terceirizado_nome||'').localeCompare(String(b.terceirizado_nome||''),'pt-BR')||(a.numero||0)-(b.numero||0)); }
+function _rmVisiveis(){
+  const q=_rmBusca.trim().toLowerCase();
+  return _rmLista().filter(o=>(!_rmForn||(o.terceirizado_nome||'')===_rmForn)&&(!q||`${o.numero} ${o.descricao||''} ${o.desenho||''}`.toLowerCase().includes(q)));
+}
+function _rmRender(manterBusca){
+  const el=document.getElementById('rmCorpo'); if(!el) return;
+  const todas=_rmLista();
+  if(!todas.length){ el.innerHTML='<div class="empty">Nenhuma ordem terceirizada no momento</div>'; return; }
+  _rmSel=new Set([..._rmSel].filter(id=>todas.some(o=>o.id===id)));
+  const forns=[...new Set(todas.map(o=>o.terceirizado_nome||''))];
+  const chip=(v,t,n)=>{const on=_rmForn===v; return `<button type="button" onclick="_rmForn=${JSON.stringify(v).replace(/"/g,'&quot;')};_rmRender()" style="border:1px solid ${on?'var(--green)':'#dfe5e1'};background:${on?'var(--green)':'#fff'};color:${on?'#fff':'#546e7a'};border-radius:20px;padding:4px 11px;font-size:11.5px;font-weight:600;cursor:pointer;font-family:inherit">${t} <span style="opacity:.75">${n}</span></button>`;};
+  const vis=_rmVisiveis();
+  const todosVis=vis.length>0&&vis.every(o=>_rmSel.has(o.id));
+  const linhas=vis.map(o=>{
+    const dias=(typeof _centralDiasDesde==='function')?_centralDiasDesde(o.terceirizado_data):null;
+    return `<label style="display:flex;align-items:center;gap:10px;padding:7px 8px;border-bottom:1px solid #f0f4f0;cursor:pointer;font-size:12.5px">
+      <input type="checkbox" ${_rmSel.has(o.id)?'checked':''} onchange="this.checked?_rmSel.add('${o.id}'):_rmSel.delete('${o.id}');_rmRender()" style="width:16px;height:16px;flex-shrink:0">
+      <span style="flex:1;min-width:0"><b>Nº ${o.numero}</b> — ${o.descricao||'—'}</span>
+      <span style="font-size:11px;color:#78909c;white-space:nowrap">${dias===null?'':dias+' d'}</span>
+      <span class="forn-tag" style="white-space:nowrap">🚚 ${(o.terceirizado_nome||'—').trim()}</span></label>`; }).join('');
+  el.innerHTML=`
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">${chip('','Todos',todas.length)}${forns.map(f=>chip(f,f||'Sem nome',todas.filter(o=>(o.terceirizado_nome||'')===f).length)).join('')}</div>
+    <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
+      <input id="rmBuscaInp" type="search" placeholder="🔍 Buscar nº, descrição ou desenho..." value="${_rmBusca.replace(/"/g,'&quot;')}" oninput="_rmBusca=this.value;_rmRender(true)" style="flex:1;padding:7px 10px;border:1px solid #dfe5e1;border-radius:8px;font-size:12px">
+      <label style="font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer"><input type="checkbox" ${todosVis?'checked':''} onchange="_rmVisiveis().forEach(o=>this.checked?_rmSel.add(o.id):_rmSel.delete(o.id));_rmRender()"> Marcar todas (${vis.length})</label>
+    </div>
+    <div style="max-height:34vh;overflow-y:auto;border:1px solid #e0e0e0;border-radius:8px;margin-bottom:12px">${linhas||'<div class="empty" style="padding:14px">Nenhuma ordem neste filtro</div>'}</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px">
+      <div><label style="font-size:11px;font-weight:700;color:#1565c0;text-transform:uppercase;display:block;margin-bottom:4px">Data de retorno</label>
+        <input type="date" id="rmData" value="${hoje()}" style="padding:8px 10px;border:1px solid #ce93d8;border-radius:8px;font-size:13px"></div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px">
+      <label style="display:flex;align-items:center;gap:10px;padding:10px 12px;border:2px solid #e0e0e0;border-radius:10px;cursor:pointer"><input type="radio" name="rmAcao" value="finalizado" style="accent-color:#2e7d32"><div><b style="color:#2e7d32">✅ Finalizada</b><div style="font-size:11.5px;color:#546e7a">A peça está pronta. Ordem concluída.</div></div></label>
+      <label style="display:flex;align-items:center;gap:10px;padding:10px 12px;border:2px solid #e0e0e0;border-radius:10px;cursor:pointer"><input type="radio" name="rmAcao" value="fabrica" style="accent-color:#1565c0"><div><b style="color:#1565c0">🔧 Continuar na fábrica</b><div style="font-size:11.5px;color:#546e7a">Ainda tem trabalho aqui. Volta para Aguardando.</div></div></label>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <button class="btn" onclick="fecharModal('modalRetornoMassa')">Fechar</button>
+      <button id="rmBtn" class="btn primary" onclick="confirmarRetornoMassa()">Confirmar retorno (${_rmSel.size})</button>
+    </div>`;
+  if(manterBusca){ const i=document.getElementById('rmBuscaInp'); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length); } }
+}
+async function confirmarRetornoMassa(){
+  const acao=document.querySelector('[name="rmAcao"]:checked')?.value;
+  const data=document.getElementById('rmData')?.value;
+  const ids=[..._rmSel];
+  if(!ids.length){ showToast('Marque pelo menos uma ordem','err'); return; }
+  if(!data){ showToast('Informe a data de retorno','err'); return; }
+  if(!acao){ showToast('Escolha: Finalizada ou Continuar na fábrica','err'); return; }
+  const rotulo=acao==='finalizado'?'FINALIZADAS (concluídas)':'voltando para AGUARDANDO na fábrica';
+  if(!await uiConfirm(`Dar retorno em ${ids.length} ordem(ns) do terceirizado, todas ${rotulo}, com data ${new Date(data+'T12:00').toLocaleDateString('pt-BR')}?`)) return;
+  const btn=document.getElementById('rmBtn'); if(btn){ btn.disabled=true; btn.textContent='Salvando...'; }
+  const ok=[], falhou=[];
+  for(const id of ids){
+    const o=(ordens||[]).find(x=>x.id===id);
+    try{
+      await api('PATCH','ordens_producao',{status:acao==='finalizado'?'concluido':'aguardando',terceirizado_retorno:data},`?id=eq.${id}`);
+      if(_tercEnviosOk) await api('PATCH','ordem_envios_terc',{data_retorno:data},`?ordem_id=eq.${id}&data_retorno=is.null`).catch(e=>console.warn(e));
+      ok.push(o?.numero||id);
+    }catch(e){ console.error(e); falhou.push(o?.numero||id); }
+  }
+  fecharModal('modalRetornoMassa');
+  await loadAll(); try{ renderOrdens(); }catch(e){}
+  if(falhou.length) showToast(`Retorno feito em ${ok.length}. Falhou nas ordens: ${falhou.join(', ')}`,'err',8000);
+  else showToast(`✅ ${ok.length} ordem(ns) ${acao==='finalizado'?'finalizada(s)':'de volta para a fábrica'}!`);
 }
 // ===== FIM TERCEIRIZAÇÃO =====
 
