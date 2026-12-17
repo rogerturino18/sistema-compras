@@ -6217,7 +6217,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-12-17 · build 558';
+const APP_BUILD='2026-12-17 · build 559';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -13502,6 +13502,35 @@ async function sincronizarQuantidadeEstruturaVinculada(ordemId, novaQuantidade){
   return mudou;
 }
 
+// OP → estrutura: se o PDV da ordem mudou, move o item/montagem vinculado para o equipamento do novo PDV
+// (a Estrutura de Equipamentos é quem define o PDV; os dois lados têm que ficar sempre iguais).
+async function sincronizarPdvEstruturaVinculada(ordemId, novoPdvId){
+  if(!novoPdvId) return false;
+  const item = (itensDesenhoRecebido||[]).find(i=>i.ordem_id===ordemId);
+  const mont = item ? null : (montagensRecebidas||[]).find(m=>m.ordem_id===ordemId);
+  const no = item || mont; if(!no) return false;
+  const eqAtual = _equipamentoDoNo(no, item?'item':'montagem');
+  if(eqAtual && eqAtual.pdv_id===novoPdvId) return false;
+  const alvos = (desenhosRecebidos||[]).filter(d=>d.pdv_id===novoPdvId);
+  const pdv=(pdvs||[]).find(p=>p.id===novoPdvId);
+  if(!alvos.length){
+    showToast(`O ${pdv?rotuloPDV(pdv):'PDV novo'} ainda não tem equipamento na Estrutura de Equipamentos — a peça continua no equipamento antigo. Cadastre o equipamento e mova a peça.`,'err',8000);
+    return false;
+  }
+  const alvo = alvos[0];
+  try{
+    if(item){
+      await api('PATCH','itens_desenho_recebido',{desenho_id:alvo.id,item_pai_id:null,montagem_id:null},`?id=eq.${item.id}`);
+      Object.assign(item,{desenho_id:alvo.id,item_pai_id:null,montagem_id:null});
+    } else {
+      await api('PATCH','montagens_recebidas',{desenho_id:alvo.id,montagem_pai_id:null,item_pai_id:null},`?id=eq.${mont.id}`);
+      Object.assign(mont,{desenho_id:alvo.id,montagem_pai_id:null,item_pai_id:null});
+    }
+    showToast(`Estrutura atualizada: a peça foi para "${alvo.nome_equipamento||'equipamento'}" (${pdv?rotuloPDV(pdv):''}).`);
+    return true;
+  }catch(e){ console.error(e); showToast('A ordem foi salva, mas não consegui mover a peça na Estrutura de Equipamentos.','err',7000); return false; }
+}
+
 let _avisoDesenhoEstruturaNoId=null;
 
 // Checa duplicidade de desenho já na Estrutura de Equipamentos, no momento em que
@@ -13750,6 +13779,10 @@ async function _prosseguirSalvarOrdem(obj, contexto){
       // vinculada (mesmo número dos dois lados, nos dois sentidos).
       if(qtdAntes!==obj.quantidade){
         await sincronizarQuantidadeEstruturaVinculada(editOrdemId, obj.quantidade);
+      }
+      // Mesma coisa para o PDV: a peça acompanha o equipamento do PDV novo.
+      if((ordemAntes?.pdv_id||null)!==(obj.pdv_id||null)){
+        await sincronizarPdvEstruturaVinculada(editOrdemId, obj.pdv_id);
       }
     } else {
       res=await api('POST','ordens_producao',obj);
