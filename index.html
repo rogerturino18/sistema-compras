@@ -6217,7 +6217,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-12-17 · build 559';
+const APP_BUILD='2026-12-17 · build 560';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -28903,7 +28903,7 @@ async function _sincronizarCarregamentosComPV_(){
         if(Object.keys(dif).length){ await api('PATCH','carregamento_itens',dif,`?id=eq.${i.id}&select=id`); Object.assign(i,dif); }
       }
       const ativas=new Set(ordensPdv.map(o=>o.id));
-      const sobra=(c.carregamento_itens||[]).filter(i=>i.ordem_producao_id && !ativas.has(i.ordem_producao_id) && !i.pronto && !(c.carregamento_fotos||[]).some(f=>f.item_id===i.id) && ordens.some(o=>o.id===i.ordem_producao_id&&(o.excluida_em||(o.pdv_id&&o.pdv_id!==c.pdv_id))));
+      const sobra=(c.carregamento_itens||[]).filter(i=>i.ordem_producao_id && !ativas.has(i.ordem_producao_id) && (!i.pronto || /autom[aá]tico/i.test(i.pronto_por||'')) && !(c.carregamento_fotos||[]).some(f=>f.item_id===i.id) && ordens.some(o=>o.id===i.ordem_producao_id&&(o.excluida_em||(o.pdv_id&&o.pdv_id!==c.pdv_id))));
       if(sobra.length){
         await api('DELETE','carregamento_itens',null,`?id=in.(${sobra.map(i=>i.id).join(',')})`);
         const ids=new Set(sobra.map(i=>i.id)); c.carregamento_itens=c.carregamento_itens.filter(i=>!ids.has(i.id));
