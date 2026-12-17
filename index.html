@@ -6217,7 +6217,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-12-10 · build 555';
+const APP_BUILD='2026-12-17 · build 556';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -28834,6 +28834,23 @@ async function _sincronizarCarregamentosComPV_(){
         c.carregamento_itens=[...itens,...(criados||[])];
         // se já estava "Pronto p/ Envio" mas chegaram itens novos sem foto, volta a aguardar fotos
         if(c.status==='Pronto p/ Envio'){ await api('PATCH','carregamentos',{status:'Aguardando Fotos',itens_prontos_em:null},`?id=eq.${c.id}`); c.status='Aguardando Fotos'; c.itens_prontos_em=null; }
+      }
+      // Linhas "provisórias" copiadas dos itens do Pedido de Venda (criadas quando ainda não havia Ordem de
+      // Produção): quando a ordem correspondente passa a existir, a linha provisória é removida para não
+      // aparecer em duplicidade. Só remove se ainda não tem foto nem conferência.
+      {
+        const _n=t=>String(t==null?'':t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/\s+/g,' ').trim();
+        const provisorias=(c.carregamento_itens||[]).filter(i=>!i.ordem_producao_id && !i.item_desenho_id && !i.pronto && !(c.carregamento_fotos||[]).some(f=>f.item_id===i.id));
+        const dup=provisorias.filter(i=>{
+          const d=_n(i.descricao);
+          return ordensPdv.some(o=>{ const od=_n(o.descricao), dz=_n(o.desenho);
+            return (dz && d.includes(dz)) || (od && (d===od || d.startsWith(od+' ')));
+          });
+        });
+        if(dup.length){
+          await api('DELETE','carregamento_itens',null,`?id=in.(${dup.map(i=>i.id).join(',')})`);
+          const ids=new Set(dup.map(i=>i.id)); c.carregamento_itens=(c.carregamento_itens||[]).filter(i=>!ids.has(i.id));
+        }
       }
       // quantidade/descrição/desenho alterados na Ordem de Produção acompanham o checklist
       for(const i of (c.carregamento_itens||[])){
