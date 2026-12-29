@@ -6217,7 +6217,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-12-29 · build 562';
+const APP_BUILD='2026-12-29 · build 563';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -35675,6 +35675,18 @@ html body [id^="sbpanel_"] .sbi{padding:13px 14px!important;font-size:15px!impor
 html body .panel.active{padding:14px 14px 110px!important}
 html body [id^="sbpanel_"] > div:first-child{border-bottom:0!important;font:700 12px var(--sl-font)!important;color:var(--ds-ink-3)!important;text-transform:none!important;padding:12px 14px 6px!important}
 }
+
+/* v7 ícones */
+.sl-ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+html body .mob-nav-btn .mob-icon{display:flex;justify-content:center}
+html body .mob-nav-btn .sl-ic{width:22px;height:22px}
+html body #mainSidebar .sb-icon .sl-ic{margin-right:0}
+html body [id^="sbpanel_"] .sbi{position:relative;padding-left:30px!important}
+html body [id^="sbpanel_"] .sbi::before{content:"";position:absolute;left:13px;top:50%;width:6px;height:6px;margin-top:-3px;border-radius:50%;background:var(--ds-line-2);transition:background .12s,transform .12s}
+html body [id^="sbpanel_"] .sbi:hover::before{background:var(--ds-amber);transform:scale(1.3)}
+html body [id^="sbpanel_"] .sbi.active::before{background:var(--ds-amber)}
+html body .card h3::before,html body .panel h3::before{content:"";display:inline-block;width:4px;height:16px;margin-right:10px;border-radius:2px;background:var(--ds-amber);vertical-align:-2px}
+html body .card h3[style*="space-between"]::before{display:none}
 </style>
 <script id="sl-skin-js">
 /* Busca rápida do menu (Ctrl+K): lista os mesmos itens do menu lateral e executa o mesmo clique. Não cria acessos novos. */
@@ -35770,6 +35782,28 @@ html body [id^="sbpanel_"] > div:first-child{border-bottom:0!important;font:700 
   }
   var o=window.sbToggle;
   if(typeof o==='function'){window.sbToggle=sbToggle=function(g){o.apply(this,arguments);ancora(g);};}
+})();
+/* v7: ícones de linha no menu, no dock e nos títulos */
+(function(){
+  var P={home:'<path d="M3 11l9-8 9 8"/><path d="M5 9.5V20h14V9.5"/><path d="M10 20v-6h4v6"/>',
+   vendas:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+   projetos:'<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/>',
+   compras:'<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.5 12h11l2-8H6"/>',
+   producao:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+   financeiro:'<circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.6-1-1.7-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.6 3 2 3 .8 3 2-1.3 2-3 2c-1.3 0-2.4-.5-3-1.5M12 6v2M12 16v2"/>',
+   estoque:'<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
+   expedicao:'<path d="M2 6h11v10H2zM13 9h5l3 3v4h-8"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>'};
+  var EMO=/^[\s\u200d\ufe0f\p{Extended_Pictographic}]+/u;
+  function svg(k){return '<svg class="sl-ic" viewBox="0 0 24 24" aria-hidden="true">'+P[k]+'</svg>';}
+  function trocar(el,k){ if(!el||el.querySelector('.sl-ic')) return;
+    for(var n=el.firstChild;n;n=n.nextSibling){ if(n.nodeType===3&&n.nodeValue.trim()){ n.nodeValue=n.nodeValue.replace(EMO,''); var s=document.createElement('span'); s.innerHTML=svg(k); el.insertBefore(s.firstChild,el.firstChild); return; } } }
+  var A={sbico_0:'home',sbico_vendas:'vendas',sbico_projetos:'projetos',sbico_compras:'compras',sbico_producao:'producao',sbico_financeiro:'financeiro',sbico_estoque:'estoque',sbico_expedicao:'expedicao'};
+  Object.keys(A).forEach(function(id){trocar(document.getElementById(id),A[id]);});
+  var M={mobnav_dash:'home',mobnav_vend:'vendas',mobnav_proj:'projetos',mobnav_comp:'compras',mobnav_prod:'producao',mobnav_fin:'financeiro',mobnav_est:'estoque',mobnav_exp:'expedicao'};
+  Object.keys(M).forEach(function(id){var b=document.getElementById(id);if(!b)return;var ic=b.querySelector('.mob-icon');if(ic&&!ic.querySelector('.sl-ic'))ic.innerHTML=svg(M[id]);});
+  function limpar(el){ for(var n=el.firstChild;n;n=n.nextSibling){ if(n.nodeType===3&&n.nodeValue.trim()){ n.nodeValue=n.nodeValue.replace(EMO,''); return; } } }
+  document.querySelectorAll('[id^="sbpanel_"] .sbi,[id^="sbpanel_"] > div:first-child').forEach(limpar);
+  document.querySelectorAll('h2,h3,.modal-header h3,.modal-header h2').forEach(function(h){ if(!h.closest('#slSplash')) limpar(h); });
 })();
 </script>
 </body>
