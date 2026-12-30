@@ -2256,7 +2256,7 @@ table[style*="min-width:1606px"][style*="table-layout:fixed"] td:nth-child(4) * 
         <span style="font-size:11px;font-weight:700;color:#f57f17;white-space:nowrap">💰 Saldo Inicial:</span>
         <input type="text" id="fcSaldoAnterior" value="0" placeholder="Ex: 199.955,87"
           style="width:130px;padding:4px 8px;border:1px solid #ffe082;border-radius:6px;font-size:13px;font-weight:700;color:#2e7d32;text-align:right"
-          onchange="const v=this.value.replace(',','.');localStorage.setItem('sl_fc_saldo_ant',v);sincronizarFcSaldoAnt(v);renderFluxoCaixa()"
+          onchange="const x=_lerValor(this.value||'0');if(isNaN(x)){showToast('Valor inválido. Use o formato 1.234,56','err');return;}const v=String(x);this.value=x.toFixed(2).replace('.',',');localStorage.setItem('sl_fc_saldo_ant',v);sincronizarFcSaldoAnt(v);renderFluxoCaixa()"
           title="Saldo do 1º mês. Os demais meses calculam em cascata automaticamente.">
         <span style="font-size:10px;color:#f57f17" title="Digite o saldo do banco no início do 1º mês importado. Fevereiro, Março etc. calculam automaticamente a partir do saldo final do mês anterior.">🔁</span>
       </div>
@@ -3857,7 +3857,7 @@ body.msn-on #btnCentralPendencias{bottom:62px!important}
     </div>
     <!-- Aba Permissões -->
     <div id="euTab2" style="padding:16px 20px;display:none">
-      <p style="font-size:12px;color:#546e7a;margin-bottom:14px">Marque os módulos que este usuário pode acessar. Cada módulo libera tudo que está dentro dele de uma vez — não é possível liberar "pela metade".</p>
+      <p style="font-size:12px;color:#546e7a;margin-bottom:14px">Marque os módulos que este usuário pode acessar. Cada módulo libera tudo o que está dentro dele. Um acesso parcial já existente é mantido até que o módulo seja marcado ou desmarcado.</p>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px" id="euPermissoesGrid">
         <!-- Preenchido por JS -->
       </div>
@@ -6229,7 +6229,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-12-30 · build 567';
+const APP_BUILD='2026-12-30 · build 568';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -9452,7 +9452,7 @@ function importarCSV(e){
           if(idx>=0&&cols[idx]){obj[field]=cols[idx];break;}
         }
       });
-      if(obj.valor_unitario)obj.valor_unitario=parseFloat(obj.valor_unitario.replace(',','.'));
+      if(obj.valor_unitario)obj.valor_unitario=_lerValor(obj.valor_unitario)||null;
       if(obj.peso)obj.peso=parseFloat(obj.peso.replace(',','.'));
       if(obj.qtd)obj.qtd=parseInt(obj.qtd);
       try{await api('POST','itens',obj);count++;}catch(e){}
@@ -18684,23 +18684,6 @@ function renderNFeModal(){
   const vencimentosSection=document.getElementById('nfeVencimentosSection');
   if(vencimentosSection) vencimentosSection.style.display='';
 
-  // Pontua a força da correspondência (fração de palavras significativas do item
-  // do estoque que aparecem na descrição do XML), pra saber quando já existe um
-  // item cadastrado e evitar criar duplicata por padrão.
-  const _nfeNums=t=>(String(t).match(/\d+(?:[.,]\d+)?(?:\/\d+)?/g)||[]).map(n=>n.replace(',','.'));
-  const _nfeMatchScore=(itemEstoque,xpLower)=>{
-    const desc=(itemEstoque.tipo_peca||itemEstoque.descricao||'').toLowerCase();
-    // Medidas (7", 4.1/2, 1/4...) são o que distingue um item do outro: se o item do estoque
-    // tem medida e ela não aparece na NF, não é o mesmo produto — descarta.
-    const nEst=_nfeNums(desc), nXml=_nfeNums(xpLower);
-    if(nEst.length && !nEst.every(n=>nXml.includes(n))) return 0;
-    const palavras=desc.split(/[^a-z0-9\u00c0-\u00ff]+/).filter(w=>w.length>3&&!/^\d/.test(w));
-    if(!palavras.length) return 0;
-    const tokXml=xpLower.split(/[^a-z0-9\u00c0-\u00ff]+/).filter(Boolean);
-    // aceita abreviação da NF ("desb" = "desbaste")
-    const bate=palavras.filter(w=>xpLower.includes(w)||tokXml.some(t=>t.length>=3&&w.startsWith(t))).length;
-    return bate/palavras.length;
-  };
   const LIMIAR_MATCH_FORTE=0.6;
 
   document.getElementById('nfeItens').innerHTML=itensNF.map((it,idx)=>{
@@ -19984,18 +19967,19 @@ async function dispararEmailBemVindo(){
 function isExpedicao(){
   return usuarioLogado&&usuarioLogado.email==='expedicao@sloleos.com.br';
 }
-function isAprovador(){
-  if(!usuarioLogado) return false;
+function isAprovador(){ return _ehAdministrador(usuarioLogado); }
+function _ehAdministrador(u){
+  if(!u) return false;
   // E-mails de administradores (comparação case-insensitive) — única fonte confiável de acesso total
   const admins=['adm.geral@sloleos.com.br','roger@sloleos.com.br','sylvio@sloleos.com.br'];
-  const emailLower=(usuarioLogado.email||'').trim().toLowerCase();
+  const emailLower=(u.email||'').trim().toLowerCase();
   if(admins.includes(emailLower)) return true;
   // Verifica flag is_admin no registro do usuário
-  if(usuarioLogado.is_admin===true||usuarioLogado.is_admin==='true'||usuarioLogado.is_admin===1) return true;
+  if(u.is_admin===true||u.is_admin==='true'||u.is_admin===1) return true;
   // Verifica CARGO (nunca o campo perfil, que contém |PERMS:... e poderia conter a palavra "admin"
   // só porque o módulo "Administração" foi marcado nas permissões — isso NÃO deve dar acesso total).
   // Exige correspondência exata do cargo, não substring, para não vazar acesso por coincidência de texto.
-  const cargoStr=(usuarioLogado.cargo||'').trim().toLowerCase();
+  const cargoStr=(u.cargo||'').trim().toLowerCase();
   const cargosAdmin=['admin','administrador','aprovador','gestor'];
   if(cargosAdmin.includes(cargoStr)) return true;
   return false;
@@ -20078,7 +20062,7 @@ function _getPermsBase(u){
     // PERMS: vazio = zero permissões (não cai no fallback por cargo)
     return permsStr ? permsStr.split(',').filter(Boolean) : [];
   }
-  if(isAprovador()) return MODULOS_SISTEMA.map(m=>m.id);
+  if(_ehAdministrador(u)) return MODULOS_SISTEMA.map(m=>m.id); // do usuário consultado, não de quem está logado
   // Mapeamento padrão por cargo
   const cargo = perfilStr.split('|')[0].toLowerCase();
   if(cargo.includes('financ'))    return ['compras','financeiro','receber','fluxo','estoque'];
@@ -20224,7 +20208,6 @@ function showEuTab(n){
   const b1=document.getElementById('euTab1Btn'), b2=document.getElementById('euTab2Btn');
   if(b1) b1.style.cssText += n===1?';color:#37474f;border-bottom:3px solid #37474f':';color:#9e9e9e;border-bottom:3px solid transparent';
   if(b2) b2.style.cssText += n===2?';color:#37474f;border-bottom:3px solid #37474f':';color:#9e9e9e;border-bottom:3px solid transparent';
-  if(n===2) renderPermissoesGrid();
 }
 
 function renderPermissoesGrid(){
@@ -20232,24 +20215,31 @@ function renderPermissoesGrid(){
   const permsAtivas = u ? getPermissoesUsuario(u) : MODULOS_SISTEMA.map(m=>m.id);
   const grid = document.getElementById('euPermissoesGrid');
   if(!grid) return;
+  grid.dataset.zerou = '';
   grid.innerHTML = GRUPOS_PERMISSAO.map(g=>{
     // Grupo considerado "marcado" se TODOS os módulos internos estiverem ativos
-    const todosAtivos = g.modulos.every(m=>permsAtivas.includes(m));
+    const ativos = g.modulos.filter(m=>permsAtivas.includes(m));
+    const todosAtivos = ativos.length===g.modulos.length;
+    // Grupo incompleto aparece como "parcial" e é mantido como está, a menos que alguém clique nele
+    const nomes = ativos.map(m=>(MODULOS_SISTEMA.find(x=>x.id===m)?.label||m).replace(/^[^\p{L}]+/u,''));
+    const parcial = ativos.length&&!todosAtivos ? `<span class="permParcial" style="font-size:12px;color:var(--ds-ink-2)">Parcial: ${nomes.join(', ')}</span>` : '';
     return `
     <label style="display:flex;align-items:center;gap:10px;padding:12px 14px;border:1px solid #eceff1;border-radius:10px;cursor:pointer;background:#fff;${todosAtivos?`border-color:${g.cor};background:${g.cor}14`:''}">
       <input type="checkbox" id="permgrp_${g.id}" data-modulos="${g.modulos.join(',')}" ${todosAtivos?'checked':''}
-        onchange="this.closest('label').style.borderColor=this.checked?'${g.cor}':'#eceff1';this.closest('label').style.background=this.checked?'${g.cor}14':'#fff'"
+        onchange="this.dataset.mudou='1';this.closest('label').querySelector('.permParcial')?.remove();this.closest('label').style.borderColor=this.checked?'${g.cor}':'#eceff1';this.closest('label').style.background=this.checked?'${g.cor}14':'#fff'"
         style="width:18px;height:18px;accent-color:${g.cor};cursor:pointer">
-      <span style="font-size:14px;font-weight:700;color:#263238">${g.icon} ${g.label}</span>
+      <span style="font-size:14px;font-weight:700;color:#263238">${g.icon} ${g.label}</span>${parcial}
     </label>`;
   }).join('');
+  grid.querySelectorAll('.permParcial').forEach(s=>{ s.closest('label').querySelector('input').indeterminate=true; });
 }
 
 function marcarTodasPerms(marcar){
+  const grid=document.getElementById('euPermissoesGrid'); if(grid) grid.dataset.zerou=marcar?'':'1'; // "desmarcar todas" retira também os módulos sem grupo
   GRUPOS_PERMISSAO.forEach(g=>{
     const el = document.getElementById('permgrp_'+g.id);
     if(el){
-      el.checked = marcar;
+      el.checked = marcar; el.indeterminate = false; el.dataset.mudou = '1'; el.closest('label')?.querySelector('.permParcial')?.remove();
       const lbl = el.closest('label');
       if(lbl){ lbl.style.borderColor=marcar?g.cor:'#eceff1'; lbl.style.background=marcar?g.cor+'14':'#fff'; }
     }
@@ -20339,16 +20329,22 @@ async function salvarEdicaoUsuario(){
   const id = document.getElementById('eu_id').value;
   const cargoAtual = document.getElementById('eu_cargo').value.trim()||'';
 
-  // Lê os checkboxes de GRUPO (visão simplificada) e expande para a lista completa
-  // de módulos internos que cada grupo representa — nunca salva módulo "pela metade".
-  const permsSelecionadas = [];
+  // Parte das permissões atuais e aplica só os grupos em que alguém clicou. Grupo parcial e módulo
+  // que não aparece em nenhum grupo são preservados.
+  const uAtual = todosUsuarios.find(x=>x.id===id);
+  if(!uAtual){ showToast('Usuário não encontrado. Abra a lista novamente.','err'); return; }
+  const perms = new Set(getPermissoesUsuario(uAtual)); let mudouPerms=false;
+  if(document.getElementById('euPermissoesGrid')?.dataset.zerou==='1'){ perms.clear(); mudouPerms=true; }
   GRUPOS_PERMISSAO.forEach(g=>{
     const el = document.getElementById('permgrp_'+g.id);
-    if(el?.checked) permsSelecionadas.push(...g.modulos);
+    if(!el||el.dataset.mudou!=='1') return;
+    mudouPerms=true; g.modulos.forEach(m=>el.checked?perms.add(m):perms.delete(m));
   });
-  const perfilLabel = cargoAtual || 'Usuário';
-  // Formato: "Cargo|PERMS:mod1,mod2,..." — sempre inclui PERMS para sobrepor mapeamento por cargo
-  const perfilComPerms = `${perfilLabel}|PERMS:${permsSelecionadas.join(',')}`;
+  const perfilAtual = String(uAtual.perfil||'');
+  // Sem lista própria e sem clique nos grupos: o acesso continua vindo do cargo, como estava
+  const perfilComPerms = !mudouPerms&&!perfilAtual.includes('|PERMS:')
+    ? (cargoAtual!==(uAtual.cargo||'')&&cargoAtual ? cargoAtual : perfilAtual)
+    : `${cargoAtual||'Usuário'}|PERMS:${[...perms].join(',')}`;
 
   const obj = {
     nome: document.getElementById('eu_nome').value.trim(),
@@ -22987,6 +22983,7 @@ async function aprovarRequisicao(id){
     : (r.pdv_nome && r.pdv_nome!=='PDV' ? r.pdv_nome : null);
 
   document.getElementById('aprovarReqId').value=id;
+  document.getElementById('motivoRecusa').value=''; // motivo digitado para outra requisição não passa para esta
   document.getElementById('aprovarReqInfo').innerHTML=`
     <div style="background:#f3e5f5;border-radius:10px;padding:14px 16px;margin-bottom:12px">
       <div style="font-size:15px;font-weight:700;color:#4a148c;margin-bottom:8px">📋 Requisição Nº ${r.numero}</div>
@@ -23096,15 +23093,17 @@ function verificarAprovacoesPendentes(){
     if(existing) existing.outerHTML=html;
     else dashNotifs.insertAdjacentHTML('afterbegin',html);
   }
-  // Abre modal de aprovação para requisições novas não vistas ainda nesta sessão
-  const seenIds=JSON.parse(sessionStorage.getItem('seenReqIds')||'[]');
-  const novas=pendentes.filter(r=>!seenIds.includes(r.id));
-  if(novas.length>0){
-    const latest=novas.sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0))[0];
-    seenIds.push(latest.id);
-    sessionStorage.setItem('seenReqIds',JSON.stringify(seenIds));
-    setTimeout(()=>aprovarRequisicao(latest.id),800);
-  }
+  // Requisição nova abre a janela de aprovação, mas nunca por cima do que a pessoa está fazendo: com janela aberta ou
+  // campo em uso, fica só no aviso e tenta de novo na próxima atualização.
+  const ocupado=()=>!!document.querySelector('.modal-bg.open,[id^="uiDlg"]')||/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'');
+  const lerVistas=()=>{ try{ return JSON.parse(sessionStorage.getItem('seenReqIds')||'[]'); }catch(e){ return []; } };
+  const nova=pendentes.filter(r=>!lerVistas().includes(r.id)).sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0))[0];
+  if(nova&&!ocupado()) setTimeout(()=>{
+    const vistas=lerVistas(), r=requisicoes.find(x=>x.id===nova.id);
+    if(ocupado()||vistas.includes(nova.id)||r?.status!=='Aguardando Aprovação') return;
+    sessionStorage.setItem('seenReqIds',JSON.stringify([...vistas,nova.id]));
+    aprovarRequisicao(nova.id);
+  },800);
 }
 
 // ===== DEPARTAMENTOS =====
@@ -24321,8 +24320,8 @@ function _salvarEdicaoFC(idx, modalId){
   const isPag = t.valor < 0;
   const novaDesc = document.getElementById('efc_desc_'+idx)?.value.trim() || t.fornecedor;
   const novaData = document.getElementById('efc_data_'+idx)?.value || t.data;
-  const novoValorStr = (document.getElementById('efc_valor_'+idx)?.value||'0').replace(',','.');
-  const novoValorAbs = parseFloat(novoValorStr)||Math.abs(t.valor);
+  const novoValorAbs = Math.abs(_lerValor(document.getElementById('efc_valor_'+idx)?.value));
+  if(!(novoValorAbs>0)){ showToast('Valor inválido. Use o formato 1.234,56','err'); return; }
   const novaCat = document.getElementById('efc_cat_'+idx)?.value || t.categoria;
   const novaNf = document.getElementById('efc_nf_'+idx)?.value.trim() || t.nf;
 
@@ -24903,8 +24902,7 @@ function _calcJurosAuto(id, dtVenc, valorBase){
   const dtPagto = document.getElementById('pc_data_'+id)?.value;
   if(!dtPagto||!dtVenc) return;
   const dias = Math.max(0, Math.floor((new Date(dtPagto+'T12:00')-new Date(dtVenc+'T12:00'))/(1000*60*60*24)));
-  const valStr = (document.getElementById('pc_valor_'+id)?.value||'0').replace(',','.');
-  const val = parseFloat(valStr)||(valorBase||0);
+  const val = _lerValor(document.getElementById('pc_valor_'+id)?.value)||(valorBase||0);
   if(dias > 0 && val > 0){
     // Multa 2% + juros 0.033%/dia (0,1%/mês ~ cálculo simplificado)
     const multa = val * 0.02;
@@ -24920,10 +24918,8 @@ function _calcJurosAuto(id, dtVenc, valorBase){
 }
 
 function _atualizarTotalPagamento(id){
-  const valStr = (document.getElementById('pc_valor_'+id)?.value||'0').replace(',','.');
-  const jurosStr = (document.getElementById('pc_juros_'+id)?.value||'0').replace(',','.');
-  const val = parseFloat(valStr)||0;
-  const juros = parseFloat(jurosStr)||0;
+  const val = _lerValor(document.getElementById('pc_valor_'+id)?.value)||0;
+  const juros = _lerValor(document.getElementById('pc_juros_'+id)?.value)||0;
   const totalEl = document.getElementById('pc_total_'+id);
   if(totalEl) totalEl.textContent = fmtMoeda(val+juros);
 }
@@ -24932,10 +24928,9 @@ async function _confirmarPagamentoCP(id, modalId){
   const c = contasPagar.find(x=>x.id===id);
   if(!c) return;
   const dtPagto = document.getElementById('pc_data_'+id)?.value || hoje();
-  const valorPagoStr = (document.getElementById('pc_valor_'+id)?.value||'0').replace(',','.');
-  const valorPago = parseFloat(valorPagoStr)||c.valor||0;
-  const jurosStr = (document.getElementById('pc_juros_'+id)?.value||'0').replace(',','.');
-  const juros = parseFloat(jurosStr)||0;
+  const valorPago = _lerValor(document.getElementById('pc_valor_'+id)?.value);
+  const juros = _lerValor(document.getElementById('pc_juros_'+id)?.value||'0');
+  if(!(valorPago>0)||!(juros>=0)){ showToast('Valor inválido. Use o formato 1.234,56','err'); return; }
   const totalPago = valorPago + juros;
   const forma = document.getElementById('pc_forma_'+id)?.value||null;
   const obs = document.getElementById('pc_obs_'+id)?.value.trim()||null;
@@ -25061,8 +25056,8 @@ async function _confirmarRecebimentoCR(id, modalId){
   const c = contasReceber.find(x=>x.id===id);
   if(!c) return;
   const dtRecebto = document.getElementById('rc_data_'+id)?.value || hoje();
-  const valorRecStr = (document.getElementById('rc_valor_'+id)?.value||'0').replace(',','.');
-  const valorRec = parseFloat(valorRecStr)||c.valor||0;
+  const valorRec = _lerValor(document.getElementById('rc_valor_'+id)?.value);
+  if(!(valorRec>0)){ showToast('Valor inválido. Use o formato 1.234,56','err'); return; }
   const forma = document.getElementById('rc_forma_'+id)?.value||null;
 
   try{
@@ -25488,6 +25483,17 @@ const _stNorm=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCa
 const _stFd=iso=>{ if(!iso) return ''; const p=String(iso).slice(0,10).split('-'); return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:''; };
 const _stMesRot=ym=>{ const n=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez']; const p=String(ym).split('-'); return (n[(+p[1])-1]||p[1])+'/'+String(p[0]).slice(2); };
 const _stBRL=v=>'R$ '+(Number(v)||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+// Lê valor digitado em formato brasileiro ("1.234,56", "1234,56", "1.234") ou com ponto decimal ("1234.56", "1,234.56").
+// Devolve NaN quando o texto não é um número.
+function _lerValor(v){
+  if(typeof v==='number') return v;
+  let s=String(v==null?'':v).replace(/R\$|\s/g,''); if(!s) return NaN;
+  const vir=s.lastIndexOf(','), pon=s.lastIndexOf('.');
+  if(vir>=0&&pon>=0) s=vir>pon?s.replace(/\./g,'').replace(',','.'):s.replace(/,/g,'');
+  else if(vir>=0) s=s.replace(',','.');
+  else if(/^-?\d{1,3}(\.\d{3})+$/.test(s)) s=s.replace(/\./g,'');
+  return Number(s);
+}
 function _stParseValor(s){
   s=String(s==null?'':s).trim().replace(/[R$\s]/g,''); if(!s) return NaN;
   if(s.includes(',')) s=s.replace(/\./g,'').replace(',','.');
@@ -28800,10 +28806,17 @@ async function exportarFundidos(){
 
 let _carregamentoSelecionadoId = null;
 
+let _carregFalhou=false;
 async function expedicaoInit(){
   try{
     carregamentos = await apiAll('carregamentos','?select=*,carregamento_itens(*),carregamento_fotos(id,carregamento_id,item_id,etapa,criado_por,criado_em)&order=criado_em.desc');
-  }catch(e){ console.warn('[expedicao] load', e); showToast('Não consegui carregar os carregamentos: '+e.message,'err'); }
+    _carregFalhou=false;
+  }catch(e){
+    // Sem a lista atual não dá para saber o que já existe: não cria nem altera nada, só avisa.
+    console.warn('[expedicao] load', e); _carregFalhou=true;
+    showToast('Não foi possível carregar os carregamentos.'+(carregamentos.length?' A lista exibida pode estar desatualizada.':''),'err');
+    renderExpedicao(); return;
+  }
   await _sincronizarCarregamentosComPV();
   try{ await _expAutoProntos(); }catch(e){ console.warn('[expedicao] auto prontos', e); }
   renderExpedicao();
@@ -28975,7 +28988,13 @@ function _sincronizarCarregamentosComPV(){
 }
 async function _sincronizarCarregamentosComPV_(){
   const elegiveis=(pedidosVenda||[]).filter(p=>['Aprovado','Em Produção'].includes(p.status));
-  const semCarregamento=elegiveis.filter(p=>!carregamentos.some(c=>c.pedido_venda_id===p.id));
+  let semCarregamento=elegiveis.filter(p=>!carregamentos.some(c=>c.pedido_venda_id===p.id));
+  if(semCarregamento.length){ // confere no banco: outra pessoa pode ter aberto a Expedição agora há pouco
+    try{
+      const ja=new Set((await api('GET','carregamentos',null,`?pedido_venda_id=in.(${semCarregamento.map(p=>p.id).join(',')})&select=id,pedido_venda_id`)).map(c=>c.pedido_venda_id));
+      semCarregamento=semCarregamento.filter(p=>!ja.has(p.id));
+    }catch(e){ console.warn('[expedicao] conferência antes de criar', e); semCarregamento=[]; }
+  }
   let maxNum=carregamentos.length?Math.max(...carregamentos.map(c=>c.numero||0)):0;
   for(const pv of semCarregamento){
     try{
@@ -29144,6 +29163,10 @@ function renderExpedicao(){
   const div=document.getElementById('expedKanban');
   if(!div) return;
 
+  if(!carregamentos.length&&_carregFalhou){
+    div.innerHTML=`<div class="empty" style="padding:32px;text-align:center">Não foi possível carregar os carregamentos. Nenhum dado foi alterado.<br><button class="btn primary" style="margin-top:12px" onclick="expedicaoInit()">Tentar novamente</button></div>`;
+    return;
+  }
   if(!carregamentos.length){
     div.innerHTML=`<div class="empty" style="padding:32px;text-align:center;color:#9e9e9e">Nenhum Pedido de Venda aprovado ou em produção ainda.<br>Assim que um pedido for aprovado, ele aparece aqui sozinho.</div>`;
     return;
@@ -29464,6 +29487,22 @@ async function _ooLimpar(){
 }
 
 // ----- NF de compra de peças prontas: escolher como dar entrada + vincular às ordens -----
+// Pontua a força da correspondência (fração de palavras significativas do item do estoque que aparecem na
+// descrição da nota), para saber quando o item já está cadastrado e evitar duplicata.
+function _nfeNums(t){ return (String(t).match(/\d+(?:[.,]\d+)?(?:\/\d+)?/g)||[]).map(n=>n.replace(',','.')); }
+function _nfeMatchScore(itemEstoque,xpLower){
+  const desc=(itemEstoque.tipo_peca||itemEstoque.descricao||'').toLowerCase();
+  // Medidas (7", 4.1/2, 1/4...) são o que distingue um item do outro: se o item do estoque
+  // tem medida e ela não aparece na NF, não é o mesmo produto — descarta.
+  const nEst=_nfeNums(desc), nXml=_nfeNums(xpLower);
+  if(nEst.length && !nEst.every(n=>nXml.includes(n))) return 0;
+  const palavras=desc.split(/[^a-z0-9\u00c0-\u00ff]+/).filter(w=>w.length>3&&!/^\d/.test(w));
+  if(!palavras.length) return 0;
+  const tokXml=xpLower.split(/[^a-z0-9\u00c0-\u00ff]+/).filter(Boolean);
+  // aceita abreviação da NF ("desb" = "desbaste")
+  const bate=palavras.filter(w=>xpLower.includes(w)||tokXml.some(t=>t.length>=3&&w.startsWith(t))).length;
+  return bate/palavras.length;
+}
 function _nfeItensNorm(n){
   const arr=typeof n.itens==='string'?(()=>{ try{ return JSON.parse(n.itens||'[]'); }catch(e){ return []; } })():(n.itens||[]);
   return arr.map(it=>{
@@ -29618,17 +29657,95 @@ function confirmarEntradaRapida(id){
     '<button class="btn" style="display:block;width:100%;text-align:left;padding:12px;margin-bottom:8px;border:1px solid #c8e6c9" onclick="_entradaNFeTipo(\''+id+'\',\'estoque\')"><b>📦 Material para o estoque</b><div style="font-size:12px;color:#607d8b;margin-top:2px">Matéria-prima, ferramentas, consumo. Gera contas a pagar <b>e</b> entrada no estoque.</div></button>'+
     '<button class="btn" style="display:block;width:100%;text-align:left;padding:12px;border:1px solid #bbdefb" onclick="_entradaNFeTipo(\''+id+'\',\'pecas_prontas\')"><b>🔩 Peças prontas compradas para um PDV</b><div style="font-size:12px;color:#607d8b;margin-top:2px">Gera só as contas a pagar. <b>Não mexe no estoque.</b> Depois você vincula cada item à ordem de produção.</div></button>'},520);
 }
+let _ne=null; // entrada em andamento: {n, tipo, itens, mapa: rótulo → item do estoque}
 async function _entradaNFeTipo(id,tipo){
   const n=entradasNFe.find(x=>x.id===id); if(!n) return;
   fecharModal('modalTipoEntradaNFe');
-  try{
-    await api('PATCH','entradas_nfe',{status:'Entrada Realizada',tipo_entrada:tipo},`?id=eq.${id}&select=id`);
-    n.tipo_entrada=tipo; n.status='Entrada Realizada';
-    await _processarEntradaNFe(id,n);
-    showToast(tipo==='pecas_prontas'?'✅ Entrada realizada — contas a pagar geradas, estoque intocado':'✅ Entrada realizada!');
-    await loadAll();
-    if(tipo==='pecas_prontas' && await uiConfirm('Vincular os itens desta NF às ordens de produção agora?')) abrirVincularNFe(id);
-  }catch(e){ showToast('Não foi possível concluir a operação. Tente novamente.','err'); console.error(e); }
+  const itens=tipo==='estoque'?_nfeItensNorm(n):[], mapa=new Map(), rotulos=new Map();
+  if(itens.length) estoqueItens.filter(e=>!e.oculto).sort((a,b)=>String(a.tipo_peca||a.descricao||'').localeCompare(String(b.tipo_peca||b.descricao||''),'pt-BR')).forEach(e=>{
+    const base=[e.codigo,e.tipo_peca||e.descricao,e.material,e.espessura,e.medida1,e.medida2].filter(Boolean).join(' · '); let r=base, k=2;
+    while(mapa.has(r)) r=base+' ('+(k++)+')'; // nomes iguais continuam distinguíveis
+    mapa.set(r,e); rotulos.set(e.id,r);
+  });
+  _ne={n,tipo,itens,mapa};
+  const jaTemCP=contasPagar.some(c=>c.nfe_id===id);
+  const linhas=itens.map((it,i)=>{
+    const melhor=estoqueItens.filter(e=>!e.oculto).map(e=>({e,s:_nfeMatchScore(e,it.descricao.toLowerCase())})).filter(x=>x.s>=.6).sort((a,b)=>b.s-a.s)[0]?.e;
+    return `<div id="ne_l_${i}" style="border:1px solid var(--ds-line);border-radius:8px;padding:10px 12px;margin-bottom:8px;background:var(--ds-surface)">
+      <b style="font-size:13px">${_stEsc(it.descricao||'Item sem descrição')}</b>
+      <div style="font-size:12px;color:var(--ds-ink-2)">Na nota: ${it.qtd.toLocaleString('pt-BR')} ${_stEsc(it.unidade)} × ${_oBRL(it.vu)}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:8px">
+        <label style="flex:1 1 260px;font-size:12px;color:var(--ds-ink-2)">Item do estoque<input id="ne_item_${i}" list="ne_lista" autocomplete="off" placeholder="Digite o código ou o nome" value="${melhor?_stEsc(rotulos.get(melhor.id)):''}" oninput="_neLinha(${i})" style="width:100%;padding:8px 10px;margin-top:3px"></label>
+        <label style="flex:0 1 90px;font-size:12px;color:var(--ds-ink-2)">Quantidade<input id="ne_qtd_${i}" inputmode="decimal" value="${String(it.qtd).replace('.',',')}" style="width:100%;padding:8px 10px;margin-top:3px"></label>
+        <label style="flex:0 1 120px;font-size:12px;color:var(--ds-ink-2)">Barracão<select id="ne_bar_${i}" style="width:100%;padding:8px 10px;margin-top:3px"><option>Barracão 1</option><option>Barracão 2</option></select></label>
+        <label style="font-size:12px;display:flex;gap:6px;align-items:center;min-height:36px"><input type="checkbox" id="ne_nao_${i}" onchange="_neLinha(${i})" style="width:auto">Não lançar</label>
+      </div><div id="ne_info_${i}" style="font-size:12px;margin-top:4px"></div></div>`; }).join('');
+  _modalDin('modalEntradaNFe',{titulo:'<h3 style="margin:0;font-size:16px">Entrada da NF-e Nº '+_stEsc(n.numero_nfe)+'</h3>',corpo:
+    '<div style="font-size:13px;margin-bottom:10px">'+_stEsc(n.fornecedor||'')+' · <b>'+_oBRL(n.valor_total)+'</b></div>'+
+    (jaTemCP?'<p style="font-size:13px;margin:0 0 12px">A conta a pagar desta nota já está lançada.</p>':'<label style="display:block;font-size:12px;color:var(--ds-ink-2);max-width:220px;margin-bottom:12px">Vencimento da conta a pagar<input type="date" id="ne_venc" value="'+_stEsc(n.vencimento||'')+'" style="width:100%;padding:8px 10px;margin-top:3px"></label>')+
+    (tipo==='estoque'?(itens.length?'<p style="font-size:13px;margin:0 0 8px">Confira o item do estoque sugerido para cada linha. Marque "Não lançar" para refeição, frete e outros gastos. Item sem cadastro deve ser criado antes no Estoque.</p><datalist id="ne_lista">'+[...mapa.keys()].map(r=>'<option value="'+_stEsc(r)+'"></option>').join('')+'</datalist><button type="button" class="btn btn-sm" style="margin-bottom:8px" onclick="_neIgnorarVazios()">Não lançar os itens sem indicação</button>'+linhas:'<p style="font-size:13px">Esta nota não tem itens. Será gerada só a conta a pagar.</p>'):'<p style="font-size:13px">Será gerada só a conta a pagar. O estoque não muda.</p>')+
+    '<div id="ne_erro" role="alert" style="color:var(--ds-bad);font-size:13px;min-height:18px"></div><div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px"><button class="btn" onclick="fecharModal(\'modalEntradaNFe\')">Cancelar</button><button class="btn primary" id="ne_btn" onclick="_neConfirmar()">Confirmar entrada</button></div>'},820);
+  itens.forEach((_,i)=>_neLinha(i));
+}
+function _neIgnorarVazios(){ (_ne?.itens||[]).forEach((_,i)=>{ if(!_ne.mapa.has(document.getElementById('ne_item_'+i).value)){ document.getElementById('ne_nao_'+i).checked=true; _neLinha(i); } }); }
+function _neLinha(i){
+  const nao=document.getElementById('ne_nao_'+i).checked, e=_ne.mapa.get(document.getElementById('ne_item_'+i).value), info=document.getElementById('ne_info_'+i), it=_ne.itens[i];
+  ['item','qtd','bar'].forEach(c=>{ document.getElementById('ne_'+c+'_'+i).disabled=nao; });
+  if(nao){ info.style.color='var(--ds-ink-2)'; info.textContent='Não entra no estoque.'; return; }
+  if(!e){ info.style.color='var(--ds-warn)'; info.textContent='Escolha um item da lista ou marque "Não lançar".'; return; }
+  if(info.dataset.item!==e.id){ info.dataset.item=e.id; document.getElementById('ne_bar_'+i).value=e.localizacao==='Barracão 2'?'Barracão 2':'Barracão 1'; }
+  const difere=e.unidade&&it.unidade&&e.unidade.toUpperCase()!==it.unidade.toUpperCase();
+  info.style.color=difere?'var(--ds-warn)':'var(--ds-ink-2)';
+  info.textContent='Saldo atual: '+_saldoEstoque(e.id).toLocaleString('pt-BR')+' '+(e.unidade||'')+'.'+(difere?' A nota está em '+it.unidade+' e o estoque em '+e.unidade+': ajuste a quantidade.':'');
+}
+async function _neConfirmar(){
+  const {n,tipo,itens,mapa}=_ne||{}; if(!n) return;
+  const erro=document.getElementById('ne_erro'), btn=document.getElementById('ne_btn'), falha=(m,foco)=>{ erro.textContent=m; document.getElementById(foco)?.focus(); };
+  erro.textContent='';
+  const vencEl=document.getElementById('ne_venc'); if(vencEl&&!vencEl.value) return falha('Informe o vencimento da conta a pagar.','ne_venc');
+  // 1. Confere tudo antes de gravar qualquer coisa
+  const movs=[], undOk=['KG','PC','UN','MT','M2','LT','VL','TB','GL','FR','RL','CX','PAR','JG','BARRA','METRO'];
+  for(let i=0;i<itens.length;i++){
+    if(document.getElementById('ne_nao_'+i).checked) continue;
+    const e=mapa.get(document.getElementById('ne_item_'+i).value), q=_lerValor(document.getElementById('ne_qtd_'+i).value);
+    if(!e) return falha(`Item ${i+1}: escolha um item da lista ou marque "Não lançar".`,'ne_item_'+i);
+    if(!(q>0)) return falha(`Item ${i+1}: informe uma quantidade maior que zero.`,'ne_qtd_'+i);
+    const und=String(e.unidade||'').toUpperCase(), bar=document.getElementById('ne_bar_'+i).value;
+    // unidade diferente da nota (ex.: caixa → peça): o valor unitário passa a ser o total dividido pela quantidade lançada
+    const converteu=und&&itens[i].unidade&&und!==itens[i].unidade.toUpperCase();
+    const vu=!converteu?(itens[i].vu||null):itens[i].vu?Math.round(itens[i].vu*itens[i].qtd/q*1e6)/1e6:null;
+    movs.push({id:crypto.randomUUID(),item_id:e.id,tipo:'entrada',subtipo:'compra',quantidade:q,unidade_saida:undOk.includes(und)?und:null,barracao:bar,data:hoje(),valor_unitario:vu,nota_fiscal:n.numero_nfe||null,fornecedor:n.fornecedor||null,responsavel:usuarioLogado?.nome||null,observacao:`Entrada da NF-e ${n.numero_nfe}${n.fornecedor?' — '+n.fornecedor:''} (${bar})`,criado_por:usuarioLogado?.nome||null});
+  }
+  btn.disabled=true; btn.textContent='Gravando…';
+  const liberar=()=>{ btn.disabled=false; btn.textContent='Confirmar entrada'; };
+  // 2. Reserva a nota: se outra pessoa já deu entrada, o banco não devolve nenhuma linha e nada é lançado em dobro
+  let dona=null;
+  try{ dona=await api('PATCH','entradas_nfe',{status:'Entrada Realizada',tipo_entrada:tipo},`?id=eq.${n.id}&or=(status.is.null,status.eq.Pendente)&select=id`); }
+  catch(e){ console.error(e); liberar(); return falha('Não foi possível iniciar a entrada. Nada foi gravado. Tente novamente.'); }
+  if(!dona.length){ fecharModal('modalEntradaNFe'); uiAlert('Esta nota já teve a entrada realizada. Nada foi lançado novamente.'); await loadAll(); return; }
+  // 3. Estoque: todos os itens em uma única gravação (entram todos ou nenhum)
+  if(movs.length){
+    try{ await api('POST','estoque_movimentacoes',movs); }
+    catch(e){
+      console.error('entrada NF-e:',e);
+      let gravou=null; try{ gravou=(await api('GET','estoque_movimentacoes',null,`?id=eq.${movs[0].id}&select=id`)).length>0; }catch(_){}
+      if(!gravou){
+        let voltou=false; if(gravou===false){ try{ await api('PATCH','entradas_nfe',{status:'Pendente',tipo_entrada:n.tipo_entrada||'estoque'},`?id=eq.${n.id}&select=id`); voltou=true; }catch(_){} }
+        liberar();
+        if(voltou) return falha('Não foi possível lançar os itens no estoque. A nota continua pendente e nada foi gravado. Tente novamente.');
+        fecharModal('modalEntradaNFe'); uiAlert('A conexão caiu durante a entrada. Antes de repetir, confira em Movimentações se os itens da NF-e '+n.numero_nfe+' foram lançados.'); return;
+      }
+    }
+  }
+  // 4. Financeiro e pedido de compra: uma falha aqui é informada, sem desfazer o estoque
+  n.tipo_entrada=tipo; n.status='Entrada Realizada'; if(vencEl) n.vencimento=vencEl.value;
+  const r=await _processarEntradaNFe(n.id,n);
+  fecharModal('modalEntradaNFe');
+  const txt=(tipo==='estoque'?`${movs.length} item(ns) lançado(s) no estoque. `:'')+(r.conta?'Conta a pagar criada.':'');
+  if(r.avisos.length) uiAlert(`Entrada da NF-e ${n.numero_nfe} realizada com pendências. ${txt} ${r.avisos.join(' ')}`);
+  else showToast(`Entrada da NF-e ${n.numero_nfe} realizada. ${txt}`);
+  await loadAll();
+  if(tipo==='pecas_prontas' && await uiConfirm('Vincular os itens desta NF às ordens de produção agora?')) abrirVincularNFe(n.id);
 }
 // ===== FIM ORIGEM DA PEÇA =====
 
@@ -31149,8 +31266,7 @@ async function importarCRdePlanilha(input){
       if(!data) return;
       const desc=(row[ci.desc]||'').toString().trim();
       if(!desc) return;
-      const rawVal=(row[ci.valor]||'0').toString().replace(/[R$\s.]/g,'').replace(',','.');
-      const valor=parseFloat(rawVal)||0;
+      const valor=_lerValor(row[ci.valor])||0;
       if(!valor) return;
       novos.push({
         descricao:desc,
@@ -31874,7 +31990,7 @@ async function importarPlanilhaFC(input){
           if(col.ci<0) continue;
           const raw=r[col.ci];
           if(raw===null||raw===undefined||raw===''||raw===0) continue;
-          const num=typeof raw==='number'?raw:parseFloat(String(raw).replace(',','.'));
+          const num=_lerValor(raw);
           if(!num||isNaN(num)) continue;
 
           const valor=col.sinal*Math.abs(num);
@@ -31991,7 +32107,7 @@ async function importarFluxoOmie(input){
 
     for(let i=headerRow+1;i<rows.length;i++){
       const r=rows[i]; if(!r||r[iVal]==null) continue;
-      const val=parseFloat(String(r[iVal]).replace(',','.'))||0;
+      const val=_lerValor(r[iVal])||0;
       if(!val) continue;
       const dt=_parseExcelDate(r[iDat]);
       if(!dt){ dataErros++; continue; }
@@ -32542,7 +32658,7 @@ async function carregarFcDadosSupabase(){
       const sa=rowsSaldo[0].valor;
       localStorage.setItem('sl_fc_saldo_ant',sa);
       const el=document.getElementById('fcSaldoAnterior');
-      if(el&&(!el.value||parseFloat(el.value.replace(',','.'))==0)){
+      if(el&&!_lerValor(el.value)){
         el.value=parseFloat(sa).toFixed(2).replace('.',',');
       }
     }
@@ -32936,8 +33052,7 @@ function _renderFluxoCaixaCore(){
   const busca=(document.getElementById('filtroFC_busca')?.value||'').toLowerCase().trim();
 
   // Saldo anterior inicial (digitado pelo usuário para o primeiro mês)
-  const saldoAntBase=parseFloat((document.getElementById('fcSaldoAnterior')?.value||'0')
-    .replace(/[^0-9,.\-]/g,'').replace(',','.'))||0;
+  const saldoAntBase=_lerValor(document.getElementById('fcSaldoAnterior')?.value)||0;
 
   // Calcula saldo anterior correto para filtro de mês
   // Estratégia: simula o FC SEM filtro e pega o saldo real do último dia do mês anterior
@@ -33248,7 +33363,7 @@ function exportarExcelFC(){
   if(!fcDados.length){ showToast('Importe os dados primeiro','err'); return; }
   const lista=fcDados.filter(t=>_fcMesAtivo(t.data))
     .sort((a,b)=>a.data.localeCompare(b.data));
-  const saldoAnt=parseFloat((document.getElementById('fcSaldoAnterior')?.value||'0').replace(',','.'))||0;
+  const saldoAnt=_lerValor(document.getElementById('fcSaldoAnterior')?.value)||0;
   let sr=saldoAnt,sp=saldoAnt;
   const rows=[['DIA','FORNECEDOR','CATEGORIA','NF','A PAGAR','PAGAMENTO','A RECEBER','RECEBIMENTO','SALDO REAL','SALDO PREVISTO']];
   rows.push(['SALDO ANTERIOR','','','','','','','',saldoAnt.toFixed(2),saldoAnt.toFixed(2)]);
@@ -33812,7 +33927,7 @@ async function salvarNFeRascunho(){
 
 // ── Confirm entry ─────────────────────────────────────────────────────────
 async function confirmarEntradaNFe(){
-  await _salvarNFe('Entrada Realizada');
+  await _salvarNFe('Pendente'); // a entrada é feita depois, na lista: lá cada item é ligado ao estoque
 }
 
 async function _salvarNFe(status){
@@ -33849,74 +33964,28 @@ async function _salvarNFe(status){
       nfeId=Array.isArray(res)?res[0]?.id:res?.id;
     }
 
-    if(status==='Entrada Realizada'){
-      await _processarEntradaNFe(nfeId||editNFeId, obj);
-    }
-
-    showToast(status==='Entrada Realizada'?'✅ Entrada confirmada! CP + Estoque gerados.':'Rascunho salvo!');
+    showToast('Nota salva como pendente. Use "Entrada" na lista para lançar o estoque.');
     fecharModal('modalNFe');
     await loadAll();
   }catch(e){showToast('Erro ao salvar NF-e','err');console.error(e);}
 }
 
 // ── Process: generate CP + stock movement ─────────────────────────────────
+// Conta a pagar e pedido de compra da nota. O estoque é lançado antes, em _neConfirmar.
 async function _processarEntradaNFe(nfeId, n){
-  // 1. Generate Contas a Pagar
-  const n_parcelas=parseInt(document.getElementById('nfe_parcelas')?.value)||1;
-  const venc=n.vencimento||hoje();
-  const parcelas=n_parcelas>1?gerarParcelas(venc,n_parcelas,n.valor_total):[{vencimento:venc,valor:n.valor_total}];
-
-  for(let i=0;i<parcelas.length;i++){
-    const p=parcelas[i];
-    // Check if CP already exists for this NF-e
-    const existing=contasPagar.filter(c=>c.nfe_id===nfeId);
-    if(existing.length===0){
-      await api('POST','contas_pagar',{
-        descricao:(n.fornecedor||'Fornecedor')+(parcelas.length>1?` — Parcela ${i+1}/${parcelas.length}`:''),
-        valor:p.valor,
-        vencimento:p.vencimento,
-        categoria:n.categoria||'Matéria Prima',
-        num_doc:'NF-e '+n.numero_nfe,
-        conta_corrente:n.conta_corrente||null,
-        pedido_compra_id:n.pedido_compra_id||null,
-        status:'Aberta',
-        nfe_id:nfeId||null,
-        observacao:n.observacao||null,
-        criado_por:usuarioLogado?.nome||null
-      }).catch(()=>{});
+  const avisos=[]; let conta=false;
+  try{
+    const ja=await api('GET','contas_pagar',null,`?nfe_id=eq.${nfeId}&select=id&limit=1`);
+    if(!ja.length){
+      await api('POST','contas_pagar',{descricao:n.fornecedor||'Fornecedor',valor:n.valor_total,vencimento:n.vencimento||hoje(),categoria:n.categoria||'Matéria Prima',num_doc:'NF-e '+n.numero_nfe,conta_corrente:n.conta_corrente||null,pedido_compra_id:n.pedido_compra_id||null,status:'Aberta',nfe_id:nfeId,observacao:n.observacao||null,criado_por:usuarioLogado?.nome||null});
+      conta=true;
     }
-  }
-
-  // 2. Stock movements for each item
-  const itens=typeof n.itens==='string'?JSON.parse(n.itens||'[]'):n.itens||[];
-  const darEntrada=n.tipo_entrada!=='pecas_prontas'&&document.getElementById('nfe_dar_entrada_estoque')?.checked!==false;
-  if(darEntrada&&itens.length){
-    for(const it of itens){
-      // Find matching estoque item by code or description
-      const match=estoqueItens.find(e=>
-        (it.codigo&&e.codigo===it.codigo)||
-        (it.descricao&&e.nome?.toLowerCase().includes(it.descricao.toLowerCase().substring(0,10)))
-      );
-      if(match){
-        await api('POST','estoque_movimentacoes',{
-          item_id:match.id,
-          tipo:'entrada',
-          quantidade:it.qtd||1,
-          valor_unitario:it.valor_unitario||null,
-          data:hoje(),
-          origem:'NF-e '+n.numero_nfe,
-          departamento:n.departamento||null,
-          observacao:`Entrada NF-e ${n.numero_nfe} — ${n.fornecedor||''}`,
-          criado_por:usuarioLogado?.nome||null
-        }).catch(()=>{});
-      }
-    }
-  }
-
-  // 3. Update PC status if linked
+  }catch(e){ console.error('conta a pagar da NF-e:',e); avisos.push('A conta a pagar não foi confirmada: verifique em Contas a Pagar e, se não estiver lá, lance manualmente.'); }
   if(n.pedido_compra_id){
-    await api('PATCH','pedidos_compra',{status:'Recebido',nfe_numero:n.numero_nfe},`?id=eq.${n.pedido_compra_id}`).catch(()=>{});
+    try{ await api('PATCH','pedidos_compra',{status:'Recebido'},`?id=eq.${n.pedido_compra_id}&select=id`); }
+    catch(e){ console.error('pedido de compra da NF-e:',e); avisos.push('O pedido de compra não foi marcado como recebido.'); }
   }
+  return {conta,avisos};
 }
 
 // ── Delete ───────────────────────────────────────────────────────────────
