@@ -31,3 +31,5 @@ Dono: Roger Turino (administrador, SL Óleos / M.E. Massufaro Engenharia Industr
 - Estrutura de equipamentos: `desenhos_recebidos`, `itens_desenho_recebido`, `montagens_recebidas`; sincronizada com a ordem pelo PDV (`sincronizarPdvEstruturaVinculada`).
 - Estoque mínimo vem de `minimos_genericos` (a coluna `estoque_itens.estoque_minimo` é legado).
 - `pdvs.equipamento` vem do primeiro item do pedido; o nome exibido usa `nomeEquipamentoPDV(pdv)`.
+
+Teste de envio feito em 30/12/2026
