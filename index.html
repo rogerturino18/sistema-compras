@@ -33,6 +33,7 @@ try{
 #sl-nova-versao button{border:0;border-radius:6px;min-height:40px;cursor:pointer;font:inherit}
 #sl-nova-versao .sl-nv-ok{background:#fff;color:var(--ds-primary,#1b5e8a);font-weight:600;padding:0 14px}
 #sl-nova-versao .sl-nv-x{background:transparent;color:#fff;min-width:40px}
+@media(max-width:768px){#sl-nova-versao{bottom:104px}}
 .sessao-salva #slAbrindo{display:flex}.modo-cotacao #slAbrindo{display:none!important}
 #slAbrindo i{width:34px;height:34px;border-radius:50%;border:3px solid var(--ds-line,#d9dee4);border-top-color:var(--ds-primary,#1b5e8a);animation:slAbrindoGira .9s linear infinite}
 @keyframes slAbrindoGira{to{transform:rotate(360deg)}}
@@ -1115,6 +1116,8 @@ table[style*="min-width:1606px"][style*="table-layout:fixed"] td:nth-child(4) * 
     <div class="user-menu-item" onclick="abrirDiagnostico()">🩺 Diagnóstico do sistema</div>
   <div class="user-menu-item" id="menuBtnBackup" onclick="backupCompleto(true)" style="display:none">💾 Fazer backup agora</div>
   <div class="user-menu-item" id="menuBtnBackupPasta" onclick="backupEscolherPasta()" style="display:none">📁 Pasta do backup: não definida</div>
+  <div class="user-menu-item" id="menuBtnBackupFotos" onclick="backupFotos()" style="display:none">🖼 Copiar fotos para a pasta</div>
+  <div class="user-menu-item" id="menuBtnBackupConferir" onclick="backupConferir()" style="display:none">✔ Conferir um backup</div>
   <div class="user-menu-item danger" onclick="fazerLogout()">🚪 Sair</div>
   <div style="padding:8px 14px;font-size:10px;color:#b0bec5;border-top:1px solid #eee;text-align:center" id="appVersaoLabel">versão —</div>
 </div>
@@ -12183,8 +12186,44 @@ const _BKP_TABELAS={
   itens:'id,pdv,cliente,equipamento,desenho,qtd,und,descritivo,material,espessura,medida1,medida2,descricao_peca,fornecedor,valor_unitario,peso,dt_compra,comprado,created_at,editado_por,editado_em,descricao_item,origem_projeto,num_pedido_compra,categoria',
   compras_internas:'*',pedidos_venda:'*',carregamentos:'*',clientes:'*',fornecedores:'*',estoque_itens:'*',sessoes_trabalho:'*',desenhos:'*',
   proj_direcionamentos:'id,pdv_id,setor_id,tipo,titulo,texto,ordem,projetista_id,projetista_nome,status,prazo,visto_em,iniciado_em,feito_em,obs_feito,conferido_em,obs_conferencia,tem_img,criado_por_id,criado_por,created_at,updated_at',
-  lixeira_estrutura:'*'
+  lixeira_estrutura:'*',
+  estoque_movimentacoes:'*',minimos_genericos:'*',requisicoes_material:'*',departamentos:'*',
+  entradas_nfe:'*',contas_pagar:'*',contas_receber:'*',contas_corrente:'*',pedidos_compra:'*',cotacoes:'*',emails_enviados:'*',
+  clientes_fiscal:'*',notas_fiscais:'*',transportadoras:'*',
+  tempos_op:'*',etapas_produto:'*',op_distribuicao:'*',operadores_maquina:'*',terceirizados_cadastro:'*',ordem_envios_terc:'*',servicos_terceirizados:'*',
+  carregamento_itens:'*',romaneios:'*',pesos_itens:'*',custos_produto:'*',custo_taxas_maquina:'*',
+  carregamento_fotos:'id,carregamento_id,item_id,etapa,criado_por,criado_em',
+  estoque_fundidos:'id,data,desenho,descricao,fornecedor,pdv_id,peso_nominal,peso_conferido,observacao,estoque_item_id,created_at',
+  proj_pendencias:'*',proj_comentarios:'id,pendencia_id,autor_id,autor_nome,texto,created_at,tem_img',proj_dir_coment:'id,dir_id,autor_id,autor_nome,texto,tem_img,created_at',
+  epi_tipos:'*',epi_funcionarios:'*',epi_entregas:'*',feriados_extras:'*',desenho_contador:'*',
+  usuarios:'*',log_exclusoes:'*',app_config:'*',config_sistema:'*'
 };
+// Tabela nova no banco precisa entrar na lista acima. Ficam de fora de propósito: senhas, sessões e tentativas de login,
+// presença, leituras, conversas particulares e as cópias antigas do estoque (sem acesso pelo sistema).
+const _BKP_CHAVE={app_config:'chave',config_sistema:'chave',minimos_genericos:'chave'}; // as demais usam id
+const _BKP_FILTRO={app_config:'&chave=neq.sl_telegram'}; // o token do Telegram não vai para o arquivo
+// Fotos: pesadas demais para o arquivo diário; vão em arquivos separados, só as que ainda não foram copiadas.
+const _BKP_FOTOS=[['ordens_producao','foto_desenho'],['ordens_producao','foto_produto'],['ordens_producao','foto_pronto'],['carregamento_fotos','foto_base64'],['estoque_fundidos','foto'],['itens','imagem'],['proj_direcionamentos','imagem'],['proj_comentarios','imagem'],['proj_dir_coment','imagem']];
+// Lê a tabela inteira em páginas e confere com o total informado pelo banco. Não usa api() para não travar os cliques.
+async function _bkpLer(tabela,colunas,filtro=''){
+  const ch=_BKP_CHAVE[tabela]||'id'; let motivo='';
+  for(let tentativa=0;tentativa<2;tentativa++){
+    try{
+      const linhas=[]; let total=null, ultimo=null;
+      for(;;){
+        const r=await _desGet(`${tabela}?select=${colunas}${filtro}&order=${ch}.asc&limit=1000${ultimo===null?'':`&${ch}=gt.${encodeURIComponent(ultimo)}`}`,ultimo===null);
+        if(ultimo===null) total=r.total;
+        linhas.push(...r.rows); if(r.rows.length<1000) break;
+        ultimo=r.rows[r.rows.length-1][ch];
+      }
+      if(total===null) throw new Error('o banco não informou o total de registros');
+      if(linhas.length<total) throw new Error(`foram lidos ${linhas.length} de ${total} registros`);
+      return linhas;
+    }catch(e){ motivo=e.message; }
+  }
+  throw new Error(motivo);
+}
+async function _bkpEmParalelo(lista,n,fn){ const fila=lista.slice(); await Promise.all(Array.from({length:n},async()=>{ while(fila.length) await fn(fila.shift()); })); }
 let _bkpRodando=false;
 // Backup só no computador: celular e tablet nunca geram nem baixam backup.
 function _ehComputador(){ try{ const ua=navigator.userAgent||''; if(/Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(ua)) return false; if(navigator.userAgentData&&navigator.userAgentData.mobile) return false; if(window.matchMedia&&matchMedia('(pointer:coarse)').matches&&!matchMedia('(pointer:fine)').matches) return false; if(Math.min(screen.width,screen.height)<700) return false; return true; }catch(e){ return false; } }
@@ -12217,7 +12256,9 @@ async function _bkpDestino(manual){
 }
 async function _bkpGravar(h,blob,nome){
   if(h){
-    try{ const fh=await h.getFileHandle(nome,{create:true}); const w=await fh.createWritable(); await w.write(blob); await w.close(); return 'pasta "'+h.name+'"'; }
+    try{ const fh=await h.getFileHandle(nome,{create:true}); const w=await fh.createWritable(); await w.write(blob); await w.close();
+      if((await fh.getFile()).size!==blob.size) throw new Error('arquivo gravado incompleto');
+      return 'pasta "'+h.name+'"'; }
     catch(e){ console.warn('gravar na pasta falhou, baixando:',e); }
   }
   const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=nome; document.body.appendChild(a); a.click();
@@ -12229,28 +12270,85 @@ async function backupCompleto(manual){
   if(_bkpRodando) return; _bkpRodando=true;
   try{
     const destino=await _bkpDestino(manual);
-    if(manual) showToast('💾 Gerando backup… aguarde alguns segundos.');
+    if(manual) showToast('Gerando o backup. Aguarde alguns segundos.');
     const out={gerado_em:new Date().toISOString(),build:(typeof APP_BUILD!=='undefined'?APP_BUILD:''),gerado_por:(usuarioLogado&&usuarioLogado.nome)||'',tabelas:{}};
-    for(const t of Object.keys(_BKP_TABELAS)){
-      const linhas=[]; let off=0;
-      for(;;){
-        const r=await api('GET',t,'',`?select=${_BKP_TABELAS[t]}&order=id.asc&limit=1000&offset=${off}`);
-        linhas.push(...r); if(r.length<1000) break; off+=1000; if(off>200000) break;
-      }
-      out.tabelas[t]=linhas;
-    }
+    out.contagem={}; out.falhas={};
+    const nomes=Object.keys(_BKP_TABELAS); nomes.forEach(t=>{ out.tabelas[t]=[]; });
+    await _bkpEmParalelo(nomes,4,async t=>{
+      try{ const l=await _bkpLer(t,_BKP_TABELAS[t],_BKP_FILTRO[t]); if(t==='usuarios') l.forEach(u=>{ delete u.senha; }); out.tabelas[t]=l; out.contagem[t]=l.length; }
+      catch(e){ out.falhas[t]=e.message; delete out.tabelas[t]; console.error('backup:',t,e); }
+    });
+    const faltou=Object.keys(out.falhas);
     const hoje=new Date().toLocaleDateString('sv-SE');
-    const blob=new Blob([JSON.stringify(out)],{type:'application/json'});
-    const onde=await _bkpGravar(destino,blob,`backup-sl-oleos-${hoje}.json`);
+    const nome=`backup-sl-oleos-${hoje}${faltou.length?'-INCOMPLETO':''}.json`;
+    const onde=await _bkpGravar(destino,new Blob([JSON.stringify(out)],{type:'application/json'}),nome);
+    if(faltou.length){ // não marca o dia como feito: tenta de novo na próxima abertura
+      if(manual) uiAlert(`O backup ficou incompleto. Não foi possível copiar: ${faltou.join(', ')}. Verifique a conexão e faça o backup novamente.`);
+      else showToast('O backup de hoje ficou incompleto. Use "Fazer backup agora" no menu do usuário.','err',9000);
+      return;
+    }
     try{ localStorage.setItem('sl_backup_dia',hoje); }catch(e){}
-    showToast(`💾 Backup salvo na ${onde} (backup-sl-oleos-${hoje}.json)`,'ok',6000);
+    const total=Object.values(out.contagem).reduce((a,b)=>a+b,0);
+    showToast(`Backup salvo na ${onde}: ${nomes.length} tabelas e ${total.toLocaleString('pt-BR')} registros.`,'ok',7000);
   }catch(e){ console.error('backup:',e); showToast('Não foi possível gerar o backup agora.','err'); }
+  finally{ _bkpRodando=false; }
+}
+// Confere um arquivo de backup sem gravar nada no sistema.
+function _bkpAnalisar(b){
+  if(!b||typeof b!=='object'||!b.tabelas) return {ok:false,problemas:['O arquivo não é um backup deste sistema.']};
+  const problemas=[], esperadas=Object.keys(_BKP_TABELAS), faltam=esperadas.filter(t=>!Array.isArray(b.tabelas[t]));
+  if(faltam.length) problemas.push('Tabelas ausentes: '+faltam.join(', ')+'.');
+  if(!b.contagem) problemas.push('Backup antigo, sem contagem para conferência.');
+  else for(const [t,n] of Object.entries(b.contagem)) if((b.tabelas[t]||[]).length!==n) problemas.push(`${t}: ${(b.tabelas[t]||[]).length} de ${n} registros.`);
+  return {ok:!problemas.length,problemas,tabelas:esperadas.length-faltam.length,registros:Object.values(b.tabelas).reduce((a,l)=>a+(Array.isArray(l)?l.length:0),0)};
+}
+function backupConferir(){
+  const i=document.createElement('input'); i.type='file'; i.accept='.json,application/json';
+  i.onchange=async()=>{
+    const f=i.files[0]; if(!f) return;
+    let r,b=null; try{ b=JSON.parse(await f.text()); r=_bkpAnalisar(b); }catch(e){ r={ok:false,problemas:['O arquivo está danificado e não pode ser lido.']}; }
+    const quando=b&&b.gerado_em?` de ${new Date(b.gerado_em).toLocaleString('pt-BR')}`:'';
+    uiAlert(r.ok?`Backup${quando} completo: ${r.tabelas} tabelas e ${r.registros.toLocaleString('pt-BR')} registros. As fotos ficam em uma cópia separada.`:`Backup${quando} com problemas. ${r.problemas.join(' ')}`);
+  };
+  i.click();
+}
+// Copia as fotos para a subpasta "fotos". Só baixa as que ainda não estão lá, porque o volume total é grande.
+// Uma foto substituída no sistema depois de copiada não é baixada de novo: para isso, apague o arquivo antigo da pasta.
+async function backupFotos(){
+  if(!_ehComputador()){ showToast('O backup só pode ser feito no computador.','err'); return; }
+  if(_bkpRodando){ showToast('Já existe um backup em andamento.','err'); return; }
+  _bkpRodando=true;
+  try{
+    let temPasta=null; try{ temPasta=await _bkpIdbGet('pasta'); }catch(e){}
+    if(!temPasta){ uiAlert('Defina primeiro a pasta do backup, no menu do usuário.'); return; }
+    const h=await _bkpDestino(true); if(!h){ showToast('Sem permissão para gravar na pasta do backup.','err'); return; }
+    const dir=await h.getDirectoryHandle('fotos',{create:true});
+    const existentes=new Set(); for await(const n of dir.keys()) existentes.add(n.replace(/\.[^.]+$/,''));
+    showToast('Verificando as fotos. Mantenha o sistema aberto.');
+    const pend=[]; let falhas=0, feitas=0;
+    for(const [t,c] of _BKP_FOTOS){
+      try{ (await _bkpLer(t,'id',`&${c}=not.is.null`)).forEach(x=>{ const nome=`${t}__${c}__${x.id}`; if(!existentes.has(nome)) pend.push([t,c,x.id,nome]); }); }
+      catch(e){ falhas++; console.error('fotos:',t,c,e); }
+    }
+    await _bkpEmParalelo(pend,3,async([t,c,id,nome])=>{
+      try{
+        const v=(await _desGet(`${t}?select=${c}&id=eq.${encodeURIComponent(id)}`)).rows[0]?.[c]; if(!v) return;
+        const blob=/^data:/.test(v)?await (await fetch(v)).blob():new Blob([v],{type:'text/plain'});
+        const ext=({'image/jpeg':'jpg','image/png':'png','image/webp':'webp','application/pdf':'pdf','text/plain':'txt'})[blob.type.split(';')[0]]||'bin';
+        const fh=await dir.getFileHandle(nome+'.'+ext,{create:true}), w=await fh.createWritable(); await w.write(blob); await w.close();
+        feitas++; if(feitas%25===0) showToast(`Copiando fotos: ${feitas} de ${pend.length}.`);
+      }catch(e){ falhas++; console.error('foto:',nome,e); try{ for(const x of ['jpg','png','webp','pdf','txt','bin']) await dir.removeEntry(nome+'.'+x).catch(()=>{}); }catch(_){} }
+    });
+    if(falhas) uiAlert(`Cópia das fotos incompleta: ${feitas} copiadas e ${falhas} falhas. Repita a operação para copiar apenas as que faltam.`);
+    else showToast(pend.length?`Fotos copiadas: ${feitas}. Pasta "${h.name}/fotos".`:'Todas as fotos já estavam copiadas.','ok',7000);
+  }catch(e){ console.error('fotos:',e); showToast('Não foi possível copiar as fotos agora.','err'); }
   finally{ _bkpRodando=false; }
 }
 function _backupDiarioAuto(){
   try{
     if(!isAprovador()||!_ehComputador()) return;
     const b=document.getElementById('menuBtnBackup'); if(b) b.style.display=''; const b2=document.getElementById('menuBtnBackupPasta'); if(b2) b2.style.display=''; _bkpRotuloPasta();
+    ['menuBtnBackupFotos','menuBtnBackupConferir'].forEach(i=>{ const e=document.getElementById(i); if(e) e.style.display=''; });
     const hoje=new Date().toLocaleDateString('sv-SE');
     if(localStorage.getItem('sl_backup_dia')===hoje) return;
     setTimeout(()=>backupCompleto(false),25000);
