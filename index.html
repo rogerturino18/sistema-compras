@@ -1645,7 +1645,7 @@ table[style*="min-width:1606px"][style*="table-layout:fixed"] td:nth-child(4) * 
       <div style="margin-bottom:10px">
         <label style="font-size:11px;font-weight:700;color:#546e7a;text-transform:uppercase;display:block;margin-bottom:4px">Quantidade *</label>
         <div style="display:flex;gap:8px">
-          <input id="estMovQtd" type="number" step="1" min="1" placeholder="0" style="flex:1;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:14px;font-weight:600">
+          <input id="estMovQtd" type="number" step="any" min="0" placeholder="0" style="flex:1;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:14px;font-weight:600">
           <select id="estMovUnd" style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px">
             <option>PC</option><option>KG</option><option>UN</option><option>MT</option>
           </select>
@@ -5279,7 +5279,7 @@ body.msn-on #btnCentralPendencias{bottom:62px!important}
       </select>
     </div>
     <div class="form-group"><label>Posição / Caixa <span style="color:var(--gray);font-weight:400;font-size:10px;text-transform:none">(ex: Caixa 12, Prateleira A-3)</span></label><input id="est_posicao" placeholder="Ex: Caixa 12"></div>
-    <div class="form-group"><label>Quantidade Atual *</label><input id="est_qtd" type="number" step="1" min="0" value="0">
+    <div class="form-group"><label>Quantidade Atual *</label><input id="est_qtd" type="number" step="any" min="0" value="0">
       <div id="est_qtd_ajuda" style="font-size:10px;color:#9e9e9e;margin-top:3px"></div>
     </div>
     <div class="form-group"><label>Unidade</label>
@@ -6229,7 +6229,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-12-30 · build 568';
+const APP_BUILD='2026-12-30 · build 569';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -6730,7 +6730,6 @@ async function loadAll(silencioso, tabelas){
       if(_loadAllTentativas>5) showToast('Conexão restabelecida. Dados atualizados.');
       _loadAllTentativas=0; clearTimeout(_loadAllTimer); _loadAllTimer=null;
     }
-    if(!_loadAllFalhas.length && typeof _autoReligarMinimosOrfaos==='function') _autoReligarMinimosOrfaos();
     if(!_loadAllFalhas.length) _autoPVEmProducao();
     if(!silencioso && !window._bkpAgendado){ window._bkpAgendado=true; _backupDiarioAuto(); }
     if(!_feriadosExtrasOk) carregarFeriadosExtras();
@@ -10605,7 +10604,7 @@ function abrirMenuEtapaOrdem(event, ordemId, operacao){
     // e sempre oferece a opção de registrar uma NOVA passagem (peça volta pra mesma máquina).
     const fmtCurto = dt => dt ? new Date(dt).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '—';
     // Tempo de cada passagem: usa a duração gravada; se faltar, calcula pelas datas.
-    const _minPass = t => { const d=Number(t.duracao_minutos); if(d>0) return d; const ms=new Date(t.dt_hr_final)-new Date(t.dt_hr_inicial); return ms>0?Math.round(ms/60000):0; };
+    const _minPass = t => { const d=Number(t.duracao_minutos); if(d>0) return d; return calcularHorasUteis(parseLocalDate(tsParaInput(t.dt_hr_inicial)),parseLocalDate(tsParaInput(t.dt_hr_final))).minutos; };
     const _fmtTempo = m => { const h=Math.floor(m/60); return (h>0?h+'h ':'')+String(m%60).padStart(2,'0')+'min'; };
     const _totalPass = temposConcluidos.reduce((x,t)=>x+_minPass(t),0);
     if(temposConcluidos.length>1){
@@ -13475,7 +13474,7 @@ async function abrirModalOrdem(id){
 // Fecha qualquer etapa aberta (sem dt_hr_final) e marca UMA ordem como concluída
 // — sem confirm/toast, pra poder ser chamada tanto sozinha quanto em lote.
 async function _forcarConclusaoOrdemSemConfirmar(o){
-  const agora=new Date().toISOString();
+  const agora=dateParaNaive(new Date()); // hora local, como os demais tempos (antes gravava 3 h à frente)
   const abertos=(temposOP||[]).filter(t=>t.ordem_id===o.id && !t.dt_hr_final);
   for(const t of abertos){
     await api('PATCH','tempos_op',{dt_hr_final:agora},`?id=eq.${t.id}`);
@@ -17650,7 +17649,7 @@ function renderEstoque(){
     if(!parts.length) parts.push({barracao:i.localizacao||null, saldo:(typeof _saldoAtualEstoqueItem==='function'?_saldoAtualEstoqueItem(i):0)});
     parts.forEach(pt=>{
       if(filtBarr && pt.barracao!==filtBarr) return;
-      linhas.push({it:i, barracao:pt.barracao, saldoBarr:Math.round(pt.saldo)});
+      linhas.push({it:i, barracao:pt.barracao, saldoBarr:_q3(pt.saldo)});
     });
   });
 
@@ -17754,7 +17753,7 @@ function renderEstoque(){
         <div>${titulo}</div>
         ${i.desenho?`<div style="font-weight:600;font-size:10px;color:#1565c0;margin-top:2px">📐 ${i.desenho}</div>`:''}
       </td>
-      <td style="padding:8px 10px;${saldoColor};white-space:nowrap">${saldo} ${i.unidade||''}</td>
+      <td style="padding:8px 10px;${saldoColor};white-space:nowrap">${saldo.toLocaleString('pt-BR')} ${i.unidade||''}</td>
       <td style="padding:8px 10px">${statusEstoque}</td>
       <td style="padding:8px 10px;white-space:nowrap">${badgeBarracao}</td>
       <td style="padding:8px 10px;font-size:12px;white-space:nowrap;color:#546e7a">${ultimaMovFmt}</td>
@@ -17816,7 +17815,7 @@ function abrirEstMovRapido(itemId, tipo){
   const mov = estoqueMov.filter(m=>m.item_id===itemId);
   const saldo = mov.reduce((s,m)=>s+(m.tipo==='entrada'?m.quantidade:-m.quantidade),(item.qtd_inicial||0));
   document.getElementById('estMovTitulo').textContent = (tipo==='entrada'?'📥 Entrada':'📤 Saída') + ' — ' + (item.tipo_peca||item.descricao||'');
-  document.getElementById('estMovInfo').innerHTML = `Saldo atual: <b style="color:${saldo<=0?'#c62828':'#2e7d32'}">${Math.round(saldo)} ${item.unidade||''}</b>  ·  ${item.material||''}  ·  Local: ${item.localizacao||'—'}`;
+  document.getElementById('estMovInfo').innerHTML = `Saldo atual: <b style="color:${saldo<=0?'#c62828':'#2e7d32'}">${_q3(saldo).toLocaleString('pt-BR')} ${item.unidade||''}</b>  ·  ${item.material||''}  ·  Local: ${item.localizacao||'—'}`;
   document.getElementById('estMovQtd').value = '';
   document.getElementById('estMovUnd').value = item.unidade||'PC';
   document.getElementById('estMovObs').value = '';
@@ -17906,7 +17905,7 @@ function fecharEstMovRapido(){
 }
 
 async function confirmarEstMov(){
-  const qtd = parseInt(document.getElementById('estMovQtd').value);
+  const qtd = _q3(document.getElementById('estMovQtd').value);
   if(!qtd||qtd<=0){showToast('Informe a quantidade','err');return;}
   const obs = document.getElementById('estMovObs').value.trim();
   const und = document.getElementById('estMovUnd').value;
@@ -17961,11 +17960,12 @@ async function confirmarEstMov(){
 // Saldo ATUAL de um item = quantidade inicial + entradas - saídas já registradas.
 // Helper único reutilizado nos pontos críticos (abrir modal de edição e salvar)
 // pra nunca mais haver divergência entre o que a tabela mostra e o que o modal edita.
+const _q3=v=>Math.round((Number(v)||0)*1000)/1000; // quantidade com até 3 casas, sem sobra de ponto flutuante
 function _saldoAtualEstoqueItem(item){
   if(!item) return 0;
   const inicial=Number(item.qtd_inicial)||0;
-  return inicial+(estoqueMov||[]).filter(m=>m.item_id===item.id)
-    .reduce((saldo,m)=>saldo+(m.tipo==='entrada'?1:-1)*(Number(m.quantidade)||0),0);
+  return _q3(inicial+(estoqueMov||[]).filter(m=>m.item_id===item.id)
+    .reduce((saldo,m)=>saldo+(m.tipo==='entrada'?1:-1)*(Number(m.quantidade)||0),0));
 }
 
 // Saldo separado por barracão. O saldo inicial e movimentações antigas (sem
@@ -17980,6 +17980,7 @@ function saldoBarracoes(item){
     const bar = m.barracao==='Barracão 2' ? 'b2' : (m.barracao==='Barracão 1' ? 'b1' : loc);
     r[bar]+=delta;
   });
+  r.b1=_q3(r.b1); r.b2=_q3(r.b2);
   return r;
 }
 
@@ -18014,7 +18015,7 @@ function abrirModalEstoque(sub, id, barracao){
     saldoMostrar = editEstoqueBarracao==='Barracão 2' ? sb.b2 : sb.b1;
     editEstoqueSaldoBarrAntes = saldoMostrar;
   }
-  set('est_qtd', saldoMostrar);
+  document.getElementById('est_qtd').value = saldoMostrar;
   const ajudaQtd = document.getElementById('est_qtd_ajuda');
   if(ajudaQtd) ajudaQtd.textContent = !item ? '' : (editEstoqueBarracao
     ? `Saldo no ${editEstoqueBarracao}. Mudar este número registra um ajuste nesse barracão — não apaga o histórico.`
@@ -18252,7 +18253,10 @@ async function salvarEstoque(){
   // um AJUSTE registrado (mesma tabela de movimentações usada por Entrada/Saída),
   // preservando o histórico e mantendo tabela/modal sempre batendo.
   const itemOriginal = editEstoqueId ? estoqueItens.find(i=>i.id===editEstoqueId) : null;
-  const novoSaldoDigitado = parseInt(document.getElementById('est_qtd').value)||0;
+  const novoSaldoDigitado = _q3(document.getElementById('est_qtd').value);
+  const saldoDaTela = !itemOriginal ? 0 : (editEstoqueBarracao && editEstoqueSaldoBarrAntes!==null ? editEstoqueSaldoBarrAntes : _saldoAtualEstoqueItem(itemOriginal));
+  // campo vazio ou inválido não pode zerar o saldo; saldo que já estava negativo pode ser mantido
+  if(document.getElementById('est_qtd').value==='' || (novoSaldoDigitado<0 && novoSaldoDigitado!==saldoDaTela)){ showToast('Informe a quantidade: zero ou maior','err'); return; }
   let qtdInicialFinal;
   if(itemOriginal){
     qtdInicialFinal = itemOriginal.qtd_inicial||0; // nunca muda em item já existente
@@ -18290,10 +18294,10 @@ async function salvarEstoque(){
       // (se houver) pra ele seguir o item em vez de ficar órfão.
       if(itemOriginal && typeof _resincronizarMinimoAposRenomear==='function'){
         const chaveAntes=_chaveGenericaItem(itemOriginal);
-        const chaveDepois=_chaveGenericaItem(obj);
+        const chaveDepois=_chaveGenericaItem({...itemOriginal,...obj}); // com a espessura, que não está no formulário
         await _resincronizarMinimoAposRenomear(chaveAntes, chaveDepois, editEstoqueId);
       }
-      await _estGravarMinimoEspec(obj);
+      await _estGravarMinimoEspec({...itemOriginal,...obj});
       // Se o saldo digitado é diferente do saldo que o item tinha antes desta
       // edição, registra a diferença como um ajuste — visível no histórico de
       // movimentações, igual uma Entrada ou Saída normal.
@@ -18302,7 +18306,7 @@ async function salvarEstoque(){
       const saldoAntes = (editEstoqueBarracao && editEstoqueSaldoBarrAntes!==null)
         ? editEstoqueSaldoBarrAntes
         : _saldoAtualEstoqueItem(itemOriginal);
-      const diferenca = novoSaldoDigitado - saldoAntes;
+      const diferenca = _q3(novoSaldoDigitado - saldoAntes);
       if(diferenca !== 0){
         const ondeTxt = editEstoqueBarracao ? ` no ${editEstoqueBarracao}` : '';
         await api('POST','estoque_movimentacoes',{
@@ -18654,7 +18658,7 @@ function lerNFe(input){
       // Extrai parcelas de cobrança (cobr > dup)
       const cobrEl=xml.getElementsByTagNameNS(ns,'cobr')[0]||xml.getElementsByTagName('cobr')[0];
       const dupEls=cobrEl?[...(cobrEl.getElementsByTagNameNS(ns,'dup').length?cobrEl.getElementsByTagNameNS(ns,'dup'):cobrEl.getElementsByTagName('dup'))]:[];
-      const vencimentos=dupEls.map(d=>{ const ns2=ns; return (d.getElementsByTagNameNS(ns2,'dVenc')[0]||d.getElementsByTagName('dVenc')[0])?.textContent?.trim()||''; }).filter(Boolean);
+      const vencimentos=dupEls.map(d=>{ const ns2=ns; return (d.getElementsByTagNameNS(ns2,'dVenc')[0]||d.getElementsByTagName('dVenc')[0])?.textContent?.trim()||''; }); // sem filtrar: cada data continua com o seu valor
       const valoresDup=dupEls.map(d=>parseFloat((d.getElementsByTagNameNS(ns,'vDup')[0]||d.getElementsByTagName('vDup')[0])?.textContent||'0')||0);
       const primVenc=vencimentos[0]||null;
 
@@ -18683,6 +18687,7 @@ function renderNFeModal(){
   // Financeiro reabilitado — mostra a seção de vencimentos/parcelas de novo.
   const vencimentosSection=document.getElementById('nfeVencimentosSection');
   if(vencimentosSection) vencimentosSection.style.display='';
+  _renderNFeVencimentos(); // lê as parcelas da nota já na abertura; sem isto, várias viravam uma conta só
 
   const LIMIAR_MATCH_FORTE=0.6;
 
@@ -18847,7 +18852,7 @@ function _renderNFeVencimentos(){
       </div>
       <div style="display:flex;align-items:center;gap:6px">
         <label style="font-size:11px;color:#795548;white-space:nowrap">R$:</label>
-        <input type="number" step="0.01" value="${p.valor||''}" onchange="nfeData._parcelas[${i}].valor=parseFloat(this.value)||0"
+        <input type="number" step="0.01" value="${p.valor||''}" onchange="nfeData._parcelas[${i}].valor=parseFloat(this.value)||0;_renderNFeVencimentos()"
           style="padding:5px 8px;border:1px solid #ffe082;border-radius:6px;font-size:13px;font-weight:600;width:110px;color:#263238">
       </div>
       ${nfeData._parcelas.length>1?`<button onclick="nfeData._parcelas.splice(${i},1);_renderNFeVencimentos()" style="padding:3px 8px;background:#ffebee;border:1px solid #ffcdd2;color:#c62828;border-radius:6px;font-size:11px;cursor:pointer">✕</button>`:''}
@@ -18992,6 +18997,18 @@ async function confirmarImportNFe(){
     }
   }
 
+  // Confere as parcelas antes de gravar qualquer coisa
+  const parcelas=nfeData._parcelas||[], comData=parcelas.filter(p=>p.vencimento);
+  if(comData.length&&(comData.length<parcelas.length||parcelas.some(p=>!(p.valor>0)))){
+    showToast('Preencha o vencimento e o valor de todas as parcelas, ou remova as que não existem.','err',7000);
+    document.getElementById('nfeVencimentosSection')?.scrollIntoView({behavior:'smooth',block:'center'}); return;
+  }
+  if(!comData.length){ if(!await uiConfirm('Importar sem conta a pagar?\n\nNenhum vencimento foi informado. A nota será registrada, mas nenhuma conta a pagar será criada.')) return; }
+  else {
+    const soma=comData.reduce((s,p)=>s+p.valor,0);
+    if(Math.abs(soma-(vNF||0))>=0.02 && !await uiConfirm(`O total das parcelas é diferente do valor da nota. Continuar?\n\nParcelas: ${_oBRL(soma)}\nNota: ${_oBRL(vNF||0)}`)) return;
+  }
+
   for(let idx=0;idx<itensNF.length;idx++){
     const it=itensNF[idx];
     const acao=document.getElementById(`nfeItem_${idx}`)?.dataset.acao||'novo';
@@ -19083,36 +19100,18 @@ async function confirmarImportNFe(){
       showToast(`✅ ${ok} entrada${ok!==1?'s':''} registrada${ok!==1?'s':''}! NF-e adicionada à lista.`);
 
       // Financeiro reabilitado (28/09) — importação volta a gerar parcelas/Contas a Pagar.
-      // Gera Contas a Pagar usando as parcelas revisadas pelo usuário
-      const parcelas=nfeData._parcelas&&nfeData._parcelas.length>0
-        ? nfeData._parcelas.filter(p=>p.vencimento) // só parcelas com vencimento preenchido
-        : nfeData.vencimento?[{vencimento:nfeData.vencimento, valor:vNF}]:[];
-
-      if(nfeId && parcelas.length>0){
-        // Verifica se já existe CP para esta NF
-        const cpExiste=contasPagar.some(c=>c.nfe_id===nfeId||c.num_doc==='NF-e '+nNF);
-        if(!cpExiste){
-          for(let pi=0;pi<parcelas.length;pi++){
-            const parc=parcelas[pi];
-            await api('POST','contas_pagar',{
-              descricao:fornNome+(parcelas.length>1?` — Parcela ${pi+1}/${parcelas.length}`:''),
-              valor:parc.valor||vNF,
-              vencimento:parc.vencimento,
-              categoria:'Matéria Prima',
-              num_doc:'NF-e '+nNF,
-              status:'Aberta',
-              nfe_id:nfeId,
-              observacao:`Importado via XML em ${new Date().toLocaleDateString('pt-BR')}`,
-              criado_por:usuarioLogado?.nome||null
-            }).catch(e=>console.error('Erro CP:',e));
-          }
-          showToast(`✅ ${ok} entrada${ok!==1?'s':''} + ${parcelas.length} Conta(s) a Pagar gerada(s)!`);
-        } else {
-          showToast(`✅ ${ok} entrada${ok!==1?'s':''} registrada${ok!==1?'s':''}! NF-e adicionada à lista.`);
-        }
-      } else {
-        showToast(`✅ ${ok} entrada${ok!==1?'s':''} registrada${ok!==1?'s':''}! NF-e adicionada à lista.`);
-        if(!parcelas.length) showToast('⚠️ Nenhum vencimento preenchido — crie o CP manualmente', 'err', 6000);
+      // Todas as parcelas vão em uma única gravação: entram todas ou nenhuma
+      if(nfeId && comData.length){
+        const cpExiste=contasPagar.some(c=>c.nfe_id===nfeId||(c.num_doc==='NF-e '+nNF&&String(c.descricao||'').startsWith(fornNome)));
+        if(cpExiste) uiAlert(`A NF-e ${nNF} foi registrada, mas nenhuma conta a pagar foi criada: já existe conta deste fornecedor com o mesmo número. Confira em Contas a Pagar.`);
+        else try{
+          await api('POST','contas_pagar',comData.map((p,i)=>({
+            descricao:fornNome+(comData.length>1?` — Parcela ${i+1}/${comData.length}`:''),
+            valor:p.valor, vencimento:p.vencimento, categoria:'Matéria Prima', num_doc:'NF-e '+nNF, status:'Aberta', nfe_id:nfeId,
+            observacao:`Importado via XML em ${new Date().toLocaleDateString('pt-BR')}`, criado_por:usuarioLogado?.nome||null
+          })));
+          showToast(`✅ ${ok} item(ns) e ${comData.length} conta(s) a pagar registrados`);
+        }catch(e){ console.error('contas a pagar do XML:',e); uiAlert(`A NF-e ${nNF} foi registrada, mas a conta a pagar não foi confirmada. Verifique em Contas a Pagar e, se não estiver lá, lance manualmente.`); }
       }
     }catch(e){
       console.warn('Erro ao salvar em entradas_nfe / CP:',e);
@@ -21219,11 +21218,11 @@ function abrirConsultaItemPorScan(itemId){
   const sb = typeof saldoBarracoes==='function' ? saldoBarracoes(it) : null;
   const linhasSaldo = sb
     ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">
-         ${sb.b1?`<span style="background:#e3f2fd;color:#1565c0;border-radius:8px;padding:4px 10px;font-size:12px;font-weight:700">Barracão 1: ${Math.round(sb.b1)} ${it.unidade||''}</span>`:''}
-         ${sb.b2?`<span style="background:#f3e5f5;color:#7b1fa2;border-radius:8px;padding:4px 10px;font-size:12px;font-weight:700">Barracão 2: ${Math.round(sb.b2)} ${it.unidade||''}</span>`:''}
+         ${sb.b1?`<span style="background:#e3f2fd;color:#1565c0;border-radius:8px;padding:4px 10px;font-size:12px;font-weight:700">Barracão 1: ${sb.b1.toLocaleString('pt-BR')} ${it.unidade||''}</span>`:''}
+         ${sb.b2?`<span style="background:#f3e5f5;color:#7b1fa2;border-radius:8px;padding:4px 10px;font-size:12px;font-weight:700">Barracão 2: ${sb.b2.toLocaleString('pt-BR')} ${it.unidade||''}</span>`:''}
          ${(!sb.b1&&!sb.b2)?`<span style="background:#eee;color:#555;border-radius:8px;padding:4px 10px;font-size:12px;font-weight:700">Saldo: 0 ${it.unidade||''}</span>`:''}
        </div>`
-    : `<div style="font-size:20px;font-weight:800;color:#2e7d32;margin-top:4px">${Math.round(_saldoAtualEstoqueItem(it))} ${it.unidade||''}</div>`;
+    : `<div style="font-size:20px;font-weight:800;color:#2e7d32;margin-top:4px">${_saldoAtualEstoqueItem(it).toLocaleString('pt-BR')} ${it.unidade||''}</div>`;
   const modal=document.createElement('div');
   modal.id='modalConsultaItem';
   modal.className='modal-bg';
@@ -23960,17 +23959,16 @@ async function confirmarEditarTempoOp(tempoId){
   obj.hora_extra_min=extraMin;
   const _t0=temposOP.find(x=>x.id===tempoId)||{};
   const _mudou = ini!==tsParaInput(_t0.dt_hr_inicial) || fim!==tsParaInput(_t0.dt_hr_final) || extraMin!==(Number(_t0.hora_extra_min)||0);
+  if(!fim && document.getElementById('editTempoFim')?.value.trim()){ showToast('Data/hora final inválida','err'); return; }
   if(ini && fim && _mudou){
     const a=parseLocalDate(ini), b=parseLocalDate(fim);
-    if(b>a){
-      if(_fdsNoPeriodo(a,b).length || extraMin>0){
-        // tempo = horas úteis do turno + sábado trabalhado (automático ou perguntado) + hora extra de semana
-        _fdsEstado.ed={};
-        await _confirmarSabadosMeio('ed',a,b);
-        obj.duracao_minutos = calcularHorasUteis(a,b,_fdsExtras('ed')).minutos + extraMin;
-      } else obj.duracao_minutos = Math.round((b-a)/60000);
-    }
-  }
+    if(b<=a){ showToast('A data/hora final deve ser maior que a inicial','err'); return; }
+    // tempo = horas úteis do turno (sem almoço nem noite) + sábado/domingo/feriado confirmado + hora extra informada
+    _fdsEstado.ed={};
+    await _confirmarSabadosMeio('ed',a,b);
+    obj.duracao_minutos = calcularHorasUteis(a,b,_fdsExtras('ed')).minutos + extraMin;
+    if(!obj.duracao_minutos){ showToast('O período está fora do expediente. Informe os minutos em Hora extra.','err',7000); return; }
+  } else if(!fim && _t0.dt_hr_final) obj.duracao_minutos=null; // reaberta: deixa de contar tempo
   try{
     await api('PATCH','tempos_op',obj,`?id=eq.${tempoId}`);
     showToast('✅ Operação atualizada!');
@@ -24518,6 +24516,10 @@ function abrirModalCP(id){
   s('cp_num_doc',c?.num_doc); s('cp_conta',c?.conta_corrente);
   s('cp_status',c?.status||'Aberta'); s('cp_obs',c?.observacao);
   s('cp_dt_pagto',c?.dt_pagamento); s('cp_valor_pago',c?.valor_pago);
+  s('cp_parcelas','1'); s('cp_recorrencia',''); s('cp_recorr_meses','12');
+  const prev=document.getElementById('cp_parcelas_preview'); if(prev) prev.style.display='none';
+  // parcelar e repetir só existem ao criar: a edição altera apenas a conta aberta
+  ['cp_parcelas','cp_recorrencia','cp_recorr_meses'].forEach(x=>{ const g=document.getElementById(x)?.closest('.form-group'); if(g) g.style.display=id?'none':''; });
   // Populate fornecedor datalist
   const dl=document.getElementById('cp_forn_list');
   if(dl){dl.innerHTML='';fornecedores.forEach(f=>{const o=document.createElement('option');o.value=f.razao_social||'';dl.appendChild(o);});}
@@ -24547,7 +24549,9 @@ async function salvarCP(){
 
   // Build list of installments
   let parcelas=[];
-  if(recorr){
+  if(editCPId){
+    parcelas=[{vencimento,valor}];
+  } else if(recorr){
     const intervalo={'mensal':1,'bimestral':2,'trimestral':3,'anual':12}[recorr]||1;
     const total=Math.floor(recorrMeses/intervalo)||1;
     for(let i=0;i<total;i++){
@@ -24562,14 +24566,14 @@ async function salvarCP(){
   }
 
   try{
-    if(editCPId&&parcelas.length===1){
+    if(editCPId){
       // Edit existing
       const obj={descricao,valor:parcelas[0].valor,vencimento:parcelas[0].vencimento,
         categoria,num_doc,conta_corrente,pedido_compra_id:pc_id,
         status:document.getElementById('cp_status')?.value||'Aberta',
         dt_pagamento:document.getElementById('cp_dt_pagto')?.value||null,
         valor_pago:parseFloat(document.getElementById('cp_valor_pago')?.value)||null,
-        recorrencia:recorr||null,observacao:obs,criado_por:usuarioLogado?.nome||null};
+        observacao:obs};
       await api('PATCH','contas_pagar',obj,`?id=eq.${editCPId}`);
 
       // Se foi marcada como Paga via edição, cria/atualiza lançamento no FC
@@ -24743,6 +24747,7 @@ function abrirModalCR(id){
   s('cr_obs',c?.observacao); s('cr_dt_recebto',c?.dt_recebimento);
   s('cr_valor_recebido',c?.valor_recebido);
   s('cr_parcelas','1');
+  { const g=document.getElementById('cr_parcelas')?.closest('.form-group'); if(g) g.style.display=id?'none':''; }
   const prev=document.getElementById('cr_parcelas_preview');
   if(prev) prev.style.display='none';
   // Cliente datalist
@@ -24777,16 +24782,16 @@ async function salvarCR(){
   const forma=document.getElementById('cr_forma_pgto')?.value||null;
   const obs=document.getElementById('cr_obs')?.value.trim()||null;
 
-  let parcelas=n>1?gerarParcelas(vencimento,n,valor):[{vencimento,valor}];
+  let parcelas=n>1&&!editCRId?gerarParcelas(vencimento,n,valor):[{vencimento,valor}];
 
   try{
-    if(editCRId&&parcelas.length===1){
+    if(editCRId){
       const obj={descricao,valor:parcelas[0].valor,vencimento:parcelas[0].vencimento,
         pdv_id,num_doc:document.getElementById('cr_num_doc')?.value.trim()||null,
         forma_pagamento:forma,status:document.getElementById('cr_status')?.value||'Aberta',
         dt_recebimento:document.getElementById('cr_dt_recebto')?.value||null,
         valor_recebido:parseFloat(document.getElementById('cr_valor_recebido')?.value)||null,
-        observacao:obs,criado_por:usuarioLogado?.nome||null};
+        observacao:obs};
       await api('PATCH','contas_receber',obj,`?id=eq.${editCRId}`);
       showToast('Conta atualizada!');
     } else {
@@ -26874,10 +26879,14 @@ async function salvarTempoManual(){
     showToast(_ordemSemDesenhoOk?'Preencha: Descrição, Operação e Operador':'Preencha: Desenho, Descrição, Operação e Operador','err'); return;
   }
   if(!minutos&&!fim){ showToast('Informe o tempo em minutos ou data/hora final','err'); return; }
+  let extraManual=0;
   if(ini&&fim){
     const _a=parseLocalDate(ini), _b=parseLocalDate(fim);
-    if(_b>_a){ await _confirmarSabadosMeio('at',_a,_b); minutos=calcularHorasUteis(_a,_b,_fdsExtras('at')).minutos; }
-  }
+    if(_b<=_a){ showToast('A data/hora final deve ser maior que a inicial','err'); return; }
+    await _confirmarSabadosMeio('at',_a,_b); minutos=calcularHorasUteis(_a,_b,_fdsExtras('at')).minutos;
+    if(!minutos) minutos=extraManual=_extraSugerida(_a,_b)||0; // dia útil, todo fora do turno: é hora extra
+    if(!minutos){ showToast('O período não tem minutos de trabalho. Confira as datas ou marque os dias trabalhados.','err',7000); return; }
+  } else if(minutos<=0){ showToast('Informe os minutos trabalhados ou a data/hora inicial e final','err'); return; }
 
   _salvandoTempoManual=true;
   const btnSalvar=document.querySelector('#modalAdicionarTempo .modal-actions .btn.primary');
@@ -26904,9 +26913,7 @@ async function salvarTempoManual(){
 
     if(!ordem?.id){ showToast('Erro ao localizar/criar ordem','err'); return; }
 
-    // Calcula minutos se não informado
-    let duracaoMin=minutos;
-    if(!duracaoMin&&ini&&fim) duracaoMin=Math.round((new Date(fim)-new Date(ini))/60000);
+    const duracaoMin=minutos;
 
     const ehHistorico = document.getElementById('at_historico')?.checked||false;
     // Se a ordem ainda estava marcada como "no terceirizado" no banco e alguém
@@ -26930,6 +26937,7 @@ async function salvarTempoManual(){
       dt_hr_inicial: tsParaSalvar(ini),
       dt_hr_final: fim?tsParaSalvar(fim):(ini?dateParaNaive(new Date(parseLocalDate(ini).getTime()+duracaoMin*60000)):dateParaNaive(new Date())),
       duracao_minutos: duracaoMin||null,
+      hora_extra_min: extraManual,
       observacao: obs||'Inserido manualmente',
       historico_only: document.getElementById('at_historico')?.checked||false,
       retrabalho: !!document.getElementById('at_retrabalho')?.checked
@@ -27219,8 +27227,7 @@ function _rtMoGravar(chave,valor){ try{ const o=_rtMoSalvas(); if(valor>0) o[cha
 let _rtDados=null;
 function _rtMinutos(t){
   if(Number(t.duracao_minutos)>0) return Number(t.duracao_minutos);
-  if(t.dt_hr_inicial && t.dt_hr_final){ const m=(new Date(t.dt_hr_final)-new Date(t.dt_hr_inicial))/60000; return m>0?Math.round(m):0; }
-  return 0;
+  return calcularHorasUteis(parseLocalDate(tsParaInput(t.dt_hr_inicial)),parseLocalDate(tsParaInput(t.dt_hr_final))).minutos;
 }
 function _rtColetar(){
   const de=document.getElementById('rtDe')?.value||'', ate=document.getElementById('rtAte')?.value||'';
@@ -30844,7 +30851,6 @@ function abrirGerenciarMinimos(){
 // palavras iguais ou quase iguais — ex: "FERRA"→"FERRO", "Nº"/"NÚMERO"), ele é
 // religado a ela sozinho. Ambíguo ou sem candidata clara: não mexe em nada
 // (o botão "Religar" em Mínimos por Especificação continua disponível).
-let _religandoMinimos=false;
 function _tokensMinimo(txt){
   const STOP=new Set(['DE','DA','DO','D','N','NO','NUMERO','NUM','A','O','E','X','MM','PC']);
   return String(txt||'').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g,'')
@@ -30877,33 +30883,6 @@ function _similaridadeMinimo(orfa,cand){
   if(quaseIgual) return 0;
   return casados/Math.max(A.length,B.length,1);
 }
-async function _autoReligarMinimosOrfaos(){
-  if(_religandoMinimos) return;
-  _religandoMinimos=true;
-  try{
-    const grupos=_saldoPorChaveGenerica();
-    const orfas=(minimosGenericos||[]).filter(m=>!grupos[m.chave]);
-    if(!orfas.length) return;
-    let candidatas=Object.keys(grupos).filter(c=>!(minimosGenericos||[]).some(m=>m.chave===c));
-    let mudou=false;
-    for(const o of orfas){
-      const pont=candidatas.map(c=>({c,p:_similaridadeMinimo(o.chave,c)})).filter(x=>x.p>=0.6).sort((a,b)=>b.p-a.p);
-      if(!pont.length) continue;
-      if(pont.length>1 && pont[0].p-pont[1].p<0.2) continue; // ambíguo
-      const alvo=pont[0].c;
-      await api('PATCH','minimos_genericos',{chave:alvo},`?chave=eq.${encodeURIComponent(o.chave)}`);
-      console.info('[minimo] religado automaticamente:',o.chave,'→',alvo);
-      o.chave=alvo; candidatas=candidatas.filter(c=>c!==alvo); mudou=true;
-    }
-    if(mudou){
-      showToast('Mínimos de itens renomeados foram religados automaticamente.','ok',5000);
-      if(typeof _renderDashGraficoEstoqueMin==='function') _renderDashGraficoEstoqueMin();
-      if(typeof atualizarBadgeMinimo==='function') atualizarBadgeMinimo();
-    }
-  }catch(e){ console.warn('[minimo] religamento automático falhou', e); }
-  finally{ _religandoMinimos=false; }
-}
-
 // Religa manualmente um mínimo órfão (nome que não existe mais no estoque) a
 // uma especificação que existe hoje — pra quando a renomeação aconteceu antes
 // do religamento automático existir, ou aconteceu por fora da edição normal
@@ -33391,7 +33370,7 @@ function gerarParcelas(dtInicio, n, valor){
   }
   // Ajuste de centavos na última parcela
   const totalGerado=parcelas.reduce((s,p)=>s+p.valor,0);
-  parcelas[parcelas.length-1].valor+=parseFloat((valor-totalGerado).toFixed(2));
+  { const u=parcelas[parcelas.length-1]; u.valor=Math.round((u.valor+valor-totalGerado)*100)/100; }
   return parcelas;
 }
 
@@ -34159,7 +34138,7 @@ async function importarXMLNFe(input){
     // Extrai vencimento da cobrança (cobr > dup > dVenc + vDup)
     const cobr=xml.getElementsByTagNameNS(ns,'cobr')[0]||xml.getElementsByTagName('cobr')[0];
     const dups=cobr?[...(cobr.getElementsByTagNameNS(ns,'dup').length?cobr.getElementsByTagNameNS(ns,'dup'):cobr.getElementsByTagName('dup'))]:[];
-    const vencimentos=dups.map(d=>g(d,'dVenc')).filter(Boolean);
+    const vencimentos=dups.map(d=>g(d,'dVenc'));
     const valoresDup=dups.map(d=>parseFloat(g(d,'vDup'))||0);
     const primVenc=vencimentos[0]||null;
 
