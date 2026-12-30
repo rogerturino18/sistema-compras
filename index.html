@@ -28,6 +28,14 @@ try{
 </script>
 <style>.modo-cotacao #loginBg,.modo-cotacao .login-bg,.modo-cotacao #homeScreen,.modo-cotacao #appContent,.modo-cotacao .app-content{display:none!important}
 .sessao-salva #loginBg{display:none!important}
+#slAbrindo{display:none;position:fixed;inset:0;z-index:99990;background:var(--ds-canvas,#eceff2);color:var(--ds-ink-2,#4d5a67);flex-direction:column;align-items:center;justify-content:center;gap:16px;font:500 16px/1.4 system-ui,-apple-system,sans-serif}
+#sl-nova-versao{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99980;width:max-content;max-width:calc(100vw - 24px);background:var(--ds-chrome,#121820);color:#fff;padding:10px 10px 10px 16px;border-radius:10px;box-shadow:var(--ds-e3,0 4px 18px rgba(0,0,0,.35));display:flex;gap:10px;align-items:center;font-size:14px}
+#sl-nova-versao button{border:0;border-radius:6px;min-height:40px;cursor:pointer;font:inherit}
+#sl-nova-versao .sl-nv-ok{background:#fff;color:var(--ds-primary,#1b5e8a);font-weight:600;padding:0 14px}
+#sl-nova-versao .sl-nv-x{background:transparent;color:#fff;min-width:40px}
+.sessao-salva #slAbrindo{display:flex}.modo-cotacao #slAbrindo{display:none!important}
+#slAbrindo i{width:34px;height:34px;border-radius:50%;border:3px solid var(--ds-line,#d9dee4);border-top-color:var(--ds-primary,#1b5e8a);animation:slAbrindoGira .9s linear infinite}
+@keyframes slAbrindoGira{to{transform:rotate(360deg)}}
 .modo-cotacao #fornecedorFormBg{display:block!important}.ordAcoes .btn{width:28px;height:28px;padding:0!important;display:flex;align-items:center;justify-content:center;margin:0}
 </style>
 <style>
@@ -1030,6 +1038,7 @@ table[style*="min-width:1606px"][style*="table-layout:fixed"] td:nth-child(4) * 
 </style>
 </head>
 <body>
+<div id="slAbrindo" role="status"><i aria-hidden="true"></i><span>Carregando o sistema…</span></div>
 
 <!-- LOGIN -->
 <div class="login-bg" id="loginBg">
@@ -6216,61 +6225,41 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-12-29 · build 566';
+const APP_BUILD='2026-12-30 · build 567';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
 const moduloOculto = id => MODULOS_OCULTOS.includes(id);
 try{ console.log('%cSL Óleos — '+APP_BUILD,'color:#2e7d32;font-weight:bold;font-size:13px'); }catch(e){}
-// Aviso de nova versão: consulta o index.html publicado e, se a build mudou, mostra uma faixa "Atualizar" (sem recarregar sozinho para não perder o que está sendo digitado).
-let _verNovaBuild='', _verAvisada=false, _ultAtividade=Date.now(), _verNovaPendente=false;
-['keydown','input','mousedown','touchstart'].forEach(ev=>document.addEventListener(ev,()=>{_ultAtividade=Date.now();},true));
-// Seguro p/ recarregar: nenhum modal aberto, nenhum campo com foco/preenchendo e sem atividade há 30s
-function _seguroRecarregar(){
-  if(document.querySelector('.modal-bg.open')) return false;
-  const a=document.activeElement; if(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return false;
-  return Date.now()-_ultAtividade>30000;
-}
-// Recarrega buscando o arquivo de novo (ignora cache do navegador/CDN) e nunca entra em laço:
-// se já recarregou 2x para a mesma versão e continua antiga, para e avisa.
-async function _recarregarNova(automatico){
-  let g={b:'',n:0,t:0};
-  try{ g=JSON.parse(sessionStorage.getItem('sl_reload_guard')||'null')||g; }catch(e){}
-  const alvo=_verNovaBuild||'?';
-  if(g.b===alvo && Date.now()-g.t<600000){ g.n++; } else { g={b:alvo,n:1,t:Date.now()}; }
-  if(automatico && g.n>2){ _verNovaPendente=false; const t=document.getElementById('sl-nova-versao-txt'); if(t) t.textContent='A versão nova ainda não chegou neste endereço. Aguarde alguns minutos e clique em Atualizar.'; return; }
-  try{ sessionStorage.setItem('sl_reload_guard',JSON.stringify(g)); }catch(e){}
+// Aviso de nova versão: consulta versao.json e, se a build mudou, mostra uma faixa com "Atualizar".
+// Nunca recarrega a página por conta própria: quem decide a hora é o usuário.
+let _verNovaBuild='', _verFechadaEm=0;
+// Fica true assim que o usuário usa a tela: a posição guardada não é restaurada por cima do que ele está fazendo.
+let _usuarioMexeu=false;
+['keydown','mousedown','touchstart','wheel'].forEach(ev=>document.addEventListener(ev,()=>{_usuarioMexeu=true;},{capture:true,passive:true}));
+// Recarrega buscando o arquivo de novo (ignora cache do navegador/CDN). Só pelo botão "Atualizar".
+async function _recarregarNova(){
   try{ await fetch(location.pathname,{cache:'reload'}); }catch(e){}
   try{ const u=new URL(location.href); u.searchParams.set('_v',Date.now()); location.replace(u.toString()); }catch(e){ location.reload(); }
 }
 // Tira o ?_v= da barra de endereço depois de carregar
 try{ const u=new URL(location.href); if(u.searchParams.has('_v')){ u.searchParams.delete('_v'); history.replaceState(null,'',u.pathname+u.search+u.hash); } }catch(e){}
-function _tentarAutoRecarregar(){
-  if(!_verNovaPendente) return;
-  if(_seguroRecarregar()||(document.hidden===false&&_voltouDaAba&&_seguroSemEspera())){ _recarregarNova(true); }
+function _mostrarFaixaVersao(){
+  if(document.getElementById('sl-nova-versao')) return;
+  const d=document.createElement('div'); d.id='sl-nova-versao'; d.setAttribute('role','status');
+  d.innerHTML='<span id="sl-nova-versao-txt">Nova versão disponível. Salve o que estiver fazendo e atualize.</span><button type="button" class="sl-nv-ok" onclick="_recarregarNova()">Atualizar</button><button type="button" class="sl-nv-x" aria-label="Lembrar mais tarde" title="Lembrar em 30 minutos" onclick="_verFechadaEm=Date.now();this.parentNode.remove()">✕</button>';
+  document.body.appendChild(d);
 }
-let _voltouDaAba=false;
-function _seguroSemEspera(){ // ao voltar para a aba: só exige sem modal/campo em edição
-  if(document.querySelector('.modal-bg.open')) return false;
-  const a=document.activeElement; return !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
-}
-setInterval(_tentarAutoRecarregar,10000);
 async function _checarNovaVersao(){
   if(location.protocol==='file:') return;
-  if(_verNovaPendente){ _tentarAutoRecarregar(); return; }
+  if(_verNovaBuild){ if(Date.now()-_verFechadaEm>1800000) _mostrarFaixaVersao(); return; } // fechada: volta a lembrar em 30 min
   try{
     // Arquivo minúsculo (versao.json) em vez de baixar o index.html de 3 MB a cada checagem.
     const r=await fetch('/versao.json?_v='+Date.now(),{cache:'no-store'});
     if(!r.ok) return;
-    const j=await r.json(); const m=j&&j.build?[null,j.build]:null;
+    const j=await r.json();
     const _num=x=>String(x||'').match(/build\s*(\d+)/i)?.[1]||x;
-    if(m && _num(m[1])!==_num(APP_BUILD)){
-      _verAvisada=true; _verNovaPendente=true; _verNovaBuild=m[1];
-      const d=document.createElement('div');
-      d.style.cssText='position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99999;background:#1b5e20;color:#fff;padding:10px 16px;border-radius:10px;box-shadow:0 4px 18px rgba(0,0,0,.35);display:flex;gap:12px;align-items:center;font-size:14px;max-width:92vw';
-      d.innerHTML='<span id="sl-nova-versao-txt">🔄 Nova versão disponível ('+m[1].replace(/^.*build\s*/,'build ')+')</span><button style="background:#fff;color:#1b5e20;border:0;border-radius:6px;padding:6px 12px;font-weight:700;cursor:pointer" onclick="_recarregarNova(false)">Atualizar</button><button style="background:transparent;color:#fff;border:0;cursor:pointer;font-size:16px" onclick="this.parentNode.remove()">✕</button>';
-      document.body.appendChild(d);
-    }
+    if(j&&j.build && _num(j.build)!==_num(APP_BUILD)){ _verNovaBuild=j.build; _mostrarFaixaVersao(); }
   }catch(e){}
 }
 // ── Modo manutenção: versao.json com "manutencao":true cobre a tela e bloqueia o uso ──
@@ -6291,16 +6280,62 @@ async function _checarManutencao(){
         document.documentElement.style.overflow='hidden';
       }
     }else if(_emManutencao){
-      location.reload();
+      // Fim da manutenção: tira o aviso e atualiza só os dados, sem recarregar a página (não perde janela aberta).
+      _emManutencao=false; document.getElementById('sl-manutencao')?.remove(); document.documentElement.style.overflow='';
+      if(usuarioLogado) loadAll(true);
+      _checarNovaVersao();
     }
   }catch(e){}
 }
 setInterval(_checarManutencao,20000);
 setTimeout(_checarManutencao,1500);
 setInterval(_checarNovaVersao,120000);
-document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ _voltouDaAba=true; setTimeout(()=>{_voltouDaAba=false;},4000); _checarNovaVersao().then(()=>{ if(_verNovaPendente&&_seguroSemEspera()) _recarregarNova(true); }); } });
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden) _checarNovaVersao(); });
 setTimeout(_checarNovaVersao,15000);
 (function _setVer(){ const el=document.getElementById('appVersaoLabel'); if(el){ el.textContent='versão '+APP_BUILD; } else { document.addEventListener('DOMContentLoaded',_setVer); } })();
+// ── Tela, detalhe, filtros e rolagem lembrados (F5 e botão "Atualizar") ──
+// A tela atual fica no sessionStorage (cada aba do navegador tem a sua); o localStorage só serve de ponto de partida para aba nova.
+function _abaLer(){ try{ const s=sessionStorage.getItem('sl_aba_atual'); return Number(s!==null?s:localStorage.getItem('sl_aba_atual')); }catch(e){ return 0; } }
+function _abaGravar(n){ try{ sessionStorage.setItem('sl_aba_atual',String(n)); localStorage.setItem('sl_aba_atual',String(n)); }catch(e){} }
+const _posLista={}; // posição da lista antes de abrir um detalhe (ordens, estrutura, expedição)
+function _irPara(y){ window.scrollTo({top:y||0,left:0,behavior:'instant'}); }
+let _telaPendente=null;
+function _telaGuardar(){
+  try{
+    if(typeof usuarioLogado==='undefined'||!usuarioLogado||_telaPendente) return;
+    const campos={}; // só busca e filtro da tela aberta; nunca dados de formulário
+    document.querySelectorAll('#appContent .panel.active input[id],#appContent .panel.active select[id]').forEach(el=>{
+      if(!/^(busca|filtro)/.test(el.id)||el.closest('.modal-bg')) return;
+      if(el.type==='checkbox'){ if(el.checked!==el.defaultChecked) campos[el.id]=el.checked; }
+      else if(el.value) campos[el.id]=el.value;
+    });
+    sessionStorage.setItem('sl_tela',JSON.stringify({uid:usuarioLogado.id,em:Date.now(),aba:_abaLer(),y:Math.round(scrollY),campos,lista:_posLista,pdv:_pdvOrdemSelecionado,equip:_equipamentoSelecionado,carreg:_carregamentoSelecionadoId}));
+  }catch(e){}
+}
+window.addEventListener('pagehide',_telaGuardar);
+function _telaLer(){ // na abertura, antes de qualquer tela gravar por cima
+  try{ const t=JSON.parse(sessionStorage.getItem('sl_tela')||'null'); sessionStorage.removeItem('sl_tela'); if(t&&usuarioLogado&&t.uid===usuarioLogado.id&&Date.now()-t.em<7200000&&t.aba===_abaLer()) _telaPendente=t; }catch(e){}
+}
+async function _telaRestaurar(){ // depois da primeira carga completa
+  const t=_telaPendente; if(!t) return; _telaPendente=null;
+  if(_usuarioMexeu||t.aba!==_abaLer()) return;
+  const ate=async(ok)=>{ const fim=Date.now()+8000; while(!ok()){ if(_usuarioMexeu||Date.now()>fim) return false; await new Promise(r=>setTimeout(r,150)); } return true; };
+  try{
+    Object.assign(_posLista,t.lista||{});
+    if(t.pdv&&pdvs.some(p=>p.id===t.pdv)){ _pdvOrdemSelecionado=t.pdv; renderOrdens(); }
+    if(t.equip&&desenhosRecebidos.some(d=>d.id===t.equip)){ _equipamentoSelecionado=t.equip; renderDesenhosRecebidos(); }
+    for(const [id,v] of Object.entries(t.campos||{})){
+      const el=document.getElementById(id); if(!el) continue;
+      if(el.type==='checkbox') el.checked=v; else { if(el.tagName==='SELECT'&&![...el.options].some(o=>o.value===v)) continue; el.value=v; }
+      if(el.oninput) el.dispatchEvent(new Event('input')); if(el.onchange) el.dispatchEvent(new Event('change'));
+    }
+    if(t.aba===36&&t.carreg){
+      if(!await ate(()=>carregamentos.some(c=>c.id===t.carreg))) return;
+      const pos=_posLista.expedicao; await abrirDetalheCarregamento(t.carreg); _posLista.expedicao=pos;
+    }
+    if(t.y>0){ await ate(()=>document.documentElement.scrollHeight-innerHeight>=t.y); if(!_usuarioMexeu&&t.aba===_abaLer()) _irPara(t.y); }
+  }catch(e){ console.warn('restaurar tela:',e); }
+}
 let sortCol='', sortDir='asc';
 
 function sortBy(col){
@@ -6402,6 +6437,7 @@ function fazerLogout(){
   localStorage.removeItem('sl_token');
   localStorage.removeItem('sl_usuario');
   localStorage.removeItem('sl_aba_atual');
+  try{ sessionStorage.removeItem('sl_aba_atual'); sessionStorage.removeItem('sl_tela'); }catch(e){}
   document.documentElement.classList.remove('sessao-salva');
   usuarioLogado=null;
   document.getElementById('loginBg').style.display='flex';
@@ -6477,9 +6513,9 @@ let _apiIndicadorTimer = null;
 // sem travar clique nem mostrar "Carregando...", já que a pessoa não pediu
 // nada — é só o app se mantendo em dia sozinho.
 let _cargaSilenciosaAtiva = false;
-function _apiIniciarChamada(){
+function _apiIniciarChamada(metodo){
   _apiEmVoo++;
-  if(_cargaSilenciosaAtiva) return;
+  if(_cargaSilenciosaAtiva && metodo==='GET') return; // gravação sempre trava o clique, mesmo durante a atualização automática
   const bloqueio = document.getElementById('loadingClickBlock');
   if(bloqueio) bloqueio.style.display = 'block';
   if(!_apiIndicadorTimer){
@@ -6504,7 +6540,7 @@ function _apiFinalizarChamada(){
 }
 
 async function api(method,table,data=null,filter=''){
-  _apiIniciarChamada();
+  _apiIniciarChamada(method);
   const _t0=performance.now(); let _erro=true, _kb=0, _rows=null;
   try{
     const res=await fetch(`${SB_URL}/rest/v1/${table}${filter}`,{
@@ -6604,6 +6640,10 @@ async function _autoPVEmProducao(){
     }
   }catch(e){ console.warn('autoPV:',e); }
 }
+// Nova tentativa em segundo plano (sem travar a tela), uma por vez. Quando a internet volta, tenta na hora.
+let _loadAllTimer=null;
+function _agendarNovaTentativa(ms){ clearTimeout(_loadAllTimer); _loadAllTimer=setTimeout(()=>{ _loadAllTimer=null; if(usuarioLogado) loadAll(true); },ms); }
+window.addEventListener('online',()=>{ if(_loadAllTentativas>0) _agendarNovaTentativa(500); });
 async function loadAll(silencioso, tabelas){
   // Chamada comum (sem lista de tabelas) logo depois de gravar: baixa só o que mudou. Sem gravação registrada,
   // ou com tabela/RPC fora da lista conhecida, ou se a última carga completa passou de 5 min → carga completa (como antes).
@@ -6679,14 +6719,12 @@ async function loadAll(silencioso, tabelas){
     if(_loadAllFalhas.length){
       console.warn('[loadAll] não atualizaram (mantido o que já tinha):', _loadAllFalhas.join(', '));
       _loadAllTentativas++;
-      if(_loadAllTentativas<=5){
-        showToast('⚠️ Parte dos dados não atualizou agora (conexão instável). Tentando de novo em breve...','err',5000);
-        setTimeout(loadAll, 4000);
-      } else {
-        showToast('⚠️ Conexão instável há um tempo — atualize a página quando puder.','err',6000);
-      }
-    } else {
-      _loadAllTentativas=0;
+      if(_loadAllTentativas===1) showToast('Parte dos dados não foi atualizada: conexão instável. O sistema continuará tentando.','err',5000);
+      else if(_loadAllTentativas===6) showToast('A conexão continua instável. Os dados na tela podem estar desatualizados.','err',6000);
+      _agendarNovaTentativa(_loadAllTentativas<=5?4000:Math.min(60000,15000*(_loadAllTentativas-5)));
+    } else if(!(tabelas instanceof Set)){ // só uma carga completa sem falhas encerra as tentativas
+      if(_loadAllTentativas>5) showToast('Conexão restabelecida. Dados atualizados.');
+      _loadAllTentativas=0; clearTimeout(_loadAllTimer); _loadAllTimer=null;
     }
     if(!_loadAllFalhas.length && typeof _autoReligarMinimosOrfaos==='function') _autoReligarMinimosOrfaos();
     if(!_loadAllFalhas.length) _autoPVEmProducao();
@@ -6704,12 +6742,13 @@ async function loadAll(silencioso, tabelas){
     // a cada vez que algo é salvo (usar showTab() aqui causava esse pulo,
     // porque showTab sempre rola para o topo ao entrar numa aba).
     try{
-      const abaAtiva=Number(localStorage.getItem('sl_aba_atual'));
+      const abaAtiva=_abaLer();
       if(Number.isInteger(abaAtiva)&&abaAtiva>0&&typeof renderConteudoAba==='function'
          &&document.getElementById('tab'+abaAtiva)?.classList.contains('active')){
         renderConteudoAba(abaAtiva);
       }
     }catch(e){}
+    if(!_loadAllFalhas.length) _telaRestaurar();
     verificarLembretes();
     // Não reconstrói os cards enquanto o usuário abre um grupo na dashboard.
     // Isso evitava que um carregamento assíncrono cancelasse um clique em andamento.
@@ -9969,13 +10008,14 @@ let estOrdemProdCampo = 'numero', estOrdemProdDir = -1; // padrão: número da o
 // grade de cartões por PDV.
 let _pdvOrdemSelecionado = null;
 function _abrirDetalhePdvOrdens(pdvId){
+  if(!_pdvOrdemSelecionado) _posLista.ordens=scrollY;
   _pdvOrdemSelecionado = pdvId;
-  renderOrdens();
+  renderOrdens(); _irPara(0);
 }
 function _voltarListaPdvOrdens(){
   _pdvOrdemSelecionado = null;
   { const fs=document.getElementById('filtroOrdemPDV'); if(fs) fs.style.display=''; }
-  renderOrdens();
+  renderOrdens(); _irPara(_posLista.ordens);
 }
 
 // Quadradinho de idade da ordem: quantos dias desde a abertura, mudando de
@@ -12071,9 +12111,10 @@ function orgIniciar(id){
   const d=desenhosRecebidos.find(x=>x.id===id); if(!d) return;
   const p=pdvs.find(x=>x.id===d.pdv_id)||{};
   const rotulo=`${p.numero||'PDV'} — ${d.nome_equipamento||'Equipamento'}`;
-  if(_org.id===id){ _org.nos=_coletarArvoreDoEquipamento(id); _org.rotulo=rotulo; }
+  const mesmo=_org.id===id;
+  if(mesmo){ _org.nos=_coletarArvoreDoEquipamento(id); _org.rotulo=rotulo; }
   else { _org={id,nos:_coletarArvoreDoEquipamento(id),aberto:new Set(),zoom:1,auto:true,rotulo}; if(!_org.nos.some(n=>n.tipo==='montagem')) _org.aberto.add('root'); }
-  orgRender();
+  orgRender(mesmo?(_org.rol||[0,0]):false); // mesmo equipamento: a atualização dos dados não tira o desenho do lugar
 }
 async function orgPedirMontagem(id){
   const m=montagensRecebidas.find(x=>x.id===id); if(!m) return;
@@ -12112,7 +12153,7 @@ function orgEditar(nodeId){
 }
 function orgRender(manterRolagem){
   const el=document.getElementById('orgCorpo'); if(!el) return;
-  const rol=manterRolagem?[el.scrollLeft,el.scrollTop]:null;
+  const rol=Array.isArray(manterRolagem)?manterRolagem:manterRolagem?[el.scrollLeft,el.scrollTop]:null; // lista = posição guardada
   const nos=_org.nos, porPai={}; nos.forEach(n=>{ const k=n.parent_id===null?'root':n.parent_id; (porPai[k]=porPai[k]||[]).push(n); });
   const ordenar=l=>[...l].sort((a,b)=>String(_nomeNo(a)).localeCompare(String(_nomeNo(b)),'pt-BR',{numeric:true}));
   const folhasDe=n=>(porPai[n.id]||[]).filter(c=>_orgFolha(c,porPai));
@@ -12654,12 +12695,13 @@ function filtrarEquipamento(desenhoId, valor){
 // Qual equipamento está aberto em modo detalhe — null = mostra a grade de cartões.
 let _equipamentoSelecionado = null;
 function _abrirDetalheEquipamento(id){
+  if(!_equipamentoSelecionado) _posLista.estrutura=scrollY;
   _equipamentoSelecionado = id;
-  renderDesenhosRecebidos();
+  renderDesenhosRecebidos(); _irPara(0);
 }
 function _voltarListaEquipamentos(){
   _equipamentoSelecionado = null;
-  renderDesenhosRecebidos();
+  renderDesenhosRecebidos(); _irPara(_posLista.estrutura);
 }
 
 function renderDesenhosRecebidos(){
@@ -12806,7 +12848,7 @@ function renderDesenhosRecebidos(){
           <span id="orgStats" style="font-size:12px;color:#546e7a;margin-left:auto"></span>
         </div>
         <div style="padding:4px 14px;font-size:11px;color:#78909c;background:#fff">Clique numa montagem para abrir/fechar as peças · duplo clique abre a edição ali · <span class="org-lg ok"></span>pronta <span class="org-lg and"></span>em produção <span class="org-lg ag"></span>aguardando <span class="org-lg sem"></span>laranja = falta abrir OP (clique) <span class="org-lg com"></span>roxo = falta lançar compra</div>
-        <div id="orgCorpo" style="overflow:auto;height:calc(100vh - 230px);min-height:420px;padding:14px;background:#f6f8f9;display:flex;align-items:flex-start"></div>
+        <div id="orgCorpo" onscroll="_org.rol=[this.scrollLeft,this.scrollTop]" style="overflow:auto;height:calc(100vh - 230px);min-height:420px;padding:14px;background:#f6f8f9;display:flex;align-items:flex-start"></div>
       </div>` : `<div style="padding:16px;text-align:center;color:#9e9e9e;font-size:12px">Nenhuma montagem ou item cadastrado neste equipamento — use ✏️ para montar a estrutura</div>`}
     </div>`;
 
@@ -16868,7 +16910,7 @@ let homeInterval=null, wallpaperInterval=null, wallpaperIdx=0;
 
 function abrirHomeScreen(){
   const home=document.getElementById('homeScreen');
-  try{ localStorage.setItem('sl_aba_atual','0'); }catch(e){}
+  _abaGravar(0);
   home.classList.add('open');
   // Remove classe de loading — conteúdo pode aparecer por baixo
   document.getElementById('appContent')?.classList.remove('loading-home');
@@ -19719,6 +19761,7 @@ function showTab(n){
     return;
   }
   const appContent=document.getElementById('appContent');
+  const _mesmaTela=painelSelecionado.classList.contains('active')&&!document.getElementById('homeScreen')?.classList.contains('open');
   // Uma navegação para módulo sempre sai da dashboard. Isto impede que a
   // camada da home esconda a aba escolhida após um clique rápido no menu.
   if(n!==0){
@@ -19733,14 +19776,14 @@ function showTab(n){
     p.classList.toggle('active',ativo);
     p.style.setProperty('display',ativo?'block':'none','important');
   });
-  try{ window.scrollTo({top:0,left:0,behavior:'auto'}); }catch(e){ window.scrollTo(0,0); }
+  if(!_mesmaTela) _irPara(0); // clicar na tela já aberta não perde a posição
   // Verifica permissão (exceto tab 0 = dashboard)
   if(n>0 && window._tabsPermitidas && !window._tabsPermitidas.has(n)){
     showToast('Sem permissão para acessar este módulo','err');
     return;
   }
   // Guarda a última tela somente enquanto esta sessão do navegador estiver aberta.
-  try{ localStorage.setItem('sl_aba_atual',String(n)); }catch(e){}
+  _abaGravar(n);
   document.querySelectorAll('.tab').forEach(t=>{
     const match=t.getAttribute('onclick')?.match(/showTab\((\d+)\)/);
     if(match) t.classList.toggle('active',parseInt(match[1])===n);
@@ -20230,7 +20273,9 @@ async function salvarEdicaoUsuario(){
   }
 }
 
+function _fimAbertura(){ document.getElementById('slAbrindo')?.remove(); }
 function mostrarApp(){
+  _fimAbertura();
   document.getElementById('appContent').style.display='block';
   const btnBV=document.getElementById('menuBtnBemVindo');
   if(btnBV) btnBV.style.display=(!isExpedicao()&&!isProjeto())?'flex':'none';
@@ -20255,7 +20300,7 @@ function mostrarApp(){
   } else {
     document.querySelectorAll('.tab').forEach(t=>t.style.display='flex');
   }
-  const abaSalva=Number(localStorage.getItem('sl_aba_atual'));
+  const abaSalva=_abaLer();
   const restaurarAba=Number.isInteger(abaSalva)&&abaSalva>0&&!!document.getElementById('tab'+abaSalva);
   if(restaurarAba){
     document.getElementById('appContent')?.classList.remove('loading-home');
@@ -20543,7 +20588,7 @@ window.addEventListener('load',async()=>{
   const _mostrarLogin=()=>{
     try{ localStorage.removeItem('sl_usuario'); localStorage.removeItem('sl_token'); }catch(e){}
     _sessaoLimparEspelho();
-    document.documentElement.classList.remove('sessao-salva');
+    document.documentElement.classList.remove('sessao-salva'); _fimAbertura();
     if(appEl) appEl.style.display='none';
     if(loginEl) loginEl.style.display='flex';
   };
@@ -20555,8 +20600,10 @@ window.addEventListener('load',async()=>{
   }
   if(!token){ _mostrarLogin(); return; }
   // O servidor confirma o token e devolve o usuário atualizado (permissões podem ter mudado desde o login).
-  let resp=null, offline=false;
-  try{ resp=await _rpcSeg('sessao_usuario',{p_token:token}); }catch(e){ offline=true; }
+  // Espera no máximo 8 s: depois disso abre com o último usuário salvo e confere a sessão quando a resposta chegar.
+  let resp=null, offline=false, atrasada=false;
+  const consulta=_rpcSeg('sessao_usuario',{p_token:token});
+  try{ resp=await Promise.race([consulta,new Promise((_,rej)=>setTimeout(()=>{ atrasada=true; rej(new Error('demora')); },8000))]); }catch(e){ offline=true; }
   if(!offline && (!resp||!resp.usuario)){ _mostrarLogin(); return; }
   if(offline){
     // sem conexão agora: usa o último usuário salvo só para abrir a tela; os dados virão quando a rede voltar
@@ -20570,8 +20617,14 @@ window.addEventListener('load',async()=>{
   if(loginEl) loginEl.style.display='none';
   document.getElementById('userAvatar').textContent=usuarioLogado.nome.substring(0,2).toUpperCase();
   document.getElementById('userName').textContent=usuarioLogado.nome;
+  _telaLer();
   mostrarApp();
   if(resp.precisa_trocar) _abrirTrocaSenhaObrigatoria();
+  if(offline&&atrasada) consulta.then(r=>{
+    if(_tokenSessao()!==token) return; // saiu ou entrou com outro usuário nesse meio-tempo
+    if(!r||!r.usuario){ fazerLogout(); return; }
+    _aplicarSessao(r); aplicarPermissoes(); if(r.precisa_trocar) _abrirTrocaSenhaObrigatoria();
+  }).catch(()=>{});
   loadAll();
 });
 
@@ -29067,14 +29120,15 @@ async function expCriarCarregamentoPdv(){
   }catch(e){ showToast('Erro ao criar: '+e.message,'err'); if(btn){ btn.disabled=false; btn.textContent='Criar'; } }
 }
 async function abrirDetalheCarregamento(id){
+  if(!_carregamentoSelecionadoId) _posLista.expedicao=scrollY;
   _carregamentoSelecionadoId=id;
   await _expCarregarFotos(carregamentos.find(x=>x.id===id));
-  if(_carregamentoSelecionadoId===id) renderExpedicao();
+  if(_carregamentoSelecionadoId===id){ renderExpedicao(); _irPara(0); }
 }
 
 function _voltarListaCarregamentos(){
   _carregamentoSelecionadoId=null;
-  renderExpedicao();
+  renderExpedicao(); _irPara(_posLista.expedicao);
 }
 
 function renderExpedicaoDetalhe(){
