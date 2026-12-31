@@ -7003,14 +7003,14 @@ function renderDashboard(){
   const abaixoMin = (typeof itensAbaixoMinimoGenerico==='function') ? itensAbaixoMinimoGenerico() : [];
   const ciTodas = (comprasInternas||[]).filter(i=>!i.comprado);
   const ciUrgentes = ciTodas.filter(i=>i.prioridade==='urgente');
-  const ordensAbertas = (ordens||[]).filter(o=>o.status!=='concluido');
+  const ordensAbertas = (ordens||[]).filter(o=>!o.excluida_em&&o.status!=='concluido');
   const ordensTerc = (ordens||[]).filter(o=>o.status==='terceirizado');
 
   document.getElementById('dashStats').innerHTML=`
     <div class="stat red" data-modulo="estoque" onclick="abrirAlertaMinimo()" style="cursor:pointer"><div class="stat-label">📦 Estoque abaixo do mínimo</div><div class="stat-val">${abaixoMin.length}</div><div class="stat-sub">tipo(s) de item</div></div>
     <div class="stat red" data-modulo="compras" onclick="showTab(9)" style="cursor:pointer"><div class="stat-label">🛒 Compras Internas urgentes</div><div class="stat-val">${ciUrgentes.length}</div><div class="stat-sub">pendente(s)</div></div>
     <div class="stat yellow" data-modulo="compras" onclick="showTab(9)" style="cursor:pointer"><div class="stat-label">🛒 Compras Internas — total</div><div class="stat-val">${ciTodas.length}</div><div class="stat-sub">pendente(s)</div></div>
-    <div class="stat" data-modulo="producao" onclick="showTab(5)" style="cursor:pointer"><div class="stat-label">🏭 Ordens em aberto</div><div class="stat-val">${ordensAbertas.length}</div><div class="stat-sub">de ${(ordens||[]).length} total</div></div>
+    <div class="stat" data-modulo="producao" onclick="showTab(5)" style="cursor:pointer"><div class="stat-label">🏭 Ordens em aberto</div><div class="stat-val">${ordensAbertas.length}</div><div class="stat-sub">de ${(ordens||[]).filter(o=>!o.excluida_em).length} total</div></div>
     <div class="stat" data-modulo="producao" onclick="showTab(5)" style="cursor:pointer;border-left-color:#ef6c00"><div class="stat-label">🚚 Terceirizado</div><div class="stat-val" style="color:#ef6c00">${ordensTerc.length}</div><div class="stat-sub">ativo(s) agora</div></div>`;
 
   // ---- Notificações — mesmas 4 áreas: Estoque, Compras Internas, Ordens, Terceirizado ----
