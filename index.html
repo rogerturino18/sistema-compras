@@ -38573,9 +38573,11 @@ class Cena{
     await respiro(); if(!ok()) return false; ocluir(this.M,this.B,this.caixa); if(this.lenta===undefined) this.lenta=false;
     if(!window.SL3D._semCorte&&semPlaca(this.r)) this.congelar();   // sem placa de vídeo, cada quadro prende o processador: mostra a máquina parada
     await respiro(); if(!ok()) return false; this.camera(0);
-    try{ if(this.r.compileAsync) await Promise.race([this.r.compileAsync(this.cena,this.cam),new Promise(s=>setTimeout(s,6000))]); }catch(_){}
-    if(!ok()) return false; await respiro(); if(!ok()) return false;
-    this.pronta=true; this.cv.style.visibility=''; this.quadro(performance.now(),true); this.acordar(); return true;
+    // espera própria (a do three.js continua rodando e dá erro se a cena for desfeita no meio)
+    try{ const ms=[...this.r.compile(this.cena,this.cam)], fim=performance.now()+6000, falta=m=>{ const g=this.r.properties.get(m).currentProgram; return g&&!g.isReady(); };
+      do{ await respiro(); if(!ok()) return false; }while(performance.now()<fim&&ms.some(falta)); }catch(_){}
+    if(!ok()) return false;
+    this.pronta=true; this.cv.style.visibility=''; if(!op.semQuadro) this.quadro(performance.now(),true); this.acordar(); return true;   // semQuadro: quem chamou desenha em seguida
   }
   modelar(nome,op,semOcluir,pronto){
     const chave=nome+'|'+(op.helices||0); if(chave===this.chave) return; this.limparModelo(); this.chave=chave; this.modelo=nome;
@@ -38764,11 +38766,12 @@ function encaixar(){
   if(P.dica&&!P.dica.hidden){ const g=grupo2D(P.dica.dataset.r); if(g) P.dica.textContent=g.getAttribute('aria-label'); else P.dica.hidden=true; }
   const aplicar=i=>{ i.trocar(mod,{helices:fam==='prensa'?hs:0,fechada:!P.ab}); i.porta(P.ab); i.atualizar(est); i.selecionar(_ped.reg&&est[_ped.reg]?_ped.reg:null); };
   if(P.inst&&P.inst.viva){ const i=P.inst, al=mod+'|'+(fam==='prensa'?hs:0);
+    if(i.alvo!==al&&i.lenta&&i.pronta) i.alvo=al;             // sem placa de vídeo: troca direta, as pausas só atrasariam
     if(i.alvo!==al){ Object.assign(i.op,{modelo:mod,helices:fam==='prensa'?hs:0,fechada:!P.ab}); i.preparar(mod,i.op).then(ok=>{ if(ok&&P.inst===i) pedidosRender(); }); }   // outra máquina: a imagem 2D fica na tela enquanto ela é montada
     if(!i.pronta) return; dr.classList.add('v8-p3-on'); aplicar(P.inst); P.inst.medir(); P.inst.quadro(performance.now(),true); P.inst.acordar(); return; }
   if(P.abrindo) return; P.abrindo=true;
   // até a cena ficar pronta, o desenho 2D continua na tela
-  montar(h,{modelo:mod,helices:fam==='prensa'?hs:0,fechada:!P.ab,estados:est,girar:true,interativo:true,fundo:'claro',solto:true,aoClicar:clicar,aoPassar:dica,aoPerder:()=>{ P.inst=null; P.perdas=(P.perdas||0)+1; if(P.perdas>3) P.falhou=true; if(P.host) P.host.remove(); const s=svg2D(); if(s) s.parentElement.classList.remove('v8-p3-on'); }})
+  montar(h,{semQuadro:true,modelo:mod,helices:fam==='prensa'?hs:0,fechada:!P.ab,estados:est,girar:true,interativo:true,fundo:'claro',solto:true,aoClicar:clicar,aoPassar:dica,aoPerder:()=>{ P.inst=null; P.perdas=(P.perdas||0)+1; if(P.perdas>3) P.falhou=true; if(P.host) P.host.remove(); const s=svg2D(); if(s) s.parentElement.classList.remove('v8-p3-on'); }})
     .then(i=>{ P.abrindo=false; if(!i){ P.ate=Date.now()+30000; if(!semGL) setTimeout(()=>window.pedidosRender(),30500); // sem rede ou sem vaga: fica no 2D e tenta de novo depois
       if(P.host) P.host.remove(); pedidosRender(); return; } P.inst=i; pedidosRender(); });
 }
