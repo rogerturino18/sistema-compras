@@ -6244,7 +6244,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-12-31 · build 573';
+const APP_BUILD='2026-12-31 · build 574';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -14013,6 +14013,7 @@ function renderGestaoImpressao(){
   const busca=(document.getElementById('gi_busca')?.value||'').toLowerCase();
   const status=document.getElementById('gi_filtroStatus')?.value||'';
   const lista=ordens.filter(o=>{
+    if(o.excluida_em) return false; // na lixeira: não imprime
     if(busca&&!(o.numero+''+o.descricao+o.desenho+o.material+'').toLowerCase().includes(busca)) return false;
     if(status&&o.status!==status) return false;
     return true;
@@ -14036,7 +14037,7 @@ function renderGestaoImpressao(){
   div.innerHTML=Object.entries(grupos).map(([key,g])=>`
     <div style="margin-bottom:12px">
       <div style="font-size:11px;font-weight:700;color:#546e7a;text-transform:uppercase;letter-spacing:0.5px;padding:6px 0 4px;border-bottom:1px solid #e0e0e0;margin-bottom:4px">
-        ${g.pdv?rotuloPDV(g.pdv,true):'PDV —'}
+        ${g.pdv?_stEsc(rotuloPDV(g.pdv,true)):'PDV —'}
       </div>
       ${g.ordens.map(o=>{
         const statusLabel=o.status==='concluido'?'<span style="color:#2e7d32;font-size:10px">✅ Concluída</span>':o.status==='em_andamento'?'<span style="color:#e65100;font-size:10px">⚙️ Em andamento</span>':'<span style="color:#9e9e9e;font-size:10px">⏳ Aguardando</span>';
@@ -14049,7 +14050,7 @@ function renderGestaoImpressao(){
               ${o.peso?'<span style="font-size:10px;color:#546e7a">⚖️ '+Number(o.peso).toLocaleString('pt-BR',{maximumFractionDigits:3})+' kg</span>':''}
             </div>
             <div style="font-size:12px;color:#263238;margin-top:2px">${_stEsc(o.descricao||'—')}</div>
-            <div style="font-size:10px;color:#9e9e9e;margin-top:1px">${[o.desenho,o.material,o.quantidade?o.quantidade+' un':''].filter(Boolean).join(' · ')}</div>
+            <div style="font-size:10px;color:#9e9e9e;margin-top:1px">${_stEsc([o.desenho,o.material,o.quantidade?o.quantidade+' un':''].filter(Boolean).join(' · '))}</div>
           </div>
           ${o.foto_produto?'<span title="Tem foto" style="font-size:14px">📷</span>':''}
         </label>`;
@@ -23557,7 +23558,7 @@ function renderDepartamentos(){
       let matUsados=reqs.filter(r=>r.status==='Atendida').reduce((s,r)=>s+(Array.isArray(r.itens)?r.itens.length:0),0);
       if(!matUsados) matUsados=_saidasDoPDVCentro(p).length;
       if(soComDebito && !matUsados) return;
-      const opsCount=ordens.filter(o=>o.pdv_id===p.id).length;
+      const opsCount=ordens.filter(o=>o.pdv_id===p.id&&!o.excluida_em).length;
       centros.push({id:p.id,tipo:'pdv',nome:nrLabel,cliente:p.cliente||'',status:p.status,cor:getCor(p.equipamento||'COMERCIAL'),total:0,matUsados,opsCount,pvData:p});
     });
   }
@@ -23623,7 +23624,7 @@ function renderDepartamentos(){
     const numero=c.tipo==='pdv'?(nPDV||'—'):'';
     const nomeFixo=c.tipo==='fixo'?c.nome:'';
     const sub=c.tipo==='fixo'?'Departamento fixo':(c.cliente||'');
-    return `<div onclick="abrirCentroCusto('${c.id}','${c.tipo}')" title="${(c.cliente||c.nome||'').replace(/"/g,'')}"
+    return `<div onclick="abrirCentroCusto('${c.id}','${c.tipo}')" title="${_stEsc(c.cliente||c.nome||'')}"
       style="background:${bg};border-radius:16px;padding:14px 10px;cursor:pointer;
         display:flex;flex-direction:column;align-items:center;justify-content:center;
         min-height:118px;box-shadow:0 4px 14px rgba(0,0,0,0.18);
@@ -23634,9 +23635,9 @@ function renderDepartamentos(){
       ${c.custom?`<button onclick="event.stopPropagation();deletarDepartamento('${c.id}')" title="Excluir departamento" style="position:absolute;top:4px;right:4px;background:rgba(0,0,0,0.35);color:#fff;border:none;border-radius:50%;width:22px;height:22px;cursor:pointer;font-size:12px;line-height:1;display:flex;align-items:center;justify-content:center">🗑</button>`:''}
       <div style="font-size:11px;color:rgba(255,255,255,0.6);font-weight:600;text-transform:uppercase;letter-spacing:1px;margin-bottom:3px">${c.tipo==='pdv'?'PDV':'🏢 Depto'}</div>
       ${c.tipo==='pdv'
-        ?`<div style="font-size:26px;font-weight:900;color:#fff;line-height:1">${numero}</div>`
-        :`<div style="font-size:15px;font-weight:800;color:#fff;line-height:1.1;text-align:center;max-width:110px">${nomeFixo}</div>`}
-      ${sub?`<div style="font-size:9px;color:rgba(255,255,255,0.65);margin-top:4px;text-align:center;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${sub.substring(0,20)}</div>`:''}
+        ?`<div style="font-size:26px;font-weight:900;color:#fff;line-height:1">${_stEsc(numero)}</div>`
+        :`<div style="font-size:15px;font-weight:800;color:#fff;line-height:1.1;text-align:center;max-width:110px">${_stEsc(nomeFixo)}</div>`}
+      ${sub?`<div style="font-size:9px;color:rgba(255,255,255,0.65);margin-top:4px;text-align:center;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${_stEsc(sub.substring(0,20))}</div>`:''}
       <div style="display:flex;gap:5px;margin-top:9px;flex-wrap:wrap;justify-content:center">
         <span style="background:rgba(255,255,255,0.22);color:#fff;padding:2px 8px;border-radius:8px;font-size:11px;font-weight:700" title="Materiais retirados">📦 ${c.matUsados}</span>
         ${c.tipo==='pdv'?`<span style="background:rgba(255,255,255,0.22);color:#fff;padding:2px 8px;border-radius:8px;font-size:11px;font-weight:700" title="Ordens de produção">🔧 ${c.opsCount}</span>`:''}
@@ -23657,7 +23658,7 @@ function abrirCentroCusto(id, tipo){
     cor=getCor(p.equipamento||'COMERCIAL');
 
     const reqs=_reqsDoPDVCentro(p);
-    const opsLocal=ordens.filter(o=>o.pdv_id===p.id);
+    const opsLocal=ordens.filter(o=>o.pdv_id===p.id&&!o.excluida_em);
     let matTotal=reqs.filter(r=>r.status==='Atendida').reduce((s,r)=>s+(Array.isArray(r.itens)?r.itens.reduce((ss,it)=>ss+(it.qtd||0),0):0),0);
 
     // Movimentações de estoque vinculadas a este PDV
