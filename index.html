@@ -5999,13 +5999,13 @@ function renderEPI(){
         <td style="${tdBase};width:130px;color:#546e7a;background:${bgRow}" rowspan="${rowspan}">${fn?.cargo||'--'}</td>` : '';
       const cellsAction = isFirst ? `
         <td style="${tdBase};width:110px;color:#546e7a;background:${bgRow}" rowspan="${rowspan}">${r.registrado_por||'--'}</td>
-        <td style="${tdBase};width:100px;color:#78909c;background:${bgRow}" rowspan="${rowspan}">${r.observacao||'--'}</td>
+        <td style="${tdBase};width:100px;color:#78909c;background:${bgRow}" rowspan="${rowspan}">${_stEsc(r.observacao||'--')}</td>
         <td style="${tdBase};text-align:center;background:${bgRow}" rowspan="${rowspan}">
           <button class="btn btn-sm danger" onclick="excluirEntregaEPI('${r.id}')" title="Excluir">🗑</button>
         </td>` : '';
       return `<tr style="border-bottom:${border}">
         ${cellsInfo}
-        <td style="${tdBase};color:#1b5e20;font-weight:600">${item.nome||'--'}</td>
+        <td style="${tdBase};color:#1b5e20;font-weight:600">${_stEsc(item.nome||'--')}</td>
         <td style="${tdBase};text-align:center;font-weight:700;color:#2e7d32;width:55px">${item.quantidade||1}</td>
         <td style="${tdBase};text-align:center;color:#546e7a;width:55px">${item.unidade||'un'}</td>
         ${cellsAction}
@@ -6017,7 +6017,7 @@ function renderEPI(){
       <td style="${tdBase};color:#546e7a">${fn?.cargo||'--'}</td>
       <td style="${tdBase}" colspan="3">--</td>
       <td style="${tdBase};color:#546e7a">${r.registrado_por||'--'}</td>
-      <td style="${tdBase};color:#78909c">${r.observacao||'--'}</td>
+      <td style="${tdBase};color:#78909c">${_stEsc(r.observacao||'--')}</td>
       <td style="${tdBase};text-align:center">
         <button class="btn btn-sm danger" onclick="excluirEntregaEPI('${r.id}')" title="Excluir">🗑</button>
       </td>
@@ -6856,7 +6856,7 @@ function _dashLinhaMin(x,mostraVend){
     <span style="position:absolute;left:0;top:0;bottom:0;width:4px;border-radius:8px 0 0 8px;background:${sev.cor}"></span>
     <span></span>
     <div style="min-width:0">
-      <div style="font-size:12px;font-weight:600;color:#37474f;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${nomeAttr}">${x.nome}</div>
+      <div style="font-size:12px;font-weight:600;color:#37474f;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${nomeAttr}">${_stEsc(x.nome)}</div>
       <div style="font-size:10.5px;color:#78909c;margin-top:2px">${mostraVend?`<span style="background:#eef3f0;border-radius:8px;padding:1px 7px;margin-right:6px">${x.vendedor||'Sem vendedor'}</span>`:''}faltam <b style="color:${sev.cor}">${falta}</b> p/ o mínimo</div>
     </div>
     <div>
@@ -7066,7 +7066,7 @@ function renderDashboard(){
         const cor=(typeof _corIdadeOrdem==='function')?_corIdadeOrdem(dias):'#9e9e9e';
         return `<div class="price-row" style="cursor:pointer" onclick="showTab(9)">
           <span title="${dias===null?'—':dias+' dia(s) parado'}" style="display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 3px;border-radius:5px;background:${cor};color:#fff;font-size:10px;font-weight:700;flex-shrink:0">${dias===null?'—':dias}</span>
-          <span style="flex:1;font-size:12px;margin:0 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${i.descricao||'—'}${i.categoria?' <span style="color:var(--gray);font-size:11px">— '+i.categoria+'</span>':''}</span>
+          <span style="flex:1;font-size:12px;margin:0 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${_stEsc(i.descricao||'—')}${i.categoria?' <span style="color:var(--gray);font-size:11px">— '+i.categoria+'</span>':''}</span>
           <span style="font-size:11px;color:var(--gray);flex-shrink:0">${i.solicitado_por||''}</span>
         </div>`;
       };
@@ -7092,8 +7092,8 @@ function renderDashboard(){
       const cor=(typeof _corIdadeOrdem==='function')?_corIdadeOrdem(dias):'#ef6c00';
       return `<div class="price-row" style="cursor:pointer" title="Clique para abrir a ordem" onclick="window._acoesDash=true;abrirAcoesOrdemPorScan('${o.id}')">
         <span style="display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 3px;border-radius:6px;background:${cor};color:#fff;font-size:10px;font-weight:700;flex-shrink:0">${dias===null?'—':dias}</span>
-        <span style="flex:1;font-size:12px;margin:0 8px"><b>Nº ${o.numero}</b> — ${o.descricao||'—'}</span>
-        <span class="forn-tag">🚚 ${(o.terceirizado_nome||'—').trim()}</span>
+        <span style="flex:1;font-size:12px;margin:0 8px"><b>Nº ${o.numero}</b> — ${_stEsc(o.descricao||'—')}</span>
+        <span class="forn-tag">🚚 ${_stEsc((o.terceirizado_nome||'—').trim())}</span>
       </div>`;
     }).join(''):'<div class="empty">Nenhuma ordem terceirizada no momento</div>';
   }
@@ -8074,7 +8074,7 @@ function renderItens(){
         <td style="padding:7px 8px">${it.categoria?`<span style="background:${it.categoria==='Matéria Prima'?'#e8f5e9':it.categoria==='Insumos'?'#fff3e0':it.categoria==='Ferramentas'?'#eceff1':it.categoria==='Acessórios Comerciais'?'#e3f2fd':'#f3e5f5'};color:${it.categoria==='Matéria Prima'?'#2e7d32':it.categoria==='Insumos'?'#e65100':it.categoria==='Ferramentas'?'#37474f':it.categoria==='Acessórios Comerciais'?'#1565c0':'#1565c0'};padding:2px 8px;border-radius:10px;font-size:10px;font-weight:600;white-space:nowrap">${it.categoria}</span>`:'—'}</td>
         <td style="padding:7px 10px;font-family:monospace;font-size:11px;color:#546e7a">${meds}</td>
         <td style="padding:7px 10px;font-size:12px">${it.qtd||0} ${it.und||''}</td>
-        <td style="padding:7px 10px;font-size:11px">${it.fornecedor?`<span class="forn-tag" style="font-size:10px">${it.fornecedor}</span>`:'—'}</td>
+        <td style="padding:7px 10px;font-size:11px">${it.fornecedor?`<span class="forn-tag" style="font-size:10px">${_stEsc(it.fornecedor)}</span>`:'—'}</td>
         <td style="padding:7px 10px;font-size:12px">${fmtVal(it.valor_unitario)}</td>
         <td style="padding:7px 10px;font-size:12px;font-weight:600;color:#2e7d32">${it.valor_unitario&&it.peso?fmtVal(it.valor_unitario*it.peso):'—'}</td>
         <td style="padding:7px 10px;font-size:11px;color:var(--gray)">${dtCurta}</td>
@@ -8372,9 +8372,9 @@ function renderPDVs(){
     </tr></thead>
     <tbody>${lista.map(p=>`<tr>
       <td><b>${p.numero}</b></td>
-      <td>${p.cliente||'—'}</td>
-      <td>${p.equipamento||'—'}</td>
-      <td>${p.descricao||'—'}</td>
+      <td>${_stEsc(p.cliente||'—')}</td>
+      <td>${_stEsc(p.equipamento||'—')}</td>
+      <td>${_stEsc(p.descricao||'—')}</td>
       <td style="white-space:nowrap">
         <button class="btn btn-sm" onclick="abrirModalPDV('${p.id}')">✏️</button>
         <button class="btn btn-sm danger" onclick="deletarPDV('${p.id}')">🗑</button>
@@ -8388,7 +8388,7 @@ function popularSelectPDV(){
   if(!sel) return;
   const atual=sel.value;
   sel.innerHTML='<option value="">Selecione um PDV...</option>'+
-    pdvs.map(p=>`<option value="${p.id}" data-numero="${p.numero}" data-cliente="${p.cliente||''}" data-equipamento="${p.equipamento||''}">${p.numero}${p.cliente?' — '+p.cliente:''}</option>`).join('');
+    pdvs.map(p=>`<option value="${p.id}" data-numero="${p.numero}" data-cliente="${_stEsc(p.cliente||'')}" data-equipamento="${_stEsc(p.equipamento||'')}">${p.numero}${p.cliente?' — '+_stEsc(p.cliente):''}</option>`).join('');
   if(atual) sel.value=atual;
 }
 
@@ -8504,9 +8504,9 @@ function abrirMesclarPDVs(){
       <div style="font-weight:700;margin-bottom:4px">🔍 Mesclar dois PDVs específicos</div>
       <div style="font-size:12px;color:var(--gray);margin-bottom:10px">Use quando o número é diferente mas é o mesmo PDV na prática (ex: a Estrutura de Equipamentos foi trocada pra outro PDV, mas as ordens já criadas ficaram no antigo).</div>
       <label style="font-size:11px;color:var(--gray);font-weight:700;text-transform:uppercase">PDV a manter</label>
-      <select id="mescManual_manter" style="width:100%;padding:8px 10px;border:1px solid #e0e0e0;border-radius:8px;font-size:13px;margin:4px 0 10px">${pdvs.map(p=>`<option value="${p.id}">${rotuloPDV(p,true)} — ${(ordens||[]).filter(o=>o.pdv_id===p.id&&!o.excluida_em).length} ordem(ns)</option>`).join('')}</select>
+      <select id="mescManual_manter" style="width:100%;padding:8px 10px;border:1px solid #e0e0e0;border-radius:8px;font-size:13px;margin:4px 0 10px">${pdvs.map(p=>`<option value="${p.id}">${_stEsc(rotuloPDV(p,true))} — ${(ordens||[]).filter(o=>o.pdv_id===p.id&&!o.excluida_em).length} ordem(ns)</option>`).join('')}</select>
       <label style="font-size:11px;color:var(--gray);font-weight:700;text-transform:uppercase">PDV a apagar (junta tudo dele no de cima)</label>
-      <select id="mescManual_remover" style="width:100%;padding:8px 10px;border:1px solid #e0e0e0;border-radius:8px;font-size:13px;margin:4px 0 10px">${pdvs.map(p=>`<option value="${p.id}">${rotuloPDV(p,true)} — ${(ordens||[]).filter(o=>o.pdv_id===p.id&&!o.excluida_em).length} ordem(ns)</option>`).join('')}</select>
+      <select id="mescManual_remover" style="width:100%;padding:8px 10px;border:1px solid #e0e0e0;border-radius:8px;font-size:13px;margin:4px 0 10px">${pdvs.map(p=>`<option value="${p.id}">${_stEsc(rotuloPDV(p,true))} — ${(ordens||[]).filter(o=>o.pdv_id===p.id&&!o.excluida_em).length} ordem(ns)</option>`).join('')}</select>
       <button class="btn primary btn-sm" onclick="_confirmarMesclarPDVsManual()">🔗 Mesclar estes dois</button>
     </div>
     <div style="font-weight:700;margin-bottom:8px">Duplicados com o mesmo número (detectado automaticamente)</div>
@@ -8519,8 +8519,8 @@ function abrirMesclarPDVs(){
             return `<label style="display:flex;align-items:flex-start;gap:8px;padding:10px 12px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;cursor:pointer">
               <input type="radio" name="mesclar_grp_${i}" value="${p.id}" style="margin-top:3px">
               <div style="font-size:13px">
-                <div style="font-weight:700">${rotuloPDV(p, true)}</div>
-                <div style="color:var(--gray);font-size:11px">${p.equipamento||'—'} · ${nOrdens} ordem(ns) · ${nPecas} peça(s) na estrutura</div>
+                <div style="font-weight:700">${_stEsc(rotuloPDV(p, true))}</div>
+                <div style="color:var(--gray);font-size:11px">${_stEsc(p.equipamento||'—')} · ${nOrdens} ordem(ns) · ${nPecas} peça(s) na estrutura</div>
               </div>
             </label>`;
           }).join('');
@@ -8846,7 +8846,7 @@ function renderCotacoes(){
           const pct=melhor&&v>0?Math.min(100,Math.round(v/(melhor.preco||melhor.valor||1)*100)):100;
           cotHtml+='<div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:8px;background:'+(isMelhor?'#e8f5e9':'#fafafa')+';border:1px solid '+(isMelhor?'#a5d6a7':'#f0f0f0')+'">'
             +(isMelhor?'<span style="font-size:14px">\ud83c\udfc6</span>':'<span style="font-size:12px;color:#bdbdbd;font-weight:700;min-width:16px">'+(i+1)+'\xba</span>')
-            +'<div style="flex:1;min-width:0"><div style="font-size:12px;font-weight:600;color:#263238;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+(qt.fornecedor||'\u2014')+'</div>'
+            +'<div style="flex:1;min-width:0"><div style="font-size:12px;font-weight:600;color:#263238;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+_stEsc(qt.fornecedor||'\u2014')+'</div>'
             +'<div style="background:#e0e0e0;height:3px;border-radius:2px;margin-top:3px"><div style="background:'+(isMelhor?'#2e7d32':c)+';height:3px;border-radius:2px;width:'+(100-(pct-100))+'%"></div></div></div>'
             +'<div style="text-align:right;flex-shrink:0"><div style="font-size:14px;font-weight:700;color:'+(isMelhor?'#2e7d32':'#37474f')+'">'+fmtVal(v)+'</div>'
             +((qt.prazo_entrega||qt.prazo)?'<div style="font-size:10px;color:#9e9e9e">'+(qt.prazo_entrega||qt.prazo)+' dias</div>':'')
@@ -9004,7 +9004,7 @@ function renderComparar(){
           '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px">'+
             '<div style="display:flex;align-items:center;gap:6px">'+
               (isBest?'<span style="font-size:13px">🏆</span>':'<span style="width:18px;height:18px;background:#f5f5f5;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#9e9e9e">'+(i+1)+'</span>')+
-              '<span style="font-size:12px;font-weight:'+(isBest?700:500)+';color:'+(isBest?'#263238':'#546e7a')+'">'+qt.fornecedor+'</span>'+
+              '<span style="font-size:12px;font-weight:'+(isBest?700:500)+';color:'+(isBest?'#263238':'#546e7a')+'">'+_stEsc(qt.fornecedor)+'</span>'+
             '</div>'+
             '<div style="display:flex;align-items:center;gap:6px">'+
               (diff?'<span style="font-size:10px;color:#ef5350">'+diff+'</span>':'')+
@@ -9130,7 +9130,7 @@ function renderComprado(){
       <td style="font-size:11px;color:var(--green)">${it.material||'—'}</td>
       <td style="font-family:monospace;font-size:11px;color:#546e7a">${meds}</td>
       <td style="font-size:12px">${it.qtd||0} ${it.und||''}</td>
-      <td style="font-size:11px">${it.fornecedor||'—'}</td>
+      <td style="font-size:11px">${_stEsc(it.fornecedor||'—')}</td>
       <td style="font-size:12px">${fmtVal(it.valor_unitario)}</td>
       <td style="font-size:12px;font-weight:600;color:#2e7d32">${it.valor_unitario&&it.peso?fmtVal(it.valor_unitario*it.peso):'—'}</td>
       <td style="font-size:11px">${dtCurta}</td>
@@ -9629,8 +9629,8 @@ function renderCI(){
       <td>${i.comprado?'<span class="badge badge-green">Comprado</span>':'<span class="badge badge-yellow">Pendente</span>'}</td>
       <td><span class="badge ${priorCor[i.prioridade]||'badge-gray'}">${i.prioridade||'normal'}</span></td>
       <td style="min-width:180px">
-        <div style="font-weight:600">${i.descricao||'—'}</div>
-        ${i.observacao?`<div style="font-size:11px;color:var(--gray);margin-top:2px">📝 ${i.observacao}</div>`:''}
+        <div style="font-weight:600">${_stEsc(i.descricao||'—')}</div>
+        ${i.observacao?`<div style="font-size:11px;color:var(--gray);margin-top:2px">📝 ${_stEsc(i.observacao)}</div>`:''}
       </td>
       <td>${i.categoria||'—'}</td>
       <td>${i.quantidade||0} ${i.unidade||''}</td>
@@ -9662,8 +9662,8 @@ function renderCI(){
     <td>${i.comprado?'<span class="badge badge-green" style="font-size:10px">Comprado</span>':'<span class="badge badge-yellow" style="font-size:10px">Pendente</span>'}</td>
     <td><span class="badge ${priorCor[i.prioridade]||'badge-gray'}" style="font-size:10px">${i.prioridade||'normal'}</span></td>
     <td style="min-width:160px;max-width:250px">
-      <div style="font-weight:600;font-size:12px">${i.descricao||'—'}</div>
-      ${i.observacao?`<div style="font-size:10px;color:var(--gray);margin-top:1px">📝 ${i.observacao}</div>`:''}
+      <div style="font-weight:600;font-size:12px">${_stEsc(i.descricao||'—')}</div>
+      ${i.observacao?`<div style="font-size:10px;color:var(--gray);margin-top:1px">📝 ${_stEsc(i.observacao)}</div>`:''}
     </td>
     <td style="font-size:12px">${i.categoria||'—'}</td>
     <td style="font-size:12px">${i.quantidade||0} ${i.unidade||''}</td>
@@ -9853,7 +9853,7 @@ function verificarLembretes(){
       <div class="lembrete-item" style="border-left-color:${i.prioridade==='urgente'?'#c62828':'#e65100'};background:${i.prioridade==='urgente'?'#ffebee':'#fff3e0'}">
         <span style="font-size:18px">${i.prioridade==='urgente'?'🔴':'🟡'}</span>
         <div>
-          <div class="lembrete-item-desc">${i.descricao||'—'}</div>
+          <div class="lembrete-item-desc">${_stEsc(i.descricao||'—')}</div>
           <div class="lembrete-item-meta">
             ${i.categoria?i.categoria+' · ':''}
             ${i.prioridade?i.prioridade.toUpperCase()+' · ':''}
@@ -10341,7 +10341,7 @@ function renderOrdens(){
       // Mantém o cabeçalho com a barra para o usuário conseguir limpar/ajustar a busca.
       return `<div style="margin-bottom:20px;background:#fff;border:1px solid #e0e0e0;border-radius:12px;overflow:hidden">
         <div style="background:#f5f5f5;padding:10px 14px;font-weight:700;font-size:13px;color:#37474f;border-bottom:1px solid #e0e0e0;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-          <span>📋 ${pdvLabel}</span>
+          <span>📋 ${_stEsc(pdvLabel)}</span>
           <span style="display:flex;align-items:center;gap:10px;flex:1;justify-content:flex-end;min-width:220px">
             <input type="search" id="buscaOrdemPdv_${pdvId}" value="${termoLocal.replace(/"/g,'&quot;')}"
               oninput="filtrarOrdemPorPdv('${pdvId}',this.value)" placeholder="🔍 Buscar neste PDV..."
@@ -10423,7 +10423,7 @@ function renderOrdens(){
         <td onclick="abrirAcoesOrdemPorScan('${o.id}',true)" title="Abrir resumo da ordem" style="padding:8px 10px;font-size:13px;font-weight:700;color:#1f6b4f;white-space:nowrap;cursor:pointer;text-decoration:underline;text-decoration-color:#a5d6a7;text-underline-offset:3px">${o.desenho||'—'}</td>
         <td style="padding:8px 10px;font-size:12px;color:#37474f;max-width:200px">
           <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;align-items:center;gap:6px">
-            ${o.descricao||'—'}
+            ${_stEsc(o.descricao||'—')}
           </div>
           ${o.material?`<div style="font-size:10px;color:#9e9e9e">${o.material}</div>`:''}
           ${_origemChipHtml(o)}
@@ -10451,7 +10451,7 @@ function renderOrdens(){
           <div style="min-width:0;flex:1">
             <div style="font-weight:700;font-size:13px;color:#263238;display:flex;align-items:center;gap:6px">${_badgeIdadeOrdem(o)}<span>Nº ${o.numero}${o.dt_abertura?` <span style="font-weight:400;font-size:10px;color:#90a4ae">📅 ${o.dt_abertura.split('T')[0].split('-').reverse().join('/')}</span>`:''}</span></div>
             <div style="font-weight:600;font-size:13px;color:#37474f;margin-top:4px;overflow-wrap:anywhere;display:flex;align-items:center;flex-wrap:wrap;gap:6px">
-              ${o.descricao||'—'}
+              ${_stEsc(o.descricao||'—')}
             </div>
             ${_origemChipHtml(o)}
             ${o.desenho||o.material?`<div style="font-size:11px;color:#9e9e9e;margin-top:2px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
@@ -10484,7 +10484,7 @@ function renderOrdens(){
 
     return `<div class="ord-wrap" style="margin-bottom:20px;background:#fff;border:1px solid #e1e9e4;border-radius:16px;box-shadow:0 1px 3px rgba(20,50,35,.06)">
       <div style="background:#f5f5f5;padding:10px 14px;font-weight:700;font-size:13px;color:#37474f;border-bottom:1px solid #e0e0e0;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-        <span>📋 ${pdvLabel}${pdv&&nomeEquipamentoPDV(pdv)?' · '+nomeEquipamentoPDV(pdv):''}</span>
+        <span>📋 ${_stEsc(pdvLabel)}${pdv&&nomeEquipamentoPDV(pdv)?' · '+_stEsc(nomeEquipamentoPDV(pdv)):''}</span>
         <span style="display:flex;align-items:center;gap:10px;flex:1;justify-content:flex-end;min-width:220px">
           <input type="search" id="buscaOrdemPdv_${pdvId}" value="${(buscaOrdemPorPdv[pdvId]||'').replace(/"/g,'&quot;')}"
             oninput="filtrarOrdemPorPdv('${pdvId}',this.value)"
@@ -10573,8 +10573,8 @@ function renderOrdens(){
           <span style="font-size:11px;color:#9e9e9e;font-weight:700;text-transform:uppercase">${pdv?rotuloPDV(pdv):'Sem PDV'}</span>
           ${minDias!==null?`<span title="Ordem mais recente: ${minDias} dia(s)" style="margin-left:auto;display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 4px;border-radius:6px;background:${corMin};color:#fff;font-size:10px;font-weight:700">${minDias}</span>`:''}
         </div>
-        <div style="font-size:14px;font-weight:700;color:#37474f;margin-bottom:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${(pdv?.cliente||'').replace(/"/g,'&quot;')}">${pdv?.cliente||'Sem PDV — histórico'}</div>
-        <div style="font-size:12px;color:#78909c;margin-bottom:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${(pdv?.equipamento||'').replace(/"/g,'&quot;')}">${pdv?.equipamento||''}</div>
+        <div style="font-size:14px;font-weight:700;color:#37474f;margin-bottom:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${(pdv?.cliente||'').replace(/"/g,'&quot;')}">${_stEsc(pdv?.cliente||'Sem PDV — histórico')}</div>
+        <div style="font-size:12px;color:#78909c;margin-bottom:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${(pdv?.equipamento||'').replace(/"/g,'&quot;')}">${_stEsc(pdv?.equipamento||'')}</div>
         <div style="display:flex;justify-content:space-between;align-items:center">
           <span style="font-size:12px;color:#546e7a">${ordensGrupoTodas.length} ${ordensGrupoTodas.length!==1?'ordens':'ordem'}</span>
           ${pendentes?`<span style="font-size:11px;color:#ef6c00;font-weight:700">${pendentes} em aberto</span>`:`<span style="font-size:11px;color:#2e7d32;font-weight:700">✓ tudo concluído</span>`}
@@ -10737,8 +10737,8 @@ function abrirIniciarOp(ordemId, operacao){
   const pdv=pdvs.find(p=>p.id===o?.pdv_id);
   document.getElementById('modalIniciarOpTitulo').textContent='▶ '+operacao;
   document.getElementById('iniciarOpInfo').innerHTML=`
-    <b>Ordem Nº ${o?.numero}</b> — ${o?.descricao||'—'}<br>
-    <span style="color:var(--gray);font-size:12px">PDV: ${pdv?.numero||'—'} ${pdv?.cliente||''} · Desenho: ${o?.desenho||'—'}</span>`;
+    <b>Ordem Nº ${o?.numero}</b> — ${_stEsc(o?.descricao||'—')}<br>
+    <span style="color:var(--gray);font-size:12px">PDV: ${pdv?.numero||'—'} ${_stEsc(pdv?.cliente||'')} · Desenho: ${_stEsc(o?.desenho||'—')}</span>`;
   // Se tem operador(es) cadastrado(s) pra essa máquina, mostra uma lista pra
   // escolher (some sozinho se só tiver um). Senão, cai pro campo de texto livre.
   const disponiveis=operadoresMaquina.filter(op=>op.maquina===operacao);
@@ -10780,7 +10780,7 @@ function abrirFinalizarOp(tempoId){
   const o=ordens.find(x=>x.id===t?.ordem_id);
   document.getElementById('modalFinalizarOpTitulo').textContent='⏹ Finalizar: '+(t?.operacao||'');
   document.getElementById('finalizarOpInfo').innerHTML=`
-    <b>Ordem Nº ${o?.numero}</b> — ${o?.descricao||'—'}<br>
+    <b>Ordem Nº ${o?.numero}</b> — ${_stEsc(o?.descricao||'—')}<br>
     <span style="color:var(--gray);font-size:12px">Operador: <b>${t?.operador||'—'}</b> · Operação: <b>${t?.operacao||'—'}</b></span>`;
   // Preenche com horários úteis padrão de hoje
   const hoje=new Date();
@@ -13008,8 +13008,8 @@ function renderDesenhosRecebidos(){
           <span style="font-size:11px;color:#9e9e9e;font-weight:700;text-transform:uppercase">${pdv?rotuloPDV(pdv):'PDV —'}</span>
           ${d.concluido_manual?`<span style="margin-left:auto;font-size:10px;background:#f3e5f5;color:#6a1b9a;padding:2px 7px;border-radius:8px;font-weight:700">✅ Concluído</span>`:''}
         </div>
-        <div style="font-size:14px;font-weight:700;color:#37474f;margin-bottom:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${(pdv?.cliente||'').replace(/"/g,'&quot;')}">${pdv?.cliente||'—'}</div>
-        <div style="font-size:12px;color:#78909c;margin-bottom:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${(d.nome_equipamento||'').replace(/"/g,'&quot;')}">${d.nome_equipamento||'Sem nome'}</div>
+        <div style="font-size:14px;font-weight:700;color:#37474f;margin-bottom:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${(pdv?.cliente||'').replace(/"/g,'&quot;')}">${_stEsc(pdv?.cliente||'—')}</div>
+        <div style="font-size:12px;color:#78909c;margin-bottom:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${(d.nome_equipamento||'').replace(/"/g,'&quot;')}">${_stEsc(d.nome_equipamento||'Sem nome')}</div>
         ${totalD>0?`
         <div style="background:#eceff1;border-radius:8px;height:8px;overflow:hidden">
           <div style="background:${corBarraD};height:100%;width:${pctD}%;border-radius:8px;transition:width .4s"></div>
@@ -13654,7 +13654,7 @@ function abrirLixeiraOrdens(){
       const pdv = pdvs.find(p=>p.id===o.pdv_id);
       return `<div style="display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid #f0f0f0;border-radius:8px;margin-bottom:8px">
         <div style="flex:1">
-          <div style="font-weight:700;font-size:13px">Nº ${o.numero} — ${o.descricao||'—'}</div>
+          <div style="font-weight:700;font-size:13px">Nº ${o.numero} — ${_stEsc(o.descricao||'—')}</div>
           <div style="font-size:11px;color:#9e9e9e">${pdv?rotuloPDV(pdv,true):''} · Excluída em ${dtExc.toLocaleDateString('pt-BR')} · ${diasRestantes>0?diasRestantes+' dia(s) restante(s)':'será removida em breve'}</div>
         </div>
         <button class="btn btn-sm primary" onclick="restaurarOrdem('${o.id}')" title="Restaurar">↩️ Restaurar</button>
@@ -13892,7 +13892,7 @@ function _abrirAlertaDesenhoDuplicado(desenho, duplicadas){
     const pdv=(pdvs||[]).find(p=>p.id===o.pdv_id);
     const pdvTexto=pdv?rotuloPDV(pdv,true):'sem PDV definido';
     return `<div style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;font-size:12px">
-      <b>Nº ${o.numero}</b> — ${o.descricao||'—'}<br>
+      <b>Nº ${o.numero}</b> — ${_stEsc(o.descricao||'—')}<br>
       <span style="color:var(--gray)">${pdvTexto}${o.status?' · status: '+o.status:''}${o.terceirizado_nome?' · terceirizado com '+o.terceirizado_nome:''}</span>
     </div>`;
   }).join('');
@@ -13915,7 +13915,7 @@ function _alertaDupModo(modo){
 // Bloqueio: já existe OP aberta da mesma peça no mesmo PDV — não deixa criar outra.
 function _abrirBloqueioDuplicada(abertas, vincular){
   const o1=abertas[0];
-  const linhas=abertas.map(o=>`<div style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;font-size:12px"><b>Nº ${o.numero}</b> — ${o.descricao||'—'}<br><span style="color:var(--gray)">${o.desenho?'Desenho '+o.desenho+' · ':''}Qtd ${o.quantidade||1}${o.status?' · '+o.status:''}${o.terceirizado_nome?' · terceirizado com '+o.terceirizado_nome:''}</span></div>`).join('');
+  const linhas=abertas.map(o=>`<div style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;font-size:12px"><b>Nº ${o.numero}</b> — ${_stEsc(o.descricao||'—')}<br><span style="color:var(--gray)">${o.desenho?'Desenho '+o.desenho+' · ':''}Qtd ${o.quantidade||1}${o.status?' · '+o.status:''}${o.terceirizado_nome?' · terceirizado com '+o.terceirizado_nome:''}</span></div>`).join('');
   const el=document.getElementById('alertaDesenhoDuplicadoConteudo');
   if(el) el.innerHTML=`<p style="margin-bottom:10px;font-size:13px">Esta peça já tem ${abertas.length>1?'ordens abertas':'uma ordem aberta'} neste PDV:</p>${linhas}
     <p style="margin-top:10px;font-size:12px;color:var(--gray)">Não é possível criar uma segunda ordem para a mesma peça no mesmo PDV. Se precisar de mais peças, aumente a quantidade da ordem existente.</p>`;
@@ -14048,7 +14048,7 @@ function renderGestaoImpressao(){
               ${statusLabel}
               ${o.peso?'<span style="font-size:10px;color:#546e7a">⚖️ '+Number(o.peso).toLocaleString('pt-BR',{maximumFractionDigits:3})+' kg</span>':''}
             </div>
-            <div style="font-size:12px;color:#263238;margin-top:2px">${o.descricao||'—'}</div>
+            <div style="font-size:12px;color:#263238;margin-top:2px">${_stEsc(o.descricao||'—')}</div>
             <div style="font-size:10px;color:#9e9e9e;margin-top:1px">${[o.desenho,o.material,o.quantidade?o.quantidade+' un':''].filter(Boolean).join(' · ')}</div>
           </div>
           ${o.foto_produto?'<span title="Tem foto" style="font-size:14px">📷</span>':''}
@@ -14206,7 +14206,7 @@ function imprimirOrdensSelecionadas(){
   </tr>
   <tr>
     <td style="background:#eee;font-weight:700;text-align:center;font-size:9px;border:1px solid #000">CLIENTE</td>
-    <td colspan="4" style="text-align:center;font-size:11px;font-weight:600;border:1px solid #000">${pdv?.cliente||''}</td>
+    <td colspan="4" style="text-align:center;font-size:11px;font-weight:600;border:1px solid #000">${_stEsc(pdv?.cliente||'')}</td>
   </tr>
   <tr style="background:#d9d9d9;font-weight:700;text-align:center;font-size:9px">
     <td style="border:1px solid #000;padding:3px">DESENHO</td>
@@ -14217,7 +14217,7 @@ function imprimirOrdensSelecionadas(){
   </tr>
   <tr style="text-align:center;font-size:11px;height:26px">
     <td style="border:1px solid #000;padding:3px;font-weight:700">${o.desenho||''}</td>
-    <td colspan="2" style="border:1px solid #000;padding:3px;font-weight:700">${o.descricao||''}</td>
+    <td colspan="2" style="border:1px solid #000;padding:3px;font-weight:700">${_stEsc(o.descricao||'')}</td>
     <td style="border:1px solid #000;padding:3px">${o.material||''}</td>
     <td style="border:1px solid #000;padding:3px;font-size:16px;font-weight:700">${o.quantidade||''}</td>
     <td style="border:1px solid #000;padding:3px;font-weight:700">${o.peso?Number(o.peso).toLocaleString('pt-BR',{minimumFractionDigits:3,maximumFractionDigits:3})+' kg':''}</td>
@@ -14571,7 +14571,7 @@ function imprimirOrdem(id){
   </tr>
   <tr>
     <td class="lbl" style="padding:2px">CLIENTE</td>
-    <td colspan="4" style="text-align:center;font-size:10px;font-weight:600;padding:2px">${pdv?.cliente||''}</td>
+    <td colspan="4" style="text-align:center;font-size:10px;font-weight:600;padding:2px">${_stEsc(pdv?.cliente||'')}</td>
   </tr>
   <tr style="background:#d9d9d9;font-weight:700;text-align:center;font-size:9px">
     <td style="border:1px solid #000;padding:2px">DESENHO</td>
@@ -14581,7 +14581,7 @@ function imprimirOrdem(id){
   </tr>
   <tr style="text-align:center;font-size:11px;height:22px">
     <td style="border:1px solid #000;padding:2px;font-weight:700">${o.desenho||''}</td>
-    <td colspan="2" style="border:1px solid #000;padding:2px;font-weight:700">${o.descricao||''}</td>
+    <td colspan="2" style="border:1px solid #000;padding:2px;font-weight:700">${_stEsc(o.descricao||'')}</td>
     <td style="border:1px solid #000;padding:2px">${o.material||''}</td>
     <td colspan="2" style="border:1px solid #000;padding:2px;font-size:16px;font-weight:700">${o.quantidade||''}</td>
   </tr>
@@ -14756,8 +14756,8 @@ function renderProjetos(){
       <div class="kanban-pdv-header" onclick="toggleGrupoPDV('kpjt_${pdv.id}')">
         <div style="display:flex;align-items:center;gap:10px;flex:1">
           <span style="font-size:15px;font-weight:700;color:#fff">📦 ${pdv.numero}</span>
-          ${pdv.cliente?`<span style="font-size:13px;color:rgba(255,255,255,0.85)">${pdv.cliente}</span>`:''}
-          ${pdv.equipamento?`<span style="font-size:11px;color:rgba(255,255,255,0.65)">${pdv.equipamento}</span>`:''}
+          ${pdv.cliente?`<span style="font-size:13px;color:rgba(255,255,255,0.85)">${_stEsc(pdv.cliente)}</span>`:''}
+          ${pdv.equipamento?`<span style="font-size:11px;color:rgba(255,255,255,0.65)">${_stEsc(pdv.equipamento)}</span>`:''}
         </div>
         <div style="display:flex;align-items:center;gap:6px">
           ${emDesenho?`<span class="badge" style="background:#a5d6a7;color:#1b5e20;font-size:11px">✏️ ${emDesenho} em desenho</span>`:''}
@@ -15019,7 +15019,7 @@ function abrirIniciarTrabalho(pecaId){
   const pdv=pdvs.find(p=>p.id===peca?.pdv_id);
   document.getElementById('iniciarPecaInfo').innerHTML=`
     <b>${peca?.nome||'—'}</b>${peca?.numero_desenho?' — Nº '+peca.numero_desenho:''}<br>
-    <span style="color:var(--gray)">📁 ${setor?.nome||'—'} · 📦 ${pdv?.numero||''} ${pdv?.cliente||''}</span>`;
+    <span style="color:var(--gray)">📁 ${_stEsc(setor?.nome||'—')} · 📦 ${pdv?.numero||''} ${_stEsc(pdv?.cliente||'')}</span>`;
   document.getElementById('trab_obs').value='';
   document.getElementById('modalIniciarTitulo').textContent=peca?.status==='pausado'?'Retomar Trabalho':'Iniciar Trabalho';
   abrirModal('modalIniciarTrabalho');
@@ -15069,7 +15069,7 @@ function abrirFinalizarTrabalho(pecaId){
   document.getElementById('finalizarPecaInfo').innerHTML=`
     <b>Peça:</b> ${peca?.nome||'—'}${peca?.numero_desenho?' — Nº <b>'+peca.numero_desenho+'</b>':''} &nbsp;·&nbsp;
     <b>Setor:</b> ${setor?.nome||'—'} &nbsp;·&nbsp;
-    <b>PDV:</b> ${pdv?.numero||''} ${pdv?.cliente||''}`;
+    <b>PDV:</b> ${pdv?.numero||''} ${_stEsc(pdv?.cliente||'')}`;
   document.getElementById('stepPreenchimento').style.display='block';
   document.getElementById('stepRevisao').style.display='none';
   document.getElementById('acoesPasso1').style.display='flex';
@@ -19679,7 +19679,7 @@ function filtrarClientesFiscal(){
     <div onclick="selecionarClienteFiscal('${c.id}')"
       style="padding:8px 12px;cursor:pointer;border-bottom:1px solid #f5f5f5"
       onmouseover="this.style.background='#f5f7f5'" onmouseout="this.style.background='#fff'">
-      <div style="font-weight:600;font-size:13px">${c.nome}</div>
+      <div style="font-weight:600;font-size:13px">${_stEsc(c.nome)}</div>
       <div style="font-size:11px;color:var(--gray)">${c.cnpj_cpf||''} · ${c.cidade||''} ${c.uf||''}</div>
     </div>`).join('');
 }
@@ -19779,7 +19779,7 @@ function renderClientesFiscal(){
       <th></th>
     </tr></thead>
     <tbody>${lista.map(c=>`<tr style="border-bottom:1px solid #f0f4f0">
-      <td style="padding:8px 12px;font-weight:600">${c.nome}</td>
+      <td style="padding:8px 12px;font-weight:600">${_stEsc(c.nome)}</td>
       <td style="padding:8px 12px;font-family:monospace">${c.cnpj_cpf||'—'}</td>
       <td style="padding:8px 12px">${c.cidade||'—'}</td>
       <td style="padding:8px 12px">${c.uf||'—'}</td>
@@ -21078,7 +21078,7 @@ function renderPedidosVenda(){
   tbody.innerHTML=lista.map(p=>`<tr>
     <td onclick="imprimirPV('${p.id}')" title="Abrir pedido de venda" style="padding:7px 10px;font-weight:700;color:#2e7d32;cursor:pointer;text-decoration:underline;text-decoration-color:#a5d6a7;text-underline-offset:3px">Nº ${p.numero||'—'}</td>
     <td style="padding:7px 10px;font-size:12px">${p.data_inclusao?new Date(p.data_inclusao).toLocaleDateString('pt-BR'):'—'}</td>
-    <td style="padding:7px 10px;font-weight:600">${p.cliente_nome||'—'}</td>
+    <td style="padding:7px 10px;font-weight:600">${_stEsc(p.cliente_nome||'—')}</td>
     <td style="padding:7px 10px;font-size:12px">${p.departamento||'—'}</td>
     <td style="padding:7px 10px;font-size:12px">${p.vendedor||'—'}</td>
     <td style="padding:7px 10px;font-size:12px">${Array.isArray(p.parcelas)?p.parcelas.length+'x':'—'}</td>
@@ -21475,7 +21475,7 @@ function abrirConsultaItemPorScan(itemId){
   modal.innerHTML=`
     <div class="modal" style="width:420px;max-width:94vw">
       <div class="modal-header">
-        <h3 style="margin:0;font-size:15px">📦 ${it.codigo?('['+it.codigo+'] '):''}${it.descricao||''}</h3>
+        <h3 style="margin:0;font-size:15px">📦 ${it.codigo?('['+it.codigo+'] '):''}${_stEsc(it.descricao||'')}</h3>
         <button class="modal-header-btn" onclick="document.getElementById('modalConsultaItem').remove();_destravarScrollFundo()">✕</button>
       </div>
       <div style="padding:16px 20px 20px;display:flex;flex-direction:column;gap:14px">
@@ -21589,7 +21589,7 @@ async function abrirAcoesOrdemPorScan(ordemId, consulta){
   if(concluida){
     statusHtml=`<div style="display:flex;align-items:center;gap:8px;background:#e8f5e9;color:#2e7d32;padding:10px 12px;border-radius:10px;font-weight:700;font-size:13px">✅ Ordem concluída</div>`;
   } else if(terceirizada){
-    statusHtml=`<div style="display:flex;align-items:center;gap:8px;background:#fff3e0;color:#ef6c00;padding:10px 12px;border-radius:10px;font-weight:700;font-size:13px">🚚 Com o terceirizado ${o.terceirizado_nome||'—'}${o.terceirizado_data?' desde '+new Date(o.terceirizado_data+'T12:00').toLocaleDateString('pt-BR'):''}</div>`;
+    statusHtml=`<div style="display:flex;align-items:center;gap:8px;background:#fff3e0;color:#ef6c00;padding:10px 12px;border-radius:10px;font-weight:700;font-size:13px">🚚 Com o terceirizado ${_stEsc(o.terceirizado_nome||'—')}${o.terceirizado_data?' desde '+new Date(o.terceirizado_data+'T12:00').toLocaleDateString('pt-BR'):''}</div>`;
   } else if(tempoAtivo){
     statusHtml=`<div style="display:flex;align-items:center;gap:8px;background:#e3f2fd;color:#1565c0;padding:10px 12px;border-radius:10px;font-weight:700;font-size:13px">▶ Em andamento em ${tempoAtivo.operacao}${tempoAtivo.retrabalho?' (retrabalho)':''}${tempoAtivo.operador?' — '+tempoAtivo.operador:''}</div>`;
   } else {
@@ -21605,7 +21605,7 @@ async function abrirAcoesOrdemPorScan(ordemId, consulta){
       ${_passTerc.map(x=>`
         <div style="padding:8px 10px;border-bottom:1px solid #fff3e0;font-size:12px;background:${x.emAndamento?'#fff8ef':'#fff'}">
           <div style="display:flex;justify-content:space-between;gap:8px;align-items:center">
-            <div style="font-weight:700;color:#37474f">🚚 ${x.nome||'—'}${x.qtd?` <span style="font-weight:600;color:var(--gray)">(${x.qtd} un)</span>`:''}</div>
+            <div style="font-weight:700;color:#37474f">🚚 ${_stEsc(x.nome||'—')}${x.qtd?` <span style="font-weight:600;color:var(--gray)">(${x.qtd} un)</span>`:''}</div>
             <span style="font-size:10px;font-weight:700;padding:2px 8px;border-radius:10px;white-space:nowrap;${x.emAndamento?'background:#ffe0b2;color:#e65100':'background:#e8f5e9;color:#2e7d32'}">${x.emAndamento?'Com o terceirizado':'Devolvido'}</span>
           </div>
           <div style="color:var(--gray);font-size:11px;margin-top:2px">Enviado ${_bd(x.envio)} → ${x.emAndamento?'em andamento':'retornou '+_bd(x.retorno)}${x.dias!=null?' · <b>'+x.dias+' dia'+(x.dias===1?'':'s')+'</b>':''}${x.prazo?' · prazo '+x.prazo+' d'+(x.emAndamento&&x.dias>x.prazo?' <b style="color:#c62828">(atrasado)</b>':''):''}</div>
@@ -21692,9 +21692,9 @@ async function abrirAcoesOrdemPorScan(ordemId, consulta){
               <div class="os-h">Identificação</div>
               <div style="font-size:12px;color:var(--gray)">PDV</div>
               <div style="font-size:14px;font-weight:600">${pdv?rotuloPDV(pdv,true):'—'}</div>
-              <div style="font-size:12px;color:var(--gray);margin-bottom:12px">${pdv?.equipamento||''}</div>
+              <div style="font-size:12px;color:var(--gray);margin-bottom:12px">${_stEsc(pdv?.equipamento||'')}</div>
               <div style="font-size:12px;color:var(--gray)">Peça</div>
-              <div style="font-size:16px;font-weight:700;margin-bottom:2px">${o.descricao||'—'}</div>
+              <div style="font-size:16px;font-weight:700;margin-bottom:2px">${_stEsc(o.descricao||'—')}</div>
               <div style="font-size:12px;color:var(--gray);margin-bottom:10px">${[o.desenho?'Desenho '+o.desenho:null,o.material,o.quantidade?'Qtd '+o.quantidade:null].filter(Boolean).join(' · ')||'—'}</div>
               <button class="btn" style="width:100%;margin-bottom:8px;background:#e8f5e9;color:#2e7d32;border-color:#a5d6a7;font-weight:700" onclick="imprimirFichaProduto('${o.id}')">📋 Visualizar ficha de produto</button>
               ${o.tem_foto_desenho
@@ -22101,7 +22101,7 @@ function imprimirPV(id){
     <div class="secao-titulo">Informações do Cliente</div>
     <div class="info-cliente">
       <div class="col">
-        <div class="razao">${p.cliente_nome||'—'}</div>
+        <div class="razao">${_stEsc(p.cliente_nome||'—')}</div>
         ${linhaCliente('Contato',p.cliente_contato)}
         ${linhaCliente('CNPJ/CPF',p.cliente_cnpj)}
         ${linhaCliente('Inscrição Estadual',p.cliente_ie)}
@@ -22122,7 +22122,7 @@ function imprimirPV(id){
       </tr></thead>
       <tbody>${itArr.length?itArr.map(it=>`<tr>
           <td>${it.codigo||'—'}</td>
-          <td>${(it.descricao||'—')}</td>
+          <td>${_stEsc(it.descricao||'—')}</td>
           <td class="center">${it.ncm||'—'}</td>
           <td class="center">${fmtQtd(it.qtd)} ${it.und||''}</td>
           <td class="num">${fmt(it.valor_unit)}</td>
@@ -22176,7 +22176,7 @@ function renderClientes(){
   if(b) lista=lista.filter(c=>(c.nome+c.cnpj_cpf+c.cidade+'').toLowerCase().includes(b));
   if(!lista.length){tbody.innerHTML=`<tr><td colspan="7" style="text-align:center;padding:24px;color:#bdbdbd">Nenhum cliente</td></tr>`;return;}
   tbody.innerHTML=lista.map(c=>`<tr>
-    <td style="padding:7px 10px;font-weight:600">${c.nome||'—'}</td>
+    <td style="padding:7px 10px;font-weight:600">${_stEsc(c.nome||'—')}</td>
     <td style="padding:7px 10px;font-family:monospace;font-size:12px">${c.cnpj_cpf||'—'}</td>
     <td style="padding:7px 10px;font-size:12px">${[c.cidade,c.uf].filter(Boolean).join(' / ')||'—'}</td>
     <td style="padding:7px 10px;font-size:12px">${c.telefone||'—'}</td>
@@ -22524,7 +22524,7 @@ function abrirSelecionarClientePV(){
     ...clientesFiscal.map(c=>({nome:c.nome,cnpj:c.cnpj_cpf,end:c.endereco,cidade:c.cidade,ie:c.ie,email:c.email}))];
   document.getElementById('buscaClientePVModal').value='';
   div.innerHTML=todos.map((c,i)=>`<div onclick="selecionarClientePVModal(${i})" style="padding:10px 12px;cursor:pointer;border-bottom:1px solid #f0f4f0" onmouseover="this.style.background='#f9fbf9'" onmouseout="this.style.background=''">
-    <div style="font-weight:600;font-size:13px">${c.nome}</div>
+    <div style="font-weight:600;font-size:13px">${_stEsc(c.nome)}</div>
     <div style="font-size:11px;color:#546e7a">${c.cnpj||''}${c.cidade?' · '+c.cidade:''}</div>
   </div>`).join('');
   window._pvClienteList=todos;
@@ -22555,7 +22555,7 @@ function filtrarClientesPVModal(){
   if(!div||!window._pvClienteList)return;
   const lista=window._pvClienteList.filter(c=>(c.nome+c.cnpj+'').toLowerCase().includes(b));
   div.innerHTML=lista.map((c,i)=>`<div onclick="selecionarClientePVModal(${window._pvClienteList.indexOf(c)})" style="padding:10px 12px;cursor:pointer;border-bottom:1px solid #f0f4f0" onmouseover="this.style.background='#f9fbf9'" onmouseout="this.style.background=''">
-    <div style="font-weight:600;font-size:13px">${c.nome}</div>
+    <div style="font-weight:600;font-size:13px">${_stEsc(c.nome)}</div>
     <div style="font-size:11px;color:#546e7a">${c.cnpj||''}${c.cidade?' · '+c.cidade:''}</div>
   </div>`).join('');
 }
@@ -22576,7 +22576,7 @@ function abrirRelatoriosGrupo(pdvId){
     ordenConcluidas.map(o=>`
       <div style="border:1px solid var(--border);border-radius:10px;margin-bottom:12px;overflow:hidden">
         <div style="background:#f5f7f5;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;cursor:pointer" onclick="toggleSetor('relord_${o.id}')">
-          <span style="font-weight:700">Ordem Nº ${o.numero} — ${o.descricao||'—'}</span>
+          <span style="font-weight:700">Ordem Nº ${o.numero} — ${_stEsc(o.descricao||'—')}</span>
           <div style="display:flex;gap:8px;align-items:center">
             <span style="font-size:12px;color:var(--gray)">${o.desenho||''}</span>
             <button class="btn btn-sm primary" onclick="event.stopPropagation();abrirRelatorioOrdem('${o.id}')">📊 Relatório</button>
@@ -23053,7 +23053,7 @@ function renderReqItens(){
     const saldoColor=it.saldo_atual<=0?'color:#c62828;font-weight:700':'color:#2e7d32';
     return `<tr style="border-bottom:1px solid #f0f4f0">
       <td style="padding:4px 6px">${_reqSelectDestinoHtml(i,it.destino)}</td>
-      <td style="padding:7px 10px;font-weight:600;font-size:12px">${it.descricao}<div style="margin-top:4px"><span style="display:inline-block;padding:2px 7px;border-radius:10px;background:${it.barracao==='Barracão 2'?'#f3e5f5':'#e3f2fd'};color:${it.barracao==='Barracão 2'?'#7b1fa2':'#1565c0'};font-size:10px;font-weight:700">${it.barracao||'Barracão não definido'}</span></div></td>
+      <td style="padding:7px 10px;font-weight:600;font-size:12px">${_stEsc(it.descricao)}<div style="margin-top:4px"><span style="display:inline-block;padding:2px 7px;border-radius:10px;background:${it.barracao==='Barracão 2'?'#f3e5f5':'#e3f2fd'};color:${it.barracao==='Barracão 2'?'#7b1fa2':'#1565c0'};font-size:10px;font-weight:700">${_stEsc(it.barracao||'Barracão não definido')}</span></div></td>
       <td style="padding:7px 10px;font-size:12px;color:var(--green)">${it.material||'—'}</td>
       <td style="padding:7px 10px;font-size:12px;${saldoColor}">${(it.saldo_atual||0).toLocaleString('pt-BR',{maximumFractionDigits:3})} ${it.unidade}</td>
       <td style="padding:4px 6px">${(()=>{const isInt=['UN','PC','PÇ','PCS','UNID','CX','CJ','CONJ','PAR','ROLO','FOLHA','PECA','PEÇA'].includes((it.unidade||'').toUpperCase());return `<input type="number" value="${it.qtd||1}" min="${isInt?1:0.001}" step="${isInt?1:0.001}" onchange="reqItensLocal[${i}].qtd=${isInt?'parseInt':'parseFloat'}(this.value)||0;this.value=reqItensLocal[${i}].qtd" style="padding:5px 8px;border:1px solid #ce93d8;border-radius:6px;font-size:13px;width:75px;font-weight:600">`;})()}</td>
@@ -23188,11 +23188,11 @@ function verRequisicao(id){
       <div><b>PDV:</b> ${r.pdv_nome||'—'}</div>
       <div><b>Solicitante:</b> ${r.solicitante||'—'}</div>
       <div><b>Status:</b> ${r.status||'—'}</div>
-      ${r.observacao?`<div style="grid-column:1/-1"><b>Observação:</b> ${r.observacao}</div>`:''}
+      ${r.observacao?`<div style="grid-column:1/-1"><b>Observação:</b> ${_stEsc(r.observacao)}</div>`:''}
     </div>
     <table style="width:100%;border-collapse:collapse">
       <thead><tr style="background:#4a148c;color:#fff"><th style="padding:6px 8px;text-align:left;font-size:11px">Item</th><th style="padding:6px 8px;font-size:11px">Material</th><th style="padding:6px 8px;font-size:11px">Qtd</th><th style="padding:6px 8px;font-size:11px">Und</th></tr></thead>
-      <tbody>${itArr.map((it,i)=>`<tr style="${i%2===0?'background:#fafafa':''}"><td style="padding:6px 8px;font-size:11px">${it.descricao||'—'}</td><td style="padding:6px 8px;font-size:11px">${it.material||'—'}</td><td style="padding:6px 8px;font-size:11px;font-weight:700">${it.qtd||0}</td><td style="padding:6px 8px;font-size:11px">${it.unidade||'—'}</td></tr>`).join('')}</tbody>
+      <tbody>${itArr.map((it,i)=>`<tr style="${i%2===0?'background:#fafafa':''}"><td style="padding:6px 8px;font-size:11px">${_stEsc(it.descricao||'—')}</td><td style="padding:6px 8px;font-size:11px">${_stEsc(it.material||'—')}</td><td style="padding:6px 8px;font-size:11px;font-weight:700">${it.qtd||0}</td><td style="padding:6px 8px;font-size:11px">${it.unidade||'—'}</td></tr>`).join('')}</tbody>
     </table>
     <div style="margin-top:40px;display:flex;justify-content:space-between">
       <div style="text-align:center;border-top:1px solid #000;padding-top:4px;width:200px">Solicitante</div>
@@ -23231,16 +23231,16 @@ async function aprovarRequisicao(id){
   document.getElementById('aprovarReqInfo').innerHTML=`
     <div style="background:#f3e5f5;border-radius:10px;padding:14px 16px;margin-bottom:12px">
       <div style="font-size:15px;font-weight:700;color:#4a148c;margin-bottom:8px">📋 Requisição Nº ${r.numero}</div>
-      ${pdvLabel?`<div style="font-size:12px;color:#546e7a;margin-bottom:4px"><b>PDV / Destino:</b> <span style="color:#1565c0;font-weight:600">${pdvLabel}</span></div>`:''}
+      ${pdvLabel?`<div style="font-size:12px;color:#546e7a;margin-bottom:4px"><b>PDV / Destino:</b> <span style="color:#1565c0;font-weight:600">${_stEsc(pdvLabel)}</span></div>`:''}
       ${r.departamento&&r.departamento!=='PDV'?`<div style="font-size:12px;color:#546e7a;margin-bottom:4px"><b>Departamento:</b> ${r.departamento}</div>`:''}
       <div style="font-size:12px;color:#546e7a;margin-bottom:4px"><b>Solicitante:</b> ${r.solicitante||'—'}</div>
       <div style="font-size:12px;color:#546e7a;margin-bottom:4px"><b>Data:</b> ${r.data?new Date(r.data+'T12:00').toLocaleDateString('pt-BR'):'—'}</div>
-      ${r.observacao?`<div style="font-size:12px;color:#546e7a"><b>Motivo:</b> ${r.observacao}</div>`:''}
+      ${r.observacao?`<div style="font-size:12px;color:#546e7a"><b>Motivo:</b> ${_stEsc(r.observacao)}</div>`:''}
     </div>
     <div style="font-size:13px;font-weight:600;color:#263238;margin-bottom:8px">📦 Materiais a retirar:</div>
     ${(Array.isArray(r.itens)?r.itens:[]).map(it=>`
       <div style="display:flex;justify-content:space-between;padding:6px 10px;border-bottom:1px solid #f0f4f0;font-size:13px">
-        <span><b>${it.descricao||'—'}</b> ${it.material?'— '+it.material:''}</span>
+        <span><b>${_stEsc(it.descricao||'—')}</b> ${it.material?'— '+_stEsc(it.material):''}</span>
         <span style="font-weight:700;color:#4a148c">${it.qtd} ${it.unidade||''}</span>
       </div>`).join('')}`;
   abrirModal('modalAprovarReq');
@@ -23429,7 +23429,7 @@ function renderGruposPorDepto(){
             const statusColors={'Orçamento':'background:#fff9c4;color:#795548','Aprovado':'background:#e8f5e9;color:#2e7d32','Em Produção':'background:#e3f2fd;color:#1565c0','Faturado':'background:#f3e5f5;color:#1565c0','Entregue':'background:#f5f5f5;color:#546e7a','Cancelado':'background:#ffebee;color:#c62828'};
             return `<tr style="border-bottom:1px solid #f5f5f5" onmouseover="this.style.background='#fafafa'" onmouseout="this.style.background=''">
               <td style="padding:8px 12px;font-weight:700;color:${cor}">Nº ${p.numero||'—'}</td>
-              <td style="padding:8px 12px;font-weight:600">${p.cliente_nome||'—'}</td>
+              <td style="padding:8px 12px;font-weight:600">${_stEsc(p.cliente_nome||'—')}</td>
               <td style="padding:8px 12px;color:#546e7a">${p.vendedor||'—'}</td>
               <td style="padding:8px 12px;text-align:center">${parcs.length?parcs.length+'x':'À vista'}</td>
               <td style="padding:8px 12px;text-align:right;font-weight:700;color:${cor}">${fmtVal(p.total||0)}</td>
@@ -23677,7 +23677,7 @@ function abrirCentroCusto(id, tipo){
     document.getElementById('modalCCStats').innerHTML=`
       <div style="padding:14px 16px;text-align:center;border-right:1px solid #e0e0e0">
         <div style="font-size:10px;color:#546e7a;font-weight:700;text-transform:uppercase;margin-bottom:4px">Cliente</div>
-        <div style="font-size:13px;font-weight:700;color:#263238">${p.cliente||'—'}</div>
+        <div style="font-size:13px;font-weight:700;color:#263238">${_stEsc(p.cliente||'—')}</div>
       </div>
       <div style="padding:14px 16px;text-align:center;border-right:1px solid #e0e0e0">
         <div style="font-size:10px;color:#546e7a;font-weight:700;text-transform:uppercase;margin-bottom:4px">Status</div>
@@ -23705,10 +23705,10 @@ function abrirCentroCusto(id, tipo){
     document.getElementById('ccInfoConteudo').innerHTML=`
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:13px">
         <div><b>PDV:</b> ${nrLabel}</div>
-        <div><b>Cliente:</b> ${p.cliente||'—'}</div>
-        <div><b>Equipamento:</b> ${p.equipamento||'—'}</div>
+        <div><b>Cliente:</b> ${_stEsc(p.cliente||'—')}</div>
+        <div><b>Equipamento:</b> ${_stEsc(p.equipamento||'—')}</div>
         <div><b>Status:</b> ${p.status||'—'}</div>
-        ${p.observacoes?`<div style="grid-column:1/-1"><b>Obs:</b> ${p.observacoes}</div>`:''}
+        ${p.observacoes?`<div style="grid-column:1/-1"><b>Obs:</b> ${_stEsc(p.observacoes)}</div>`:''}
       </div>`;
   } else {
     const nome=DEPTOS_FIXOS.find(d=>d.id===id)?.nome||departamentos.find(d=>d.id===id)?.nome||id;
@@ -23870,7 +23870,7 @@ function renderCCMateriais(reqs){
       </table></td></tr>` : '';
     return `<tr style="border-bottom:1px solid #eeeeee;cursor:pointer" onclick="_toggleCCMat('${keyEsc}')" onmouseover="this.style.background='#faf6fc'" onmouseout="this.style.background=''">
       <td style="padding:8px 10px;width:22px;color:#9c27b0;font-size:12px">${aberto?'▼':'▶'}</td>
-      <td style="padding:8px 10px;font-weight:600;font-size:13px;color:#263238">${g.nome}${g.material?` <span style="background:#e8f5e9;color:#2e7d32;padding:1px 7px;border-radius:6px;font-size:10px;font-weight:700">${g.material}</span>`:''}</td>
+      <td style="padding:8px 10px;font-weight:600;font-size:13px;color:#263238">${_stEsc(g.nome)}${g.material?` <span style="background:#e8f5e9;color:#2e7d32;padding:1px 7px;border-radius:6px;font-size:10px;font-weight:700">${_stEsc(g.material)}</span>`:''}</td>
       <td style="padding:8px 10px;font-weight:700;color:#1565c0;font-size:13px">${g.totalQtd} ${g.unidade||''}</td>
       <td style="padding:8px 10px;font-size:11px;color:#9e9e9e">${g.itens.length} mov.</td>
       <td style="padding:8px 10px;font-weight:700;color:#2e7d32;font-size:13px;text-align:right">${g.totalVal>0?fmtVal(g.totalVal):(g.motivo==='sem_item'
@@ -23957,7 +23957,7 @@ function renderCCOrdens(opsLocal){
       const tempo=minutos>0?`${Math.floor(minutos/60)}h ${Math.round(minutos%60)}min`:'—';
       return `<tr style="border-bottom:1px solid #f5f5f5">
         <td style="padding:7px 10px;font-weight:700;color:#e65100">Nº${o.numero||'—'}</td>
-        <td style="padding:7px 10px;font-weight:600">${o.descricao||'—'}</td>
+        <td style="padding:7px 10px;font-weight:600">${_stEsc(o.descricao||'—')}</td>
         <td style="padding:7px 10px;font-size:12px;color:#546e7a">${o.operacao||'—'}</td>
         <td style="padding:7px 10px"><span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:10px;background:${o.status==='concluido'?'#e8f5e9;color:#2e7d32':o.status==='em_producao'?'#e3f2fd;color:#1565c0':'#f5f5f5;color:#546e7a'}">${o.status||'—'}</span></td>
         <td style="padding:7px 10px;font-weight:600;color:#263238">${tempo}</td>
@@ -24010,11 +24010,11 @@ function gerarConteudoRelatorio(ordemId){
     <div style="background:#e8f5e9;border-radius:10px;padding:14px 18px;margin-bottom:18px">
       <div style="display:flex;gap:20px;flex-wrap:wrap;font-size:13px">
         <div><span style="color:var(--gray)">Ordem:</span> <b>Nº ${o?.numero||'—'}</b></div>
-        <div><span style="color:var(--gray)">Peça:</span> <b>${o?.descricao||'—'}</b></div>
+        <div><span style="color:var(--gray)">Peça:</span> <b>${_stEsc(o?.descricao||'—')}</b></div>
         ${o?.desenho?`<div><span style="color:var(--gray)">Desenho:</span> <b>${o.desenho}</b></div>`:''}
         ${o?.material?`<div><span style="color:var(--gray)">Material:</span> <b>${o.material}</b></div>`:''}
         <div><span style="color:var(--gray)">Qtd:</span> <b>${o?.quantidade||1}</b></div>
-        ${pdv?`<div><span style="color:var(--gray)">PDV:</span> <b>${pdv.numero} — ${pdv.cliente||''}</b></div>`:''}
+        ${pdv?`<div><span style="color:var(--gray)">PDV:</span> <b>${pdv.numero} — ${_stEsc(pdv.cliente||'')}</b></div>`:''}
       </div>
       ${totalMin>0?`<div style="margin-top:10px;font-size:16px;font-weight:700;color:#2e7d32">⏱ Tempo total útil: ${totalH}h ${String(totalM).padStart(2,'0')}min</div>`:''}
     </div>
@@ -24025,7 +24025,7 @@ function gerarConteudoRelatorio(ordemId){
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;font-size:13px">
         <div style="background:#fff8e1;border-radius:8px;padding:10px">
           <div style="color:#9e9e9e;font-size:11px;margin-bottom:2px">TERCEIRIZADO</div>
-          <div style="font-weight:700;color:#e65100">${o.terceirizado_nome}</div>
+          <div style="font-weight:700;color:#e65100">${_stEsc(o.terceirizado_nome)}</div>
         </div>
         <div style="background:#fff8e1;border-radius:8px;padding:10px">
           <div style="color:#9e9e9e;font-size:11px;margin-bottom:2px">DATA DE ENVIO</div>
@@ -24669,7 +24669,7 @@ function renderContasPagar(){
       <td style="padding:8px 10px;font-size:12px;white-space:nowrap;${atrasado?'color:#c62828;font-weight:700':''}">
         ${c.vencimento?new Date(c.vencimento+'T12:00').toLocaleDateString('pt-BR'):'—'}${urgBadge}
       </td>
-      <td style="padding:8px 10px;font-weight:600;font-size:13px">${c.descricao||'—'}</td>
+      <td style="padding:8px 10px;font-weight:600;font-size:13px">${_stEsc(c.descricao||'—')}</td>
       <td style="padding:8px 10px;font-weight:700;color:${atrasado?'#c62828':isPaga?'#2e7d32':'#263238'};font-size:13px">
         ${isPaga?fmtMoeda(c.valor_pago||c.valor):fmtMoeda(c.valor)}
       </td>
@@ -24924,7 +24924,7 @@ function renderContasReceber(){
       <td style="padding:8px 10px;font-size:12px;white-space:nowrap;${atrasado?'color:#e65100;font-weight:700':''}">
         ${c.vencimento?new Date(c.vencimento+'T12:00').toLocaleDateString('pt-BR'):'—'}${urgBadge}
       </td>
-      <td style="padding:8px 10px;font-weight:600;font-size:13px">${c.descricao||'—'}</td>
+      <td style="padding:8px 10px;font-weight:600;font-size:13px">${_stEsc(c.descricao||'—')}</td>
       <td style="padding:8px 10px;font-weight:700;color:#2e7d32;font-size:13px">${fmtMoeda(c.valor)}</td>
       <td style="padding:8px 10px">${statusBadgeCR(c.status,c.vencimento)}</td>
       <td style="padding:8px 10px;font-size:12px">${c.forma_pagamento||'—'}</td>
@@ -25087,7 +25087,7 @@ async function pagarConta(id, tipo){
   div.innerHTML=`
     <div style="background:#fff;border-radius:16px;padding:28px;width:440px;max-width:95vw;box-shadow:0 20px 60px rgba(0,0,0,0.3)">
       <h3 style="margin:0 0 4px;font-size:17px;color:#263238">✅ Confirmar Pagamento</h3>
-      <p style="margin:0 0 12px;font-size:13px;font-weight:600;color:#263238">${c.descricao||'—'} — ${fmtMoeda(c.valor)}</p>
+      <p style="margin:0 0 12px;font-size:13px;font-weight:600;color:#263238">${_stEsc(c.descricao||'—')} — ${fmtMoeda(c.valor)}</p>
       ${alertaAtraso}
       <div style="display:flex;flex-direction:column;gap:12px;margin-top:12px">
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
@@ -25289,7 +25289,7 @@ async function receberConta(id){
   div.innerHTML=`
     <div style="background:#fff;border-radius:16px;padding:28px;width:380px;max-width:95vw;box-shadow:0 20px 60px rgba(0,0,0,0.3)">
       <h3 style="margin:0 0 4px;font-size:17px;color:#263238">💰 Confirmar Recebimento</h3>
-      <p style="margin:0 0 20px;font-size:12px;color:#546e7a">${c.descricao||'—'}</p>
+      <p style="margin:0 0 20px;font-size:12px;color:#546e7a">${_stEsc(c.descricao||'—')}</p>
       <div style="display:flex;flex-direction:column;gap:12px">
         <div>
           <label style="font-size:11px;font-weight:700;color:#546e7a;text-transform:uppercase">Data do Recebimento</label>
@@ -26329,7 +26329,7 @@ function terceirizarOrdem(id,editar){
   if(!o) return;
   _tercOrdemId = id;
   const infoEl = document.getElementById('terc_info');
-  if(infoEl) infoEl.innerHTML = `<b>Ordem #${o.numero}</b> — ${o.descricao||''}${o.desenho?` · 📐 ${o.desenho}`:''}`;
+  if(infoEl) infoEl.innerHTML = `<b>Ordem #${o.numero}</b> — ${_stEsc(o.descricao||'')}${o.desenho?` · 📐 ${_stEsc(o.desenho)}`:''}`;
   const wrap=document.getElementById('terc_nome_wrap');
   if(terceirizadosCadastro.length){
     const jaTem=o.terceirizado_nome && terceirizadosCadastro.some(t=>t.nome===o.terceirizado_nome);
@@ -26370,7 +26370,7 @@ function terceirizarOrdem(id,editar){
         <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:#f6f8f7;font-size:11px;font-weight:700;letter-spacing:.4px;color:#5f6f67;text-transform:uppercase">
           <span>Passagens anteriores</span>
           <a href="#" style="font-size:12px;font-weight:600;text-transform:none;letter-spacing:0;color:#1565c0;text-decoration:none" onclick="event.preventDefault();terceirizarOrdem('${o.id}',true)">Corrigir última</a></div>
-        ${_hist.map(x=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 12px;border-top:1px solid #eef1ef;font-size:13px;color:#263238"><span style="font-weight:600">${x.nome}${x.qtd?` <span style="font-weight:400;color:#78909c">· ${x.qtd} pç</span>`:''}</span><span style="color:#546e7a;white-space:nowrap">${_fd(x.envio)} → ${x.retorno?_fd(x.retorno):'em andamento'}${x.dias!=null?` · ${x.dias}d`:''}</span></div>`).join('')}</div>`;
+        ${_hist.map(x=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 12px;border-top:1px solid #eef1ef;font-size:13px;color:#263238"><span style="font-weight:600">${_stEsc(x.nome)}${x.qtd?` <span style="font-weight:400;color:#78909c">· ${x.qtd} pç</span>`:''}</span><span style="color:#546e7a;white-space:nowrap">${_fd(x.envio)} → ${x.retorno?_fd(x.retorno):'em andamento'}${x.dias!=null?` · ${x.dias}d`:''}</span></div>`).join('')}</div>`;
     } else if(_edicao){
       _bn.style.display='block';
       _bn.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid #e3e8e5;border-radius:10px;padding:8px 12px;margin:10px 0 2px;background:#f6f8f7;font-size:12.5px;color:#455a64">
@@ -26388,7 +26388,7 @@ function terceirizarOrdem(id,editar){
   if(_edicao){
     document.getElementById('terc_data').value=_d10(o.terceirizado_data)||hoje();
     _show('terc_modo_wrap',false);
-    if(_tercEdicaoDividida){ document.getElementById('terc_nome_wrap').innerHTML=`<div style="padding:10px 12px;border:1px solid #e0e0e0;border-radius:8px;background:#fafafa;font-size:13px">${o.terceirizado_nome}</div><div style="font-size:11px;color:var(--gray);margin-top:4px">Ordem dividida: as datas valem para todos os terceirizados.</div>`; }
+    if(_tercEdicaoDividida){ document.getElementById('terc_nome_wrap').innerHTML=`<div style="padding:10px 12px;border:1px solid #e0e0e0;border-radius:8px;background:#fafafa;font-size:13px">${_stEsc(o.terceirizado_nome)}</div><div style="font-size:11px;color:var(--gray);margin-top:4px">Ordem dividida: as datas valem para todos os terceirizados.</div>`; }
   }
   abrirModal('modalTerceirizar');
 }
@@ -26578,8 +26578,8 @@ function retornarTerceirizado(id){
   _tercOrdemId = id;
   const infoEl = document.getElementById('retorno_info');
   if(infoEl) infoEl.innerHTML =
-    `<b>Ordem #${o.numero}</b> — ${o.descricao||''}<br>`+
-    `<span style="font-size:12px;font-weight:400">Terceirizado: ${o.terceirizado_nome||'—'} · Enviado: ${o.terceirizado_data?new Date(o.terceirizado_data+'T12:00').toLocaleDateString('pt-BR'):'—'}</span>`;
+    `<b>Ordem #${o.numero}</b> — ${_stEsc(o.descricao||'')}<br>`+
+    `<span style="font-size:12px;font-weight:400">Terceirizado: ${_stEsc(o.terceirizado_nome||'—')} · Enviado: ${o.terceirizado_data?new Date(o.terceirizado_data+'T12:00').toLocaleDateString('pt-BR'):'—'}</span>`;
   document.getElementById('retorno_data').value = hoje();
   const _envBox=document.getElementById('retorno_envios');
   if(_envBox){
@@ -26728,7 +26728,7 @@ function _rmRender(manterBusca){
     const dias=(typeof _centralDiasDesde==='function')?_centralDiasDesde(o.terceirizado_data):null;
     return `<label style="display:flex;align-items:center;gap:10px;padding:7px 8px;border-bottom:1px solid #f0f4f0;cursor:pointer;font-size:12.5px">
       <input type="checkbox" ${_rmSel.has(o.id)?'checked':''} onchange="this.checked?_rmSel.add('${o.id}'):_rmSel.delete('${o.id}');_rmRender()" style="width:16px;height:16px;flex-shrink:0">
-      <span style="flex:1;min-width:0"><b>Nº ${o.numero}</b> — ${o.descricao||'—'}</span>
+      <span style="flex:1;min-width:0"><b>Nº ${o.numero}</b> — ${_stEsc(o.descricao||'—')}</span>
       <span style="font-size:11px;color:#78909c;white-space:nowrap">${dias===null?'':dias+' d'}</span>
       <span class="forn-tag" style="white-space:nowrap">🚚 ${(o.terceirizado_nome||'—').trim()}</span></label>`; }).join('');
   el.innerHTML=`
@@ -26901,7 +26901,7 @@ function renderHistoricoTempos(){
     return `<tr style="border-bottom:1px solid #f0f0f0;cursor:pointer" onclick="abrirRelatorioOrdem('${r.ordemId}')" title="Ver relatório completo">
       <td style="padding:10px 12px;font-weight:700;font-size:14px;color:#1565c0">#${r.numero}</td>
       <td style="padding:10px 12px;font-weight:600;font-size:13px">${r.desenho}</td>
-      <td style="padding:10px 12px;font-size:13px;color:#546e7a">${r.descricao}</td>
+      <td style="padding:10px 12px;font-size:13px;color:#546e7a">${_stEsc(r.descricao)}</td>
       <td style="padding:10px 12px">${maquinasHtml}</td>
       <td style="padding:10px 12px">${operadoresHtml}</td>
       <td style="padding:10px 12px;text-align:right;font-weight:700;font-size:14px;color:#2e7d32">${r.tempoTotal}</td>
@@ -27935,7 +27935,7 @@ function renderOperadoresTerceirizados(){
           <div style="font-size:11px;color:var(--gray);font-weight:700;text-transform:uppercase;margin-bottom:4px">${maq}</div>
           ${porMaquina[maq].map(o=>`
             <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px">
-              <span style="font-size:13px;font-weight:600">${o.nome}</span>
+              <span style="font-size:13px;font-weight:600">${_stEsc(o.nome)}</span>
               <span>
                 <button class="btn btn-sm" onclick="abrirModalOperador('${o.id}')">✏️</button>
                 <button class="btn btn-sm danger" onclick="deletarOperadorMaquina('${o.id}')">🗑</button>
@@ -28714,7 +28714,7 @@ function fundidosPopularFiltros(){
   const selP=document.getElementById('filtroFundidoPdv');
   if(selP){
     const atual=selP.value;
-    selP.innerHTML='<option value="">Todos os PDVs</option>'+[...pdvs].sort((a,b)=>_pdvNumOrd(b)-_pdvNumOrd(a)).map(p=>`<option value="${p.id}">${rotuloPDV(p,true)}</option>`).join('');
+    selP.innerHTML='<option value="">Todos os PDVs</option>'+[...pdvs].sort((a,b)=>_pdvNumOrd(b)-_pdvNumOrd(a)).map(p=>`<option value="${p.id}">${_stEsc(rotuloPDV(p,true))}</option>`).join('');
     selP.value=atual;
   }
 }
@@ -28846,7 +28846,7 @@ function fundidoAbrirModal(id){
 
   fundidosPopularFiltros();
   const selPdv=document.getElementById('fund_pdv_sel');
-  selPdv.innerHTML='<option value="">— Nenhum —</option>'+[...pdvs].sort((a,b)=>_pdvNumOrd(b)-_pdvNumOrd(a)).map(x=>`<option value="${x.id}">${rotuloPDV(x,true)}</option>`).join('');
+  selPdv.innerHTML='<option value="">— Nenhum —</option>'+[...pdvs].sort((a,b)=>_pdvNumOrd(b)-_pdvNumOrd(a)).map(x=>`<option value="${x.id}">${_stEsc(rotuloPDV(x,true))}</option>`).join('');
   selPdv.value=p?.pdv_id||'';
 
   _fundFotoBase64=p?.foto||null;
@@ -31763,7 +31763,7 @@ function gerenciarLancamentosFC(){
     return itens.map(({t,i})=>`
       <div style="display:flex;align-items:center;gap:10px;padding:9px 16px;border-bottom:1px solid #f0f0f0;background:#fff" onmouseover="this.style.background='#fafafa'" onmouseout="this.style.background='#fff'">
         <div style="font-size:12px;color:#9e9e9e;white-space:nowrap;width:80px">${t.data||'—'}</div>
-        <div style="flex:1;font-weight:600;font-size:13px;color:#263238;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${t.fornecedor||'—'}</div>
+        <div style="flex:1;font-weight:600;font-size:13px;color:#263238;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${_stEsc(t.fornecedor||'—')}</div>
         <span style="font-size:10px;padding:2px 6px;border-radius:4px;background:${t.pendente?'#e3f2fd':'#f3e5f5'};color:${t.pendente?'#1565c0':'#6a1b9a'};white-space:nowrap">${t.pendente?'pendente':'realizado'}</span>
         <div style="font-size:12px;font-weight:700;color:${t.valor<0?'#c62828':'#2e7d32'};white-space:nowrap;margin-left:4px">${fmtMoeda(Math.abs(t.valor))}</div>
         <button onclick="_excluirFCModal(${i},'${modalId}')" style="padding:4px 10px;background:#ffebee;border:1px solid #ffcdd2;border-radius:6px;font-size:12px;color:#c62828;cursor:pointer;font-weight:700;flex-shrink:0">🗑 Excluir</button>
@@ -32352,7 +32352,7 @@ function abrirPreviaImportacaoFC(novos, duplicados, dataErros){
         <input type="checkbox" id="prev_chk_${i}" checked style="width:15px;height:15px;accent-color:#2e7d32;cursor:pointer">
       </td>
       <td style="padding:6px 8px;font-size:12px;white-space:nowrap">${dtFmt}</td>
-      <td style="padding:6px 8px;font-size:12px;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${t.fornecedor}">${t.fornecedor}</td>
+      <td style="padding:6px 8px;font-size:12px;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${_stEsc(t.fornecedor)}">${_stEsc(t.fornecedor)}</td>
       <td style="padding:6px 8px;font-size:11px;color:#546e7a">${t.nf||'—'}</td>
       <td style="padding:6px 8px;font-size:12px;font-weight:700;color:${isPag?'#c62828':'#2e7d32'};text-align:right">${isPag?'-':'+'} ${fmtMoeda(Math.abs(t.valor))}</td>
       <td style="padding:6px 8px"><span style="background:${t.pendente?'#fff3e0':'#e8f5e9'};color:${t.pendente?'#e65100':'#2e7d32'};padding:1px 6px;border-radius:6px;font-size:10px">${t.pendente?'A Pagar/Receber':'Realizado'}</span></td>
@@ -33032,13 +33032,13 @@ async function sincronizarFcParaCpCr(){
 
   const listaCP = paraCP.slice(0,8).map(t=>`
     <div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #f5f5f5;font-size:12px">
-      <span style="color:#263238;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px">${t.fornecedor||'—'}</span>
+      <span style="color:#263238;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px">${_stEsc(t.fornecedor||'—')}</span>
       <span style="color:#c62828;font-weight:700;white-space:nowrap;margin-left:8px">${fmtMoeda(Math.abs(t.valor))}</span>
     </div>`).join('')+(paraCP.length>8?`<div style="font-size:11px;color:#9e9e9e;margin-top:4px">...e mais ${paraCP.length-8}</div>`:'');
 
   const listaCR = paraCR.slice(0,8).map(t=>`
     <div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #f5f5f5;font-size:12px">
-      <span style="color:#263238;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px">${t.fornecedor||'—'}</span>
+      <span style="color:#263238;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px">${_stEsc(t.fornecedor||'—')}</span>
       <span style="color:#2e7d32;font-weight:700;white-space:nowrap;margin-left:8px">${fmtMoeda(t.valor)}</span>
     </div>`).join('')+(paraCR.length>8?`<div style="font-size:11px;color:#9e9e9e;margin-top:4px">...e mais ${paraCR.length-8}</div>`:'');
 
@@ -33482,7 +33482,7 @@ function _renderFluxoCaixaCore(){
       const v=c.valor||0; diaAPag+=v; spAcc-=v;
       linhas+='<tr style="background:#fff8f8;border-bottom:1px solid #e8eaf6">'+
         diaCell()+
-        '<td style="padding:6px 10px;font-weight:600;color:#263238">'+((c.descricao||c.fornecedor||'—'))+'</td>'+
+        '<td style="padding:6px 10px;font-weight:600;color:#263238">'+_stEsc(((c.descricao||c.fornecedor||'—')))+'</td>'+
         '<td style="padding:6px 10px;text-align:center;font-size:10px;color:#9e9e9e">'+(c.nf||'—')+'</td>'+
         '<td style="padding:6px 10px;text-align:right;color:#c62828;font-weight:700">'+fmtMoeda(v)+'</td>'+
         '<td></td><td></td><td></td>'+
@@ -33496,7 +33496,7 @@ function _renderFluxoCaixaCore(){
       const v=c.valor||0; diaARec+=v; spAcc+=v;
       linhas+='<tr style="background:#f0fff4;border-bottom:1px solid #c8e6c9">'+
         diaCell()+
-        '<td style="padding:6px 10px;font-weight:600;color:#263238">'+((c.descricao||c.cliente||'—'))+'</td>'+
+        '<td style="padding:6px 10px;font-weight:600;color:#263238">'+_stEsc(((c.descricao||c.cliente||'—')))+'</td>'+
         '<td style="padding:6px 10px;text-align:center;font-size:10px;color:#9e9e9e">—</td>'+
         '<td></td><td></td>'+
         '<td style="padding:6px 10px;text-align:right;color:#00695c;font-weight:700">'+fmtMoeda(v)+'</td>'+
@@ -33520,7 +33520,7 @@ function _renderFluxoCaixaCore(){
       const btnDel=fcIdx>=0?'<button onclick="excluirLancFC('+fcIdx+')" title="Excluir lançamento" style="width:22px;height:22px;background:#ffebee;border:1px solid #ffcdd2;border-radius:5px;cursor:pointer;font-size:11px;color:#c62828">🗑</button>':'';
       linhas+='<tr style="background:#fff;border-bottom:1px solid #f0f0f0">'+
         diaCell()+
-        '<td style="padding:6px 10px;font-weight:600;color:#263238">'+t.fornecedor+'</td>'+
+        '<td style="padding:6px 10px;font-weight:600;color:#263238">'+_stEsc(t.fornecedor)+'</td>'+
         '<td style="padding:6px 10px;text-align:center;font-size:10px;color:#546e7a;font-family:monospace">'+nfLabel+'</td>'+
         '<td></td>'+
         '<td style="padding:6px 10px;text-align:right;color:#c62828;font-weight:700">'+(isPag?fmtMoeda(vAbs):'')+'</td>'+
@@ -33686,7 +33686,7 @@ function selecionarCC(id){
           <tr style="background:#f9fff9"><td style="padding:7px 12px" colspan="4"><b>Saldo Inicial</b></td><td style="padding:7px 12px;text-align:right;font-weight:700;color:#1b5e20">${fmtMoeda(saldo)}</td></tr>
           ${movs.map(m=>{saldo+=m.tipo==='entrada'?m.val:-m.val;return `<tr style="border-bottom:1px solid #f5f5f5">
             <td style="padding:7px 12px;white-space:nowrap">${m.dt?new Date(m.dt+'T12:00').toLocaleDateString('pt-BR'):'—'}</td>
-            <td style="padding:7px 12px">${m.desc||'—'}</td>
+            <td style="padding:7px 12px">${_stEsc(m.desc||'—')}</td>
             <td style="padding:7px 12px"><span style="background:${m.tipo==='entrada'?'#e8f5e9;color:#2e7d32':'#ffebee;color:#c62828'};padding:2px 8px;border-radius:10px;font-size:10px;font-weight:600">${m.tipo==='entrada'?'📥 Entrada':'📤 Saída'}</span></td>
             <td style="padding:7px 12px;text-align:right;font-weight:600;color:${m.tipo==='entrada'?'#2e7d32':'#c62828'}">${fmtMoeda(m.val)}</td>
             <td style="padding:7px 12px;text-align:right;font-weight:700;color:${saldo>=0?'#1565c0':'#c62828'}">${fmtMoeda(saldo)}</td>
@@ -34091,7 +34091,7 @@ function renderItensNFeEntrada(){
     <tr style="background:#e3f2fd"><th style="padding:4px 8px;text-align:left;font-size:11px">Cód</th><th style="padding:4px 8px;text-align:left;font-size:11px">Descrição</th><th style="padding:4px 8px;text-align:right;font-size:11px">Qtd</th><th style="padding:4px 8px;text-align:right;font-size:11px">Valor Unit.</th><th style="padding:4px 8px;text-align:right;font-size:11px">Total</th></tr>
     ${nfeItensLocal.map(it=>`<tr style="border-bottom:1px solid #e0e0e0">
       <td style="padding:4px 8px;font-size:11px">${it.codigo||'—'}</td>
-      <td style="padding:4px 8px;font-size:12px">${it.descricao||'—'}</td>
+      <td style="padding:4px 8px;font-size:12px">${_stEsc(it.descricao||'—')}</td>
       <td style="padding:4px 8px;text-align:right;font-size:11px">${it.qtd||1} ${it.unidade||''}</td>
       <td style="padding:4px 8px;text-align:right;font-size:11px">${fmtMoeda(it.valor_unitario||0)}</td>
       <td style="padding:4px 8px;text-align:right;font-size:11px;font-weight:600">${fmtMoeda((it.qtd||1)*(it.valor_unitario||0))}</td>
@@ -34255,7 +34255,7 @@ function verDetalheNFe(id){
     ${cpAssoc.length?`<div style="background:#fff8e1;border:1px solid #ffe082;border-radius:10px;padding:12px;margin-bottom:16px">
       <div style="font-size:12px;font-weight:700;color:#f57f17;margin-bottom:6px">💰 Contas a Pagar Geradas</div>
       ${cpAssoc.map(c=>`<div style="display:flex;justify-content:space-between;font-size:12px;padding:4px 0;border-bottom:1px solid #fff176">
-        <span>${c.descricao||'—'}</span>
+        <span>${_stEsc(c.descricao||'—')}</span>
         <span><b>${fmtMoeda(c.valor)}</b> · Venc: ${c.vencimento?new Date(c.vencimento+'T12:00').toLocaleDateString('pt-BR'):'—'} · <span style="color:${c.status==='Paga'?'#2e7d32':'#e65100'}">${c.status}</span></span>
       </div>`).join('')}
     </div>`:`<div style="background:#fff3e0;border:1px solid #ffcc80;border-radius:10px;padding:10px 14px;margin-bottom:16px;font-size:12px;color:#bf360c">
