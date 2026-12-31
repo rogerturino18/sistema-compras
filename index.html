@@ -6244,7 +6244,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-12-31 · build 581';
+const APP_BUILD='2026-12-31 · build 582';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -10050,12 +10050,75 @@ let estOrdemProdCampo = 'numero', estOrdemProdDir = -1; // padrão: número da o
 // Qual PDV está aberto em modo detalhe na tela de Ordens — null = mostra a
 // grade de cartões por PDV.
 let _pdvOrdemSelecionado = null;
+// ===== CONCLUIR VÁRIAS ORDENS DE UM PEDIDO E AÇÕES DE CADA ORDEM =====
+const _ordLote={pdv:null,ids:new Set(),podem:[]};
+const _ordIc=d=>`<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+function _ordAcoesHtml(o,st){
+  if(_ordLote.pdv===o.pdv_id&&_ordLote.pdv) return '';
+  const id=_stEsc(o.id), pr=st==='concluido'
+    ?`<button type="button" class="ord-ac" onclick="reverterOrdemConcluida('${id}')" title="Reabrir a ordem">${_ordIc('<path d="M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6"/>')}Reabrir</button>`
+    :st==='terceirizado'?`<button type="button" class="ord-ac pri ret" onclick="retornarTerceirizado('${id}')" title="Registrar o retorno do terceirizado">${_ordIc('<path d="M9 7L4 12l5 5M4 12h16"/>')}Retorno</button>`
+    :`<button type="button" class="ord-ac pri" onclick="finalizarOrdemForcado('${id}')" title="Concluir a ordem e fechar qualquer etapa em aberto">${_ordIc('<path d="M5 12.5l4.5 4.5L19 7.5"/>')}Concluir</button>`;
+  return pr+`<button type="button" class="ord-ac mais" aria-haspopup="menu" aria-label="Mais ações da ordem ${_stEsc(o.numero)}" title="Mais ações" onclick="_ordMenu(event,'${id}')">${_ordIc('<path d="M5 12h.01M12 12h.01M19 12h.01"/>')}</button>`;
+}
+function _ordMenu(ev,id){
+  ev.stopPropagation(); const el=ev.currentTarget, aberto=document.getElementById('menuEtapaOrdem'), mesmo=aberto&&aberto.dataset.ordem===id;
+  aberto?.remove(); document.getElementById('menuEscolhaEtapa')?.remove(); if(mesmo) return;
+  const m=document.createElement('div'); m.id='menuEtapaOrdem'; m.className='user-menu open ord-menu'; m.dataset.ordem=id; m.setAttribute('role','menu');
+  m.style.cssText='position:fixed;z-index:200;width:fit-content;min-width:210px;max-width:300px';
+  const i=[['Editar','abrirModalOrdem','<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>'],['Imprimir','imprimirOrdem','<path d="M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z"/>'],['Origem da peça','abrirOrigemOrdem','<path d="M4 4h8l8 8-8 8-8-8zM8 8h.01"/>'],['Excluir','deletarOrdem','<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>']];
+  m.innerHTML=i.map(([t,f,d])=>`<button type="button" role="menuitem" class="user-menu-item${t==='Excluir'?' perigo':''}" data-f="${f}">${_ordIc(d)}${t}</button>`).join('');
+  const fora=e=>{ if(!m.contains(e.target)) fim(); }, tecla=e=>{ const b=[...m.children],k=b.indexOf(document.activeElement); if(e.key==='Escape'){ e.stopPropagation(); fim(); el.focus(); } else if(e.key==='ArrowDown'||e.key==='ArrowUp'){ e.preventDefault(); b[(k+(e.key==='ArrowDown'?1:-1)+b.length)%b.length].focus(); } };
+  const fim=()=>{ m.remove(); document.removeEventListener('click',fora); document.removeEventListener('keydown',tecla,true); removeEventListener('scroll',fim,true); };
+  m.onclick=e=>{ const b=e.target.closest('[data-f]'); if(!b) return; e.stopPropagation(); fim(); window[b.dataset.f](id); };
+  _posicionarMenuEtapa(m,el); m.firstChild.focus({preventScroll:true});
+  setTimeout(()=>{ if(!m.isConnected) return; document.addEventListener('click',fora); document.addEventListener('keydown',tecla,true); addEventListener('scroll',fim,true); },0);
+}
+// No terceirizado não entra: precisa do registro de retorno, senão o envio fica aberto
+const _ordLotePode=o=>!o.excluida_em&&o.status!=='concluido'&&o.status!=='terceirizado';
+function _ordLoteAbrir(pdvId){ _ordLote.pdv=pdvId; _ordLote.ids.clear(); renderOrdens(); }
+function _ordLoteFechar(){ _ordLote.pdv=null; _ordLote.ids.clear(); renderOrdens(); }
+function _ordLoteMarcar(id,sim){ sim?_ordLote.ids.add(id):_ordLote.ids.delete(id); renderOrdens(); document.querySelector(`#listaOrdens .ord-caixa input[value="${CSS.escape(id)}"]`)?.focus({preventScroll:true}); }
+function _ordLoteTodas(){ const tudo=_ordLote.ids.size<_ordLote.podem.length; _ordLote.ids=new Set(tudo?_ordLote.podem:[]); renderOrdens(); }
+function _ordLoteCaixa(o,st){
+  if(st==='concluido') return '';
+  const pode=_ordLotePode(o), n=_stEsc(o.numero);
+  return `<label class="ord-caixa${pode?'':' nao'}" title="${pode?'Selecionar a ordem '+n:'No terceirizado: registre o retorno antes de concluir'}"><input type="checkbox" value="${_stEsc(o.id)}" aria-label="${pode?'Selecionar a ordem '+n:'Ordem '+n+' no terceirizado: registre o retorno antes'}"${pode?'':' disabled'}${_ordLote.ids.has(o.id)?' checked':''} onchange="_ordLoteMarcar(this.value,this.checked)"></label>`;
+}
+function _ordLoteBarra(){
+  const n=_ordLote.ids.size, t=_ordLote.podem.length;
+  return `<div class="ord-barra" role="region" aria-label="Concluir várias ordens"><b aria-live="polite">${n?`${n} de ${t} ${n===1?'selecionada':'selecionadas'}`:'Selecione as ordens prontas'}</b><span><button type="button" class="ord-ac" onclick="_ordLoteTodas()">${t&&n===t?'Limpar seleção':'Selecionar todas'}</button><button type="button" class="ord-ac" onclick="_ordLoteFechar()">Cancelar</button><button type="button" class="ord-ac pri" onclick="_ordLoteConcluir()"${n?'':' disabled'}>Concluir ${n===1?'1 ordem':n?n+' ordens':'ordens'}</button></span></div>`;
+}
+function _ordLoteConcluir(){ return _umaVez('ord:lote',_ordLoteConcluir_); }
+async function _ordLoteConcluir_(){
+  const pdv=pdvs.find(p=>p.id===_ordLote.pdv), l=ordens.filter(o=>_ordLote.ids.has(o.id)&&o.pdv_id===_ordLote.pdv&&_ordLotePode(o)); if(!l.length) return;
+  const abertas=l.filter(o=>(temposOP||[]).some(t=>t.ordem_id===o.id&&!t.dt_hr_final)).length, nums=l.map(o=>o.numero).sort((a,b)=>a-b);
+  if(!await uiConfirm(`Concluir ${l.length===1?'1 ordem':l.length+' ordens'} do ${pdv?rotuloPDV(pdv):'pedido'}?\n\n${nums.length===1?'Ordem':'Ordens'} ${nums.join(', ')}.${abertas?`\n\n${abertas===1?'1 delas tem etapa em andamento, que será encerrada agora.':abertas+' delas têm etapa em andamento, que será encerrada agora.'}`:''}`,{okTxt:'Concluir'})) return;
+  let feitas=0; const falhou=[], mudou=[];
+  try{
+    // confere no servidor: outra pessoa pode ter concluído, terceirizado ou excluído alguma delas
+    const agora=new Map((await api('GET','ordens_producao',null,`?select=id,status,excluida_em,observacao&id=in.(${l.map(o=>o.id).join(',')})`)).map(o=>[o.id,o]));
+    showToast(`Concluindo ${l.length===1?'1 ordem':l.length+' ordens'}…`);
+    for(const o of l){
+      const s=agora.get(o.id); if(!s||!_ordLotePode(s)){ mudou.push(o.numero); continue; }
+      try{ await _forcarConclusaoOrdemSemConfirmar({...o,observacao:s.observacao}); feitas++; _ordLote.ids.delete(o.id); }catch(e){ console.error(e); falhou.push(o.numero); }
+    }
+  }catch(e){ console.error(e); showToast('Não foi possível concluir. Nenhuma ordem foi alterada. Verifique a internet e tente novamente.','err',8000); return; }
+  if(!falhou.length) _ordLote.pdv=null,_ordLote.ids.clear();
+  await loadAll(true); renderOrdens();
+  const q=(n,a,b)=>n===1?'1 '+a:n+' '+b;
+  if(falhou.length) showToast(`${feitas?q(feitas,'ordem concluída','ordens concluídas')+'. ':''}Não foi possível concluir: ${falhou.join(', ')}. Elas continuam selecionadas; tente novamente.`,'err',10000);
+  else if(mudou.length) showToast(`${feitas?q(feitas,'ordem concluída','ordens concluídas')+'. ':''}Já tinham sido alteradas por outra pessoa: ${mudou.join(', ')}.`,feitas?'ok':'err',8000);
+  else { showToast(q(feitas,'ordem concluída!','ordens concluídas!')); _fxSafe(()=>slFx.check()); }
+}
 function _abrirDetalhePdvOrdens(pdvId){
+  if(_ordLote.pdv!==pdvId){ _ordLote.pdv=null; _ordLote.ids.clear(); }
   if(!_pdvOrdemSelecionado) _posLista.ordens=scrollY;
   _pdvOrdemSelecionado = pdvId;
   renderOrdens(); _irPara(0);
 }
 function _voltarListaPdvOrdens(){
+  _ordLote.pdv=null; _ordLote.ids.clear();
   _pdvOrdemSelecionado = null;
   { const fs=document.getElementById('filtroOrdemPDV'); if(fs) fs.style.display=''; }
   renderOrdens(); _irPara(_posLista.ordens);
@@ -10352,6 +10415,10 @@ function renderOrdens(){
       </div>`;
     }
 
+    const lote = _ordLote.pdv===pdvId;
+    if(lote){ // a seleção só guarda o que ainda pode ser concluído e está à vista
+      const pode=new Set(ordensGrupo.filter(o=>_ordLotePode(o)).map(o=>o.id)); [..._ordLote.ids].forEach(i=>{ if(!pode.has(i)) _ordLote.ids.delete(i); }); _ordLote.podem=[...pode];
+    }
     const linhas = ordensGrupo.map(o=>{
       const st=statusOrdem(o);
       const temposDaOrdem=temposPorOrdem[o.id]||[];
@@ -10407,9 +10474,9 @@ function renderOrdens(){
         pillSituacao = `<button type="button" onclick="abrirEscolherEtapaMobile(event,'${o.id}')" title="Clique para iniciar uma etapa" style="${pillBase};background:#fff3dc;color:#8a5200">⏳ ${nPassou>0?'Aguardando próxima etapa':'Aguardando início'}</button>`;
       }
 
-      return `<tr style="border-bottom:1px solid #edf2ee${st==='concluido'?';background:#f4faf5' : ''}">
+      return `<tr${lote&&_ordLote.ids.has(o.id)?' class="ord-sel"':''} style="border-bottom:1px solid #edf2ee${st==='concluido'?';background:#f4faf5' : ''}">
         <td style="padding:8px 6px;text-align:center;min-width:60px;width:60px">
-          ${o.tem_foto_desenho
+          ${lote?_ordLoteCaixa(o,st):o.tem_foto_desenho
             ? _miniaturaOrdemHtml(o)
             : `<button class="btn btn-sm" style="padding:2px 5px;background:#fff3e0;color:#ef6c00;border-color:#ffcc80" onclick="abrirFotoOrdem('${o.id}')" title="Sem foto do desenho — clique para anexar">⚠️</button>`}
         </td>
@@ -10431,14 +10498,7 @@ function renderOrdens(){
         <td style="padding:8px 4px;text-align:center;font-weight:700;color:#37474f">${o.quantidade||1}</td>
         <td style="padding:8px 6px">${pillSituacao}</td>
         <td style="padding:8px 6px"><div style="display:grid;grid-template-columns:repeat(${COLS_FIXAS.length-1},42px);align-items:center;justify-items:center">${pontosHtml}</div></td>
-        <td style="padding:6px 4px;text-align:center"><div style="display:grid;grid-template-columns:repeat(3,28px);gap:4px;justify-content:center;align-items:center" class="ordAcoes">
-          ${st!=='concluido'?`<button class="btn btn-sm" style="background:#e8f5e9;color:#2e7d32;border-color:#a5d6a7" onclick="finalizarOrdemForcado('${o.id}')" title="Finalizar forçado — fecha a ordem e qualquer etapa em aberto, mesmo sem o tempo registrado certinho">✅</button>`:''}
-          ${st==='concluido'?`<button class="btn btn-sm" style="background:#fff3e0;color:#ef6c00;border-color:#ffcc80" onclick="reverterOrdemConcluida('${o.id}')" title="Reverter conclusão">↩️</button>`:''}
-          <button class="btn btn-sm" onclick="abrirOrigemOrdem('${o.id}')" title="Origem da peça: comprado / do estoque / produzido" style="background:#f3e5f5;border-color:#ce93d8">🏷️</button>
-          <button class="btn btn-sm" onclick="abrirModalOrdem('${o.id}')" title="Editar">✏️</button>
-          <button class="btn btn-sm" onclick="imprimirOrdem('${o.id}')" title="Imprimir">🖨️</button>
-          <button class="btn btn-sm danger" onclick="deletarOrdem('${o.id}')" title="Excluir">🗑</button>
-        </div></td>
+        <td style="padding:6px 4px;text-align:center"><div class="ordAcoes">${_ordAcoesHtml(o,st)}</div></td>
       </tr>`;
     }).join('');
 
@@ -10451,7 +10511,7 @@ function renderOrdens(){
           <div style="min-width:0;flex:1">
             <div style="font-weight:700;font-size:13px;color:#263238;display:flex;align-items:center;gap:6px">${_badgeIdadeOrdem(o)}<span>Nº ${o.numero}${o.dt_abertura?` <span style="font-weight:400;font-size:10px;color:#90a4ae">📅 ${o.dt_abertura.split('T')[0].split('-').reverse().join('/')}</span>`:''}</span></div>
             <div style="font-weight:600;font-size:13px;color:#37474f;margin-top:4px;overflow-wrap:anywhere;display:flex;align-items:center;flex-wrap:wrap;gap:6px">
-              ${_stEsc(o.descricao||'—')}
+              ${lote?_ordLoteCaixa(o,st):''}${_stEsc(o.descricao||'—')}
             </div>
             ${_origemChipHtml(o)}
             ${o.desenho||o.material?`<div style="font-size:11px;color:#9e9e9e;margin-top:2px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
@@ -10471,12 +10531,7 @@ function renderOrdens(){
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid #f0f0f0">
           ${badgeEtapaMobile(o)}
           <div style="display:flex;gap:4px">
-            ${st!=='concluido'?`<button class="btn btn-sm" style="background:#e8f5e9;color:#2e7d32;border-color:#a5d6a7" onclick="finalizarOrdemForcado('${o.id}')" title="Finalizar forçado">✅</button>`:''}
-            ${st==='concluido'?`<button class="btn btn-sm" style="background:#fff3e0;color:#ef6c00;border-color:#ffcc80" onclick="reverterOrdemConcluida('${o.id}')" title="Reverter conclusão">↩️</button>`:''}
-            <button class="btn btn-sm" onclick="abrirOrigemOrdem('${o.id}')" title="Origem da peça: comprado / do estoque / produzido" style="background:#f3e5f5;border-color:#ce93d8">🏷️</button>
-          <button class="btn btn-sm" onclick="abrirModalOrdem('${o.id}')" title="Editar">✏️</button>
-            <button class="btn btn-sm" onclick="imprimirOrdem('${o.id}')" title="Imprimir">🖨️</button>
-            <button class="btn btn-sm danger" onclick="deletarOrdem('${o.id}')" title="Excluir">🗑</button>
+            ${_ordAcoesHtml(o,st)}
           </div>
         </div>
       </div>`;
@@ -10492,10 +10547,11 @@ function renderOrdens(){
             title="Busca só as ordens deste PDV (nº, peça, desenho, material, operador)"
             style="flex:1;max-width:280px;padding:5px 10px;border:1px solid #cfd8dc;border-radius:7px;font-size:12px;font-weight:400;background:#fff">
           <span style="font-weight:400;color:#9e9e9e;white-space:nowrap">${ordensGrupo.length} ${ordensGrupo.length!==1?'ordens':'ordem'}</span>
+          ${!lote&&ordensGrupo.some(o=>_ordLotePode(o))?`<button type="button" class="ord-varias" onclick="_ordLoteAbrir('${pdvId}')">Concluir várias</button>`:''}
         </span>
       </div>
       ${isMobile ? `<div style="padding:10px">${cardsMobile}</div>` : `<div class="ord-scroll">
-<table style="width:100%;min-width:${62+110+96+240+70+170+((COLS_FIXAS.length-1)*42+12)+100}px;border-collapse:collapse;font-size:12px;table-layout:fixed">
+<table${lote?' class="ord-lote"':''} style="--ops:${COLS_FIXAS.length-1};width:100%;min-width:${62+110+96+240+70+170+((COLS_FIXAS.length-1)*42+12)+100}px;border-collapse:collapse;font-size:12px;table-layout:fixed">
           <colgroup>
             <col style="width:62px"><col style="width:110px"><col style="width:96px"><col><col style="width:70px"><col style="width:170px"><col style="width:${(COLS_FIXAS.length-1)*42+12}px">
             <col style="width:100px">
@@ -10527,7 +10583,7 @@ function renderOrdens(){
           <span style="display:flex;align-items:center;gap:5px"><span style="width:11px;height:11px;border-radius:50%;background:#2e7d32;box-shadow:0 0 0 2px #fff,0 0 0 4px #c62828;margin:0 3px"></span>Teve retrabalho</span>
         </span>
       </div>`}
-    </div>`;
+    </div>${lote?_ordLoteBarra():''}`;
   };
 
   // Preserva a posição do scroll da árvore/tabela ao re-renderizar (ex: ao abrir
@@ -15882,7 +15938,7 @@ function _pedPainel(D){
   const id=_stEsc(D.p.id), e=_ped.et;
   if(e==='ord'){
     const f=_ped.reg!=null, l=(f?D.os.filter(o=>D.regDe(o)===_ped.reg):D.os).slice().sort((a,b)=>(a.status==='concluido')-(b.status==='concluido')||(_diasAbertaOrdem(b)||0)-(_diasAbertaOrdem(a)||0));
-    return cab(f?_pedRegNome(_ped.reg):'Ordens de produção',`${l.filter(o=>o.status!=='concluido').length} em aberto, ${l.filter(o=>o.status==='concluido').length} prontas.`,(f?B('Ver todas as ordens',"pedidosEtapa('ord',null,true)"):'')+(_pedPode(5)?B('Abrir na tela de Ordens','pedidosAbrirOrdens()'):''))
+    return cab(f?_pedRegNome(_ped.reg):'Ordens de produção',`${l.filter(o=>o.status!=='concluido').length} em aberto, ${l.filter(o=>o.status==='concluido').length} prontas.`,(f?B('Ver todas as ordens',"pedidosEtapa('ord',null,true)"):'')+(_pedPode(5)?(D.ab.some(o=>_ordLotePode(o))?B('Concluir várias','pedidosAbrirOrdens(true)'):'')+B('Abrir na tela de Ordens','pedidosAbrirOrdens()'):''))
       +lista(l,o=>{ const s=_pedEstado([o]), d=_diasAbertaOrdem(o); return linha(`<b>${_stEsc(o.descricao||'Sem descrição')}</b><small>Ordem ${_stEsc(o.numero)}${o.quantidade?` · ${_pedNum(o.quantidade)} un.`:''}${o.desenho?` · Des. ${_stEsc(o.desenho)}`:''}</small>`,`<b class="${s==='done'?'ok':s==='trava'?'bad':s==='fora'?'warn':''}">${_PED_EST[s]}</b><small>${s==='done'?(o.concluido_em?'Concluída em '+_pedDt(o.concluido_em):''):(d!=null?`Aberta há ${_pedDias(d)}`:'')}</small>`,_pedPode(5)?B('Abrir ordem',`abrirModalOrdem('${_stEsc(o.id)}')`):''); },'Nenhuma ordem de produção neste pedido.');
   }
   if(e==='ter') return cab('Terceirizado',`Depois de ${_PED_TERC_DIAS} dias sem retorno, o pedido aparece como travado.`)+lista(D.terc,x=>linha(`<b>${_stEsc(x.o.descricao||'')}</b><small>Ordem ${_stEsc(x.o.numero)}</small>`,`<b class="${(x.d||0)>=_PED_TERC_DIAS?'bad':''}">${x.d!=null?`Há ${_pedDias(x.d)}`:'Sem data de envio'}</b><small>${_stEsc(x.o.terceirizado_nome||'Terceirizado não informado')}</small>`,_pedPode(5)?B('Registrar retorno',`retornarTerceirizado('${_stEsc(x.o.id)}')`):''),'Nenhuma ordem deste pedido está fora da fábrica.');
@@ -15925,7 +15981,13 @@ function pedidosRender(){
 function pedidosAbrir(id){ _ped.id=id; _ped.et=null; _ped.reg=null; _ped.tudo=false; _ped.lista=false; try{ sessionStorage.setItem('sl_pedido',id); }catch(e){} pedidosRender(); _irPara(0); }
 function pedidosPular(n){ const L=_pedLista(); if(!L.length) return; const k=L.findIndex(x=>x.p.id===_ped.id); pedidosAbrir(L[(k+n+L.length)%L.length].p.id); }
 function pedidosEtapa(k,reg,ir){ _ped.et=k; _ped.reg=reg==null?null:reg; _ped.tudo=false; pedidosRender(); if(ir) document.getElementById('pdcPainel')?.scrollIntoView({block:'nearest',behavior:'smooth'}); }
-function pedidosAbrirOrdens(){ const id=_ped.id; sbGo(5,'Ordens'); _pdvOrdemSelecionado=null; _abrirDetalhePdvOrdens(id); }
+function pedidosAbrirOrdens(varias){
+  const id=_ped.id, E=i=>document.getElementById(i), os=ordens.filter(o=>o.pdv_id===id&&!o.excluida_em); sbGo(5,'Ordens');
+  if(!document.getElementById('tab5')?.classList.contains('active')) return;
+  if(E('buscaOrdem')) E('buscaOrdem').value=''; if(E('filtroOrdemPDV')) E('filtroOrdemPDV').value=''; if(E('filtroSemFoto')) E('filtroSemFoto').checked=false; delete buscaOrdemPorPdv[id];
+  if(os.length&&os.every(o=>o.status==='concluido')&&E('mostrarConcluidas')) E('mostrarConcluidas').checked=true;
+  _pdvOrdemSelecionado=null; _abrirDetalhePdvOrdens(id); if(varias) _ordLoteAbrir(id);
+}
 async function pedidosAbrirCarga(){
   const p=pdvs.find(x=>x.id===_ped.id), cs=p?_pedDados(p).cs:[], c=cs.find(x=>x.status!=='Enviado')||cs[0]; sbGo(36,'Expedição'); if(!c) return;
   const fim=Date.now()+8000; while(!carregamentos.some(x=>x.id===c.id)){ if(Date.now()>fim) return; await new Promise(r=>setTimeout(r,150)); }
@@ -38419,7 +38481,7 @@ class Cena{
   }
   modelar(nome,op){
     const chave=nome+'|'+(op.helices||0); if(chave===this.chave) return; this.limparModelo(); this.chave=chave; this.modelo=nome;
-    const B=this.B=(MODELOS[nome]||MODELOS.gota)(this.M,op||{}); this.cena.add(B.raiz); if(op&&op.fechada!=null&&B.abrir){ this.pa=this.pk=op.fechada?0:1; B.aberta=true; B.abrir(this.pk); } else this.pa=null; this.ta=this.tk=0; B.anima(this.t); B.raiz.updateMatrixWorld(true);
+    const B=this.B=(MODELOS[nome]||MODELOS.gota)(this.M,op||{}); this.cena.add(B.raiz); if(op&&op.fechada!=null&&B.abrir){ this.pa=this.pk=op.fechada?0:1; B.aberta=true; B.abrir(this.pk); } else this.pa=null; B.anima(this.t); B.raiz.updateMatrixWorld(true);
     const cx=this.caixa=B.caixa||new T.Box3(); this.pts=[];
     if(!B.caixa) B.pecas.forEach(({m})=>{ if(m.isInstancedMesh) return; m.geometry.computeBoundingBox(); const b=m.geometry.boundingBox; for(let i=0;i<8;i++){ const v=new T.Vector3(i&1?b.max.x:b.min.x,i&2?b.max.y:b.min.y,i&4?b.max.z:b.min.z).applyMatrix4(m.matrixWorld); this.pts.push(v); cx.expandByPoint(v); } });
     else for(let i=0;i<8;i++) this.pts.push(new T.Vector3(i&1?cx.max.x:cx.min.x,i&2?cx.max.y:cx.min.y,(i&4?cx.max.z:cx.min.z)*.2));
@@ -38434,11 +38496,9 @@ class Cena{
   // A máquina fica sempre na cor real, com ou sem ordem. A situação de cada peça aparece nos botões, no aviso ao passar o mouse e na lista.
   atualizar(est){ if(!this.viva) return; this.est=est||null; this.pedir(); }
   porta(aberta){ this.pa=aberta?1:0; this.uso=performance.now(); this.pedir(); }        // abre ou fecha a máquina, com movimento
-  topo(ligado){ this.ta=ligado?1:0; this.uso=performance.now(); this.pedir(); }          // vista superior
   mover(dt){                                                  // leva portas e câmera até o alvo; sem animação, vai direto
     const v=(x,alvo,s)=>dt>0?(alvo>x?Math.min(alvo,x+dt/s):Math.max(alvo,x-dt/s)):alvo;
     if(this.pa!=null&&this.B.abrir&&this.pk!==this.pa){ this.pk=v(this.pk,this.pa,1.5); this.B.abrir(this.pk); }
-    if(this.tk!==this.ta) this.tk=v(this.tk||0,this.ta||0,.9);
   }
   marcar(r){                                                  // contorno grosso na região escolhida
     (this.cascas||[]).forEach(c=>{ c.parent&&c.parent.remove(c); c.geometry.dispose(); }); this.cascas=[]; this.sel=r; if(r==null||!this.B) return;
@@ -38462,7 +38522,7 @@ class Cena{
     return {d:Math.max((xa+xb)/2/tx,(ya+yb)/2/ty),x:(xa-xb)/2,y:(ya-yb)/2,f,dr,up};
   }
   camera(bal){
-    const v=this.B.vista, est=this.cam.aspect<1.45, tk=this.tk?this.tk*this.tk*(3-2*this.tk):0, az=((est?v.azEst:v.az)+bal)*(1-tk)+this.az, el=lim(v.el+this.elv+(est?.04:0),.02,1.2)*(1-tk)+1.46*tk, q=this.dist(az,el);
+    const v=this.B.vista, est=this.cam.aspect<1.45, az=(est?v.azEst:v.az)+bal+this.az, el=lim(v.el+this.elv+(est?.04:0),.02,1.46), q=this.dist(az,el); if(this.chao.material){ const cm=this.chao.material; if(this.opChao==null) this.opChao=cm.opacity; cm.opacity=this.opChao*(1-.85*lim((el-.55)/.7,0,1)); }   // vista de cima: a sombra no chão some aos poucos
     if(!this.enquadre) this.enquadre=this.dist(est?v.azEst:v.az,v.el).d; const d=Math.max(q.d,this.enquadre*.86);
     const alvo=this.centro.clone().addScaledVector(q.dr,q.x).addScaledVector(q.up,q.y); this.cam.position.copy(alvo).addScaledVector(q.f,d); this.cam.lookAt(alvo);
   }
@@ -38506,7 +38566,7 @@ class Cena{
         if(!a){ if(e.pointerType==='mouse'&&this.op.aoClicar&&performance.now()-tOlha>50){ tOlha=performance.now(); avisa(this.regiaoEm(e.clientX,e.clientY),e); } return; }
         if(e.pointerId!==a.id) return; const dx=e.clientX-a.x,dy=e.clientY-a.y; a.m=Math.max(a.m,Math.hypot(e.clientX-a.x0,e.clientY-a.y0)); if(a.m<6) return;
         if(!a.cap){ a.cap=true; try{ cv.setPointerCapture(e.pointerId); }catch(_){} avisa(null,e); cv.classList.add('pega'); }
-        const k=-dx/Math.max(260,this.w)*3.4; this.az+=k; this.vaz=ligadoMov()?k*.5:0; if(!a.toque) this.elv=lim(this.elv+dy*.005,-.28,.75); a.x=e.clientX; a.y=e.clientY; this.pedir(); });
+        const k=-dx/Math.max(260,this.w)*3.4; this.az+=k; this.vaz=ligadoMov()?k*.5:0; this.elv=lim(this.elv+dy*.006,-.28,1.46-this.B.vista.el); a.x=e.clientX; a.y=e.clientY; this.pedir(); });
       const solta=e=>{ const a=this.arr; if(!a||e.pointerId!==a.id) return; this.arr=null; cv.classList.remove('pega'); if(e.type==='pointerup'&&a.m<6&&this.op.aoClicar){ const r=this.regiaoEm(e.clientX,e.clientY); if(r!=null) this.op.aoClicar(r); } this.pedir(); };
       on(cv,'pointerup',solta); on(cv,'pointercancel',solta); on(cv,'pointerleave',e=>{ if(!this.arr) avisa(null,e); }); }
     on(document,'visibilitychange',()=>this.pedir());
@@ -38558,7 +38618,7 @@ function modelo3D(){
   if(fam==='cozinhador') return l.length?'':'cozinhador';      // CV200 e outros são máquinas diferentes da fotografada
   return l.length===1?TEM3D[l[0]]||'':'';                       // sem sigla, ou com mais de uma: não dá para afirmar qual é
 }
-const DENTRO=/^(hel|cor|eixo|cesto|oleo|rotor|prato|pass)/, ABRE={prensa:1,psl300:1,psl600:1,moinho:1,valvula:1}, TOPO={moinho:1,valvula:1};
+const DENTRO=/^(hel|cor|eixo|cesto|oleo|rotor|prato|pass)/, ABRE={prensa:1,psl300:1,psl600:1,moinho:1,valvula:1};
 const svg2D=()=>document.querySelector('#pdcMain .pdc-dr svg.pdc-eq[role=group]');
 const grupo2D=r=>[...document.querySelectorAll('#pdcMain .pdc-dr g[data-r]')].find(g=>g.dataset.r===r);
 const clicar=r=>{ const g=grupo2D(r); if(g) g.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true})); };
@@ -38593,10 +38653,10 @@ function encaixar(){
   if(pode){ const b=document.createElement('button'); b.type='button'; b.className='v8-p3-troca'; b.dataset.v8f='troca'; b.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true">${tres?'<path d="M4 5h16v14H4zM4 10h16M9 10v9"/>':'<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/>'}</svg>${tres?'Ver em 2D':'Ver em 3D'}`;
     b.onclick=()=>{ try{ localStorage.setItem(CH,quer3D()?'2d':'3d'); }catch(e){} pedidosRender(); };
     const cx=document.createElement('div'); cx.className='v8-p3-vistas'; cx.append(b); dr.prepend(cx);
-    if(P.mod!==_ped.id+mod){ P.mod=_ped.id+mod; P.ab=false; P.topo=false; P.reg=null; }
+    if(P.mod!==_ped.id+mod){ P.mod=_ped.id+mod; P.ab=false; P.reg=null; }
     if(tres){ const nb=(id,on,sim,nao,f)=>{ const n=document.createElement('button'); n.type='button'; n.className='v8-p3-troca'; n.dataset.v8f=id; n.textContent=on?sim:nao; n.onclick=f; cx.append(n); };
       if(ABRE[mod]) nb('porta',P.ab,'Fechar máquina','Abrir máquina',()=>{ P.ab=!P.ab; pedidosRender(); });
-      if(TOPO[mod]) nb('topo',P.topo,'Vista normal','Vista superior',()=>{ P.topo=!P.topo; pedidosRender(); }); } }
+    } }
   dr.classList.toggle('v8-p2-on',!tres&&svg.classList.contains('real'));
   if(!tres){ if(svg.classList.contains('real')) svg.after(botoes(ler(svg),r=>svg.querySelectorAll('g[data-r]').forEach(g=>g.classList.toggle('passa',g.dataset.r===r)))); if(P.inst){ const i=P.inst; P.inst=null; i.destruir(); } if(P.host) P.host.remove(); return; }
   { const s=_ped.reg||null; if(s!==P.reg){ P.reg=s; if(s&&DENTRO.test(s)&&!P.ab&&ABRE[mod]){ P.ab=true; const q=dr.querySelector('[data-v8f=porta]'); if(q) q.textContent='Fechar máquina'; } } }
@@ -38604,7 +38664,7 @@ function encaixar(){
   const nav=botoes(est,r=>P.inst&&P.inst.destacar(r));
   dr.insertBefore(h,svg); svg.after(nav); h.classList.toggle('alto',fam==='cozinhador');
   if(P.dica&&!P.dica.hidden){ const g=grupo2D(P.dica.dataset.r); if(g) P.dica.textContent=g.getAttribute('aria-label'); else P.dica.hidden=true; }
-  const aplicar=i=>{ i.trocar(mod,{helices:fam==='prensa'?hs:0,fechada:!P.ab}); i.porta(P.ab); i.topo(P.topo); i.atualizar(est); i.selecionar(_ped.reg&&est[_ped.reg]?_ped.reg:null); };
+  const aplicar=i=>{ i.trocar(mod,{helices:fam==='prensa'?hs:0,fechada:!P.ab}); i.porta(P.ab); i.atualizar(est); i.selecionar(_ped.reg&&est[_ped.reg]?_ped.reg:null); };
   if(P.inst&&P.inst.viva){ dr.classList.add('v8-p3-on'); aplicar(P.inst); P.inst.medir(); P.inst.quadro(performance.now(),true); P.inst.acordar(); return; }
   if(P.abrindo) return; P.abrindo=true;
   // até a cena ficar pronta, o desenho 2D continua na tela
@@ -39399,11 +39459,13 @@ html body #listaOrdens{container:v8ord/inline-size}
 html body #tab5 .ord-wrap{border:1px solid var(--ds-line)!important;border-radius:var(--ds-r3)!important;box-shadow:var(--ds-e2)!important}
 html body #tab5 .ord-wrap>div:first-child{background:var(--ds-surface)!important;padding:16px 20px!important;border-bottom:1px solid var(--ds-line)!important;border-radius:var(--ds-r3) var(--ds-r3) 0 0}
 html body #tab5 .ord-wrap>div:first-child>span:first-child{font:700 18px/1.25 var(--sl-disp)!important;color:var(--ds-ink)!important;flex:2 1 300px;min-width:0;overflow-wrap:anywhere}
+html body #tab5 .ord-wrap>div:first-child>span:last-child{flex:0 1 auto!important}
+html body #tab5 .ord-wrap>div:first-child>span:last-child input{width:210px}
 html body #tab5 .ord-wrap>div:first-child input{min-height:38px;padding:0 14px!important;font-size:13px!important}
 html body #tab5 .ord-wrap>div:first-child>span:last-child>span{color:var(--ds-ink-2)!important;font-size:13px}
-html body #tab5 .ord-scroll>table{min-width:1056px!important;font-size:13px!important}
-html body #tab5 .ord-scroll col:nth-child(1){width:58px!important}html body #tab5 .ord-scroll col:nth-child(2){width:120px!important}html body #tab5 .ord-scroll col:nth-child(3){width:92px!important}html body #tab5 .ord-scroll col:nth-child(5){width:44px!important}html body #tab5 .ord-scroll col:nth-child(6){width:178px!important}html body #tab5 .ord-scroll col:nth-child(7){width:292px!important}html body #tab5 .ord-scroll col:nth-child(8){width:118px!important}
-html body #tab5 .ord-scroll :is(th,td):nth-child(7)>div{grid-template-columns:none!important;grid-auto-flow:column;grid-auto-columns:31px!important;justify-content:start}
+html body #tab5 .ord-scroll>table{min-width:calc(var(--ops,9)*28px + 770px)!important;font-size:13px!important}
+html body #tab5 .ord-scroll col:nth-child(1){width:58px!important}html body #tab5 .ord-scroll col:nth-child(2){width:110px!important}html body #tab5 .ord-scroll col:nth-child(3){width:84px!important}html body #tab5 .ord-scroll col:nth-child(5){width:40px!important}html body #tab5 .ord-scroll col:nth-child(6){width:166px!important}html body #tab5 .ord-scroll col:nth-child(7){width:calc(var(--ops,9)*28px + 16px)!important}html body #tab5 .ord-scroll col:nth-child(8){width:156px!important}
+html body #tab5 .ord-scroll :is(th,td):nth-child(7)>div{grid-template-columns:none!important;grid-auto-flow:column;grid-auto-columns:28px!important;justify-content:start}
 html body #tab5 .ord-scroll th{text-transform:none!important;letter-spacing:0!important;font-size:12px!important;vertical-align:bottom!important}
 html body #tab5 .ord-scroll th:nth-child(7){height:104px!important}
 html body #tab5 .ord-scroll th:nth-child(7) span{width:auto!important;letter-spacing:0!important;text-transform:none!important;font-size:12px!important;font-weight:600!important;color:var(--ds-ink-2)!important}
@@ -39426,7 +39488,7 @@ html body #tab5 .ord-scroll td:nth-child(6)>[style*="#fff0dc"]{background:var(--
 html body #tab5 .ord-scroll td:nth-child(6)>[style*="#fff3dc"]{background:var(--ds-sunken)!important;color:var(--ds-ink-2)!important;box-shadow:inset 0 0 0 1px var(--ds-line)}
 html body #tab5 .ord-scroll td:nth-child(6)>[title^="Clique para concluir"]{color:var(--ds-ink)!important;font-weight:700!important}
 /* máquinas */
-html body #tab5 .ordDot{width:31px;height:40px;border-radius:10px}
+html body #tab5 .ordDot{width:28px;height:40px;border-radius:10px}
 html body #tab5 .ordDot:hover{transform:none;background:var(--ds-primary-soft)}
 html body #tab5 .ordDot:focus-visible{outline:2px solid var(--ds-primary);outline-offset:-2px}
 html body #tab5 .ordDot>span{width:22px!important;height:22px!important}
@@ -39435,19 +39497,57 @@ html body #tab5 .ordDot>span[style*="background:#2e7d32"]{background:var(--ds-ok
 html body #tab5 .ordDot>span[style*="background:#2e7d32"]:empty::after{content:"";width:9px;height:5px;border:solid #fff;border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg)}
 html body #tab5 .ordDot>span[style*="border:4px solid"]{width:24px!important;height:24px!important;border-width:6px!important;box-shadow:0 0 0 3px var(--ds-primary-soft)}
 /* ações da linha */
-html body #tab5 .ordAcoes{grid-template-columns:repeat(3,34px)!important;gap:2px!important}
-html body #tab5 .ordAcoes .btn{width:34px;height:34px;min-height:0;padding:0!important;display:inline-flex;align-items:center;justify-content:center;border:0!important;border-radius:10px!important;background:transparent!important;box-shadow:none!important;color:var(--ds-ink-2)!important;font-size:15px!important}
-html body #tab5 .ordAcoes .btn:hover{background:var(--ds-primary-soft)!important;color:var(--ds-primary)!important}
-html body #tab5 .ordAcoes .btn[onclick^="finalizarOrdem"]{color:var(--ds-ok)!important}
-html body #tab5 .ordAcoes .btn.danger:hover{background:var(--ds-bad-bg)!important;color:var(--ds-bad)!important}
+html body #tab5 .ordAcoes{display:flex;gap:6px;justify-content:flex-end;align-items:center}
+html body .ord-ac,html body #tab5 .ord-varias{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 12px;border:0;border-radius:var(--ds-r1);background:var(--ds-surface);box-shadow:inset 0 0 0 1px var(--ds-line-2);color:var(--ds-ink);font:600 13.5px/1.2 var(--sl-font);white-space:nowrap;cursor:pointer;transition:background var(--ds-t1),box-shadow var(--ds-t1)}
+html body :is(.ord-ac,#tab5 .ord-varias):hover{background:var(--ds-sunken)}
+html body .ord-ac svg,html body .ord-menu svg{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+html body .ordAcoes .ord-ac.pri,html body .v8-ord .ord-ac.pri{color:var(--ds-ok);background:var(--ds-ok-bg);box-shadow:none}
+html body :is(.ordAcoes,.v8-ord) .ord-ac.pri:hover{background:var(--ds-ok);color:#fff}
+html body #tab5 .ord-ac.mais{width:36px;padding:0;color:var(--ds-ink-2)}
+html body #tab5 .ord-ac.mais svg{width:20px;height:20px;stroke-width:3}
+html body :is(.ord-ac,.ord-varias):focus-visible,html body .ord-menu .user-menu-item:focus-visible{outline:2px solid var(--ds-primary);outline-offset:2px}
+html body #menuEtapaOrdem.ord-menu .user-menu-item{width:100%;border:0;background:transparent;text-align:left;cursor:pointer;font-family:inherit}
+html body #menuEtapaOrdem.ord-menu .perigo{color:var(--ds-bad)!important}
+html body #menuEtapaOrdem.ord-menu .perigo:hover{background:var(--ds-bad-bg)!important}
+/* concluir várias */
+html body #tab5 .ord-lote col:nth-child(8){width:0!important}
+html body #tab5 .ord-lote :is(th,td):nth-child(8){position:static!important;padding:0!important;box-shadow:none!important;width:0!important}
+html body #tab5 .ordAcoes .ord-ac.pri.ret,html body .v8-ord .ord-ac.pri.ret{color:var(--ds-warn);background:var(--ds-warn-bg)}
+html body :is(.ordAcoes,.v8-ord) .ord-ac.pri.ret:hover{background:var(--ds-warn);color:#fff}
+html body #tab5 .ord-caixa{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:var(--ds-r1);cursor:pointer;flex:none}
+html body #tab5 .ord-caixa:hover{background:var(--ds-primary-soft)}
+html body #tab5 .ord-caixa input{width:22px;height:22px;margin:0;accent-color:var(--ds-primary);cursor:inherit}
+html body #tab5 .ord-caixa.nao{cursor:not-allowed;opacity:.45}
+html body #tab5 tr.ord-sel>td{background:var(--ds-primary-soft)!important}
+html body #tab5 .ord-barra{position:sticky;bottom:14px;z-index:30;display:flex;align-items:center;justify-content:space-between;gap:10px 18px;flex-wrap:wrap;margin:0 0 16px;padding:12px 16px;border-radius:var(--ds-r2);background:var(--ds-chrome);color:#fff;box-shadow:var(--ds-e3)}
+html body #tab5 .ord-barra b{font:600 16px/1.3 var(--sl-disp)}
+html body #tab5 .ord-barra span{display:flex;gap:8px;flex-wrap:wrap}
+html body #tab5 .ord-barra .ord-ac{min-height:42px;background:transparent;color:#fff;box-shadow:inset 0 0 0 1px var(--ds-chrome-line)}
+html body #tab5 .ord-barra .ord-ac:hover{background:var(--ds-chrome-2)}
+html body #tab5 .ord-barra .ord-ac.pri{background:var(--ds-primary);box-shadow:none}
+html body #tab5 .ord-barra .ord-ac.pri:hover{background:var(--ds-primary-hover)}
+html body #tab5 .ord-barra .ord-ac:disabled{opacity:.5;cursor:default}
 html body #tab5 .ord-scroll td:first-child>.btn{width:38px;height:38px;min-height:0;padding:0!important;display:inline-flex;align-items:center;justify-content:center;border-radius:10px!important;border:1px dashed var(--ds-line-2)!important;box-shadow:none!important;background:transparent!important;color:var(--ds-warn)!important;font-size:16px!important}
 html body #tab5 .ord-scroll+div{background:var(--ds-surface)!important;border-top:1px solid var(--ds-line)!important;font-size:12.5px!important;padding:12px 20px!important;color:var(--ds-ink-2)!important;border-radius:0 0 var(--ds-r3) var(--ds-r3)}
 /* área menor que a tabela: rola dentro do quadro, com as ações sempre à vista */
-@container v8ord (max-width:1057px){
+@container v8ord (max-width:1049px){
+ html body #tab5 .ordAcoes .ord-ac{width:36px;padding:0;font-size:0;gap:0}
+ html body #tab5 .ord-scroll col:nth-child(1){width:48px!important}html body #tab5 .ord-scroll col:nth-child(2){width:104px!important}html body #tab5 .ord-scroll col:nth-child(3){width:70px!important}html body #tab5 .ord-scroll col:nth-child(6){width:142px!important}html body #tab5 .ord-scroll col:nth-child(7){width:calc(var(--ops,9)*24px + 14px)!important}
+ html body #tab5 .ord-scroll col:nth-child(8){width:90px!important}
+ html body #tab5 .ord-scroll>table{min-width:calc(var(--ops,9)*24px + 612px)!important}
+ html body #tab5 .ord-scroll :is(th,td):nth-child(7)>div{grid-auto-columns:24px!important;grid-template-columns:none!important}
+ html body #tab5 .ordDot{width:24px}html body #tab5 .ordDot>span{width:19px!important;height:19px!important}
+ html body #tab5 .ord-scroll td:last-child{border-left:1px solid var(--ds-line)}
  html body #tab5 .ord-wrap{overflow:hidden!important}
  html body #tab5 .ord-scroll{overflow-x:auto!important}
  html body #tab5 #listaOrdens thead th{position:static!important}
  html body #tab5 .ord-scroll td:last-child{position:sticky;right:0;background:var(--ds-surface)!important;box-shadow:-10px 0 14px -12px rgba(12,31,24,.35)}
+}
+@container v8ord (max-width:856px){
+ html body #tab5 .ord-scroll col:nth-child(6){width:132px!important}html body #tab5 .ord-scroll col:nth-child(7){width:calc(var(--ops,9)*20px + 12px)!important}
+ html body #tab5 .ord-scroll>table{min-width:calc(var(--ops,9)*20px + 590px)!important}
+ html body #tab5 .ord-scroll :is(th,td):nth-child(7)>div{grid-auto-columns:20px!important}
+ html body #tab5 .ordDot{width:20px}html body #tab5 .ordDot>span{width:16px!important;height:16px!important}
 }
 /* menu de etapas: alvo grande */
 html body :is(#menuEtapaOrdem,#menuEscolhaEtapa){padding:8px!important;max-height:calc(100vh - 16px);overflow:auto;border-radius:16px!important;box-shadow:var(--ds-e3)!important;background:var(--ds-surface)!important;box-sizing:border-box}
@@ -39480,7 +39580,16 @@ html body :is(#menuEtapaOrdem,#menuEscolhaEtapa) [style*="font-size:10px"]{font-
  html body #tab5 .v8-ord .v8-dica{margin-left:auto;padding-left:10px;font:600 13px var(--sl-font);text-align:right;flex:none;max-width:48%}
  html body #tab5 .v8-ord>div:last-child>div{display:flex!important;gap:6px!important}
  html body #tab5 .v8-ord>div:last-child>div .btn{flex:1 1 0;min-width:44px;min-height:46px;padding:0!important;display:inline-flex;align-items:center;justify-content:center;border-radius:12px!important;border:1px solid var(--ds-line)!important;background:var(--ds-surface)!important;box-shadow:none!important;color:var(--ds-ink-2)!important;font-size:18px!important}
- html body #tab5 .v8-ord>div:last-child>div .btn[onclick^="finalizarOrdem"]{color:var(--ds-ok)!important}
+ html body #tab5 .v8-ord>div:last-child>div .ord-ac{flex:1 1 0;min-height:48px;font-size:15px}
+ html body #tab5 .v8-ord>div:last-child>div .ord-ac.mais{flex:0 0 52px}
+ html body #tab5 .v8-ord:has(.ord-caixa input:checked){box-shadow:inset 0 0 0 2px var(--ds-primary)}
+ html body #tab5 .ord-varias{min-height:44px;flex:1 1 100%}
+ html body #tab5 .ord-wrap>div:first-child>span:last-child{flex-wrap:wrap;min-width:0!important;flex:1 1 100%!important}
+ html body #tab5 .ord-wrap>div:first-child>span:last-child input{min-width:0;max-width:none!important}
+ html body #tab5 .ord-barra{position:fixed;left:12px;right:12px;bottom:calc(96px + env(safe-area-inset-bottom,0px));margin:0;padding:12px}
+ html body #tab5 #listaOrdens:has(.ord-barra){padding-bottom:130px}
+ html body #tab5 .ord-barra span{width:100%}
+ html body #tab5 .ord-barra .ord-ac{flex:1 1 auto;min-height:46px;padding:0 10px}
  html body #tab5 .v8-ord>div:last-child>div .btn.danger{color:var(--ds-bad)!important}
  html body :is(#menuEtapaOrdem,#menuEscolhaEtapa) .user-menu-item{min-height:50px;font-size:16px!important}
  html body #listaOrdens>.btn{min-height:44px}
