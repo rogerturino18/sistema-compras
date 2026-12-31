@@ -6244,7 +6244,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-12-31 · build 576';
+const APP_BUILD='2026-12-31 · build 577';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -36380,6 +36380,9 @@ html body #tab42 .v8-p3-pecas button{min-height:44px}
 }
 @media(prefers-reduced-motion:reduce){html body #tab42 .v8-p3-pecas button{transition:none}}
 
+/* no 3D a peça mantém a cor real e a situação fica no contorno: a legenda acompanha */
+.v8-p3-on .pdc-leg svg :is(.fab,.fora,.terc,.trava),.v8-p3-on .v8-p3-pecas svg :is(.fab,.fora,.terc,.trava){fill:var(--ds-line-2)!important}
+
 </style>
 <script id="v8-cena3d-js">
 // SL ÓLEOS · cenas 3D (three.js r160, carregado só quando a primeira cena aparece). Contrato em window.SL3D.montar().
@@ -36848,7 +36851,16 @@ function prensaGaiola(K){
     par.push(mv(prisma(hx,0,h*.82),x,y,z,0,ry,0),mv(rev([[h*.8,0],[h*.8,r*.86],[h,r*.76],[h,0]],0,TAU,9),x,y,z,0,ry,0),mv(rev([[h*.95,0],[h*.95,r*(s>0?.2:.45)],[h*(s>0?1.12:1.35),r*(s>0?.16:.36)],[h*(s>0?1.12:1.35),0]],0,TAU,6),x,y,z,0,ry,0)); };
   // barra longitudinal da casca entre dois raios e dois ângulos
   const barra=(r0,r1,t0,t1,x0,x1)=>prisma([pol(r0,t0),pol(r1,t0),pol(r1,(t0+t1)/2),pol(r1,t1),pol(r0,t1),pol(r0,(t0+t1)/2)],x0,x1);
+  // borda do corte: chapas planas que fecham as nervuras. F.q = seção entre dois raios, encostada no ângulo do corte; F.pf = parafuso de frente para quem olha
+  const naBorda=(t)=>(r,o)=>{ const p=pol(r,t); return [p[0]-o*Math.sin(t),p[1]+o*Math.cos(t)]; }, bc=naBorda(D0), bb=naBorda(D1-TAU);
+  const secao=f=>(r0,r1,oa,ob)=>[f(r0,oa),f(r1,oa),f(r1,ob),f(r0,ob)], qc=secao(bc), qb=secao(bb);
+  const frente=(f,a)=>(g,x,r,o)=>{ const p=f(r,o); return mv(g,x,p[1],p[0],a,-PI/2,0); }, fc=frente(bc,PI/2-D0), fb=frente(bb,-(PI/2+D1-TAU));
+  K.FL={q:qc,pf:(x,r,o,a,h)=>fc(paraf(0,0,0,a,h),x,r,o)};
   gaiolas.forEach((q,k)=>{
+    (k?[[q.a+.02,FA],[FB,q.b-.02]]:[[q.a+.02,q.b-.02]]).forEach(([a,b])=>pint.push(prisma(qc(.52,.80,-.04,0),a,b)));
+    pint.push(prisma(qb(.505,.665,0,.05),q.a+.02,q.b-.02),prisma(qb(.68,.83,0,.028),q.a+.02,q.b-.02));
+    const nf=9, tr=(q.b-q.a-.04)/nf; for(let i=0;i<nf;i++){ const x=q.a+.02+tr*i; pint.push(prisma(qb(.835,.875,.004,.05),x+.008,x+tr-.008));
+      preto.push(fb(cil(.026,0,.003,.001,14),x+tr*.5,.60,.05),fb(cil(.030,0,.003,.001,14),x+tr*.3,.755,.028)); }
     // casca: barras de aço por dentro, chapa pintada por fora, frestas entre elas
     const nb=40, d=(C1-C0)/nb, vao=.0105;
     for(let i=0;i<nb;i++){ const t0=C0+d*i+(i?vao:0),t1=C0+d*(i+1)-(i<nb-1?vao:0),m=(t0+t1)/2, boca=k&&m>60*G&&m<120*G;
@@ -36910,17 +36922,21 @@ function prensaGaiola(K){
   return t=>{ ro.rotation.x=t*2.2;
     gotas.forEach((g,i)=>{ const k=(t*g.v+g.f)%1; let y=g.y0,e; if(k<.5){ e=.25+k*1.5; y-=e*.02; } else { const q=(k-.5)*2; e=1; y-=.015+q*q*(g.y0-g.y1); } o.position.set(g.x,Math.max(g.y1,y),g.z); o.rotation.set(0,0,PI/2); o.scale.set(e*(k>.5?1.3:1),e,e); o.updateMatrix(); gt.setMatrixAt(i,o.matrix); }); gt.instanceMatrix.needsUpdate=true; };
 }
+// Interior igual em todas as prensas; de um modelo para outro muda o tamanho dos helicoides. Fotos 36 e 37 (cesto aberto real): corpo liso e grosso, pá de topo plano, régua com um dente por vão. Não há anel dentado.
+// Prensa grande: corpo de um helicoide encosta no do outro. Prensa pequena pode ter distancial entre eles: K.op.distancial.
 // Rotor (eixo, helicoides, anéis), cortadores, cone de saída, mancais e números. Helicoide 1 na alimentação (+x), N junto do cone (-x).
 function prensaRotor(K){
   const {M,peca,grupo,Y,N,w,X0,X1}=K, R=.49, [C0,C1]=K.CG||[50*PI/180,332*PI/180], rot=grupo(0,Y,0), kc=.80;
-  const nuc=i=>.185+.075*i/(N-1), eixo=[cil(.17,-3.80,3.75,.02,28),cil(.20,3.14,3.70,.012,28)];
-  for(let i=0;i<N;i++){ const b=X1-i*w, a=b-w*kc, r1=nuc(i), r0=r1+.03, L=b-a;  // r0 no lado -x: o corpo engrossa rumo ao cone
-    const passo=.42-.08*i/(N-1), voltas=Math.max(1.15,(L-.12)/passo);
-    peca('hel'+(i+1),M.aco,[rev([[a,.13],[a,r0-.014],[a+.014,r0],[b-.014,r1],[b,r1-.014],[b,.13]],0,TAU,48),filete({x0:a+.004,x1:b-.004,r0,r1,R,e0:.10,e1:.042,voltas,fase:i*2.1,seg:Math.ceil(voltas*46)})],rot);
-    eixo.push(anel(.13,r0+.004,a-w*(1-kc)+.006,a-w*(1-kc)*.72,0,TAU,30),anel(.13,r0-.03,a-w*(1-kc)*.72,a-.006,0,TAU,30));
-    // cortador: anel com facas, no vão entre as helicoides
-    const e=w*(1-kc)*.55, x=a-w*(1-kc)*.62, fac=[C0+.10,C0+1.25,C0+2.45,C0+3.6,C1-.10].map(t=>mv(caixa(e*.9,.17,.11,0,.415,0,.012),x+e/2,0,0,PI/2-t,0,0));
-    peca('cor'+(i+1),M.ferro,[anel(.455,.522,x,x+e,C0,C1,64),...fac]).position.y=Y; }
+  const nuc=i=>.235+.065*i/(N-1), eixo=[cil(.17,-3.80,3.75,.02,28),cil(.20,3.14,3.70,.012,28)];
+  for(let i=0;i<N;i++){ const b=X1-i*w, a=b-w*kc, r1=nuc(i), r0=r1+.022, dist=!!K.op.distancial, ac=dist?a:b-w+.004;  // r0 no lado -x: o corpo engrossa rumo ao cone
+    const voltas=1.12;
+    peca('hel'+(i+1),M.aco,[rev([[ac,.13],[ac,r0-.012],[ac+.012,r0],[b-.012,r1],[b,r1-.012],[b,.13]],0,TAU,48)],rot); peca('hel'+(i+1),M.acoFosco,[filete({x0:a+.004,x1:b-.004,r0,r1,R,e0:.125,e1:.095,voltas,fase:i*2.1,seg:Math.ceil(voltas*46)})],rot);
+    if(dist) eixo.push(anel(.13,r0-.006,a-w*(1-kc)+.006,a-w*(1-kc)*.72,0,TAU,30),anel(.13,r0-.018,a-w*(1-kc)*.72,a-.006,0,TAU,30));
+    // cortador: trecho da régua parafusada na borda do cesto, com o dente que desce no vão entre os helicoides
+    const e=w*(1-kc)*.55, x=a-w*(1-kc)*.62, fac=[C0+1.25,C0+2.45,C0+3.6].map(t=>mv(caixa(e*.9,.12,.11,0,.45,0,.012),x+e/2,0,0,PI/2-t,0,0));
+    const F=K.FL, xd=x+e/2, ld=lim(w*.15,.075,.12)/2, tre=[]; [[-3.27,-.45],[-.23,3.09]].forEach(([p,q])=>{ const u=Math.max(p,b-w+.004), v=Math.min(q,b-.004); if(v-u>.05){ tre.push(prisma(F.q(.505,.655,-.075,-.04),u,v)); const n=v-u>.45?2:1; for(let j=0;j<n;j++) tre.push(F.pf(u+(v-u)*(j+.5)/n,.60,-.075,.026,.022)); } });
+    tre.push(prisma(F.q(r0+.018,.52,-.075,-.005),xd-ld,xd+ld));
+    peca('cor'+(i+1),M.cinzaInterno,[...tre,...fac]).position.y=Y; }
   peca('eixo',M.acoFosco,eixo,rot);
   // --- cone de saída: cone de aço girando na passagem da parede, luva fixa e, no trecho hidráulico, o conjunto pintado que empurra o cone (foto 10)
   peca('cone',M.aco,[rev([[-3.30,.16],[-3.30,.455],[-3.34,.465],[-3.43,.40],[-3.43,.16]],0,TAU,44)],rot);
@@ -37727,9 +37743,10 @@ class Cena{
     if(!this.viva) return; this.est=est||null; const M=this.M;
     this.B.pecas.forEach(({r,m})=>{ const d=m.userData; if(d.soNatural) m.visible=!est; if(d.fixo) return;
       const e=est?(M.est[est[r]]?est[r]:''):null; if(d.e===e) return; d.e=e;
-      m.material=e==null?d.nat:M.est[e]; m.castShadow=e!=='todo'; m.renderOrder=e==='todo'?2:0;
-      if(e!=null&&!d.lin){ const g=new T.EdgesGeometry(m.geometry,34); d.lin=new T.LineSegments(g,M.lin['']); d.lin.computeLineDistances(); d.lin.raycast=()=>{}; m.add(d.lin); }
-      if(d.lin){ d.lin.visible=e!=null; if(e!=null) d.lin.material=M.lin[e]; } });
+      // com ordem, a peça fica com a cor real e a situação vai no contorno; vidro = não iniciada; clara = sem ordem
+      m.material=e==null||(e&&e!=='todo')?d.nat:M.est[e]; m.castShadow=e!=='todo'; m.renderOrder=e==='todo'?2:0;
+      if(e!=null&&e!=='done'&&!d.lin){ const g=new T.EdgesGeometry(m.geometry,34); d.lin=new T.LineSegments(g,M.lin['']); d.lin.computeLineDistances(); d.lin.raycast=()=>{}; m.add(d.lin); }
+      if(d.lin){ d.lin.visible=e!=null&&e!=='done'; if(e!=null) d.lin.material=M.lin[e]; } });
     this.luz.shadow.needsUpdate=true; this.pedir();
   }
   marcar(r){                                                  // contorno grosso na região escolhida
