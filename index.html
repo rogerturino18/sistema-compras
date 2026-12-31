@@ -1196,6 +1196,7 @@ table[style*="min-width:1606px"][style*="table-layout:fixed"] td:nth-child(4) * 
 <div id="sbpanel_producao" style="display:none;position:fixed;left:52px;top:56px;bottom:0;width:260px;background:#fff;border-right:1px solid #e0e0e0;z-index:16;box-shadow:4px 0 16px rgba(0,0,0,0.1);overflow-y:auto">
   <div style="padding:10px 14px 6px;font-size:11px;font-weight:700;color:#2e7d32;text-transform:uppercase;border-bottom:1px solid #e8f5e9">🔧 Produção</div>
   <div style="padding:6px 0">
+    <div class="sbi" id="sbi_42" onclick="sbGo(42,'Pedidos')">🧭 Pedidos</div>
     <div class="sbi" onclick="sbGo(28,'Estrutura de Equipamentos')">📐 Estrutura de Equipamentos</div>
     <div class="sbi" onclick="sbGo(5,'Ordens')">🔧 Ordens de Produção</div>
     <div class="sbi" onclick="abrirScannerOrdem()">📷 Escanear QR da Ordem</div>
@@ -5655,6 +5656,9 @@ body.msn-on #btnCentralPendencias{bottom:62px!important}
 </div>
 
 
+<!-- TAB 42: PEDIDOS (como está cada pedido) -->
+<div class="panel" id="tab42"><div id="pedidosCorpo"></div></div>
+
 <!-- TAB 29: CONTROLE DE EPI -->
 <div class="panel" id="tab29">
   <div class="toolbar">
@@ -6240,7 +6244,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-12-30 · build 570';
+const APP_BUILD='2026-12-30 · build 571';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -15711,6 +15715,205 @@ async function pnlPrevistas(id){
 }
 // ===== FIM PAINEL DE PROJETOS =====
 
+// ===== PEDIDOS (tela 42): como está cada pedido =====
+// Só mostra: prazo, situação e etapas vêm do mesmo cálculo do Painel de Projetos (_pnlInfo). Os botões abrem as telas que já existem.
+const _ped={id:null,et:null,reg:null,so:'ativos',cargas:[],em:0,busy:false,falhou:false,tudo:false,lista:false};
+const _PED_TERC_DIAS=10; // mesmo limite do aviso de terceirizados do Dashboard
+const _pedNum=n=>`${n}`.replace('.',',');
+const _pedQt=(n,um,varios)=>`${n} ${n===1?um:varios}`;
+const _pedDias=n=>_pedQt(n,'dia','dias');
+const _pedDt=iso=>{ const m=String(iso||'').match(/^(\d{4})-(\d\d)-(\d\d)/); return m?`${m[3]}/${m[2]}/${m[1]}`:''; };
+const _pedPode=n=>!window._tabsPermitidas||window._tabsPermitidas.has(n);
+async function _pedCarregar(forcar){
+  if(_ped.busy||(!forcar&&_ped.em&&Date.now()-_ped.em<60000)) return;
+  _ped.busy=true;
+  try{
+    _ped.cargas=await apiAll('carregamentos','?select=id,numero,pdv_id,pdv_numero,status,transportadora,carregamento_itens(id,descricao,qtd,pronto,carregado,ordem_producao_id,item_desenho_id)&order=criado_em.desc');
+    _pnl.carr=_ped.cargas; _ped.falhou=false;
+  }catch(e){ console.warn('[pedidos] carregamentos',e); _ped.falhou=true; }
+  finally{ _ped.em=Date.now(); _ped.busy=false; pedidosRender(); }
+}
+function pedidosInit(){
+  if(!_ped.id){ try{ _ped.id=sessionStorage.getItem('sl_pedido'); }catch(e){} }
+  pedidosRender(); _pedCarregar();
+}
+function _pedDados(p){
+  const i=_pnlInfo(p,Date.now()), n=_pdvNumOrd(p);
+  const os=ordens.filter(o=>o.pdv_id===p.id&&!o.excluida_em), ab=os.filter(o=>o.status!=='concluido');
+  const terc=ab.filter(o=>o.status==='terceirizado').map(o=>({o,d:_centralDiasDesde(o.terceirizado_data)})).sort((a,b)=>(b.d||0)-(a.d||0));
+  const cs=_ped.cargas.filter(c=>c.pdv_id===p.id||(n&&!c.pdv_id&&_dig(c.pdv_numero)===n));
+  const its=cs.flatMap(c=>_expItensVis(c).map(it=>({it,c,ok:c.status==='Enviado'||!!it.pronto||!!it.carregado})));
+  return {p,i,os,ab,terc,cs,its,prontos:its.filter(x=>x.ok).length,entregue:i.sit==='entregue',atraso:i.sit!=='entregue'&&i.dias!=null&&i.dias<0?-i.dias:0};
+}
+function _pedLista(){
+  const q=(document.getElementById('buscaPedidos')?.value||'').trim().toLowerCase();
+  return pdvs.filter(p=>p.ativo!==false&&!['TESTE','INDUSTRIA'].includes(String(p.numero).toUpperCase())).map(p=>({p,i:_pnlInfo(p,Date.now())}))
+    .filter(x=>x.p.numero&&(q?`${x.p.numero} ${x.p.cliente||''} ${nomeEquipamentoPDV(x.p)}`.toLowerCase().includes(q):(_ped.so==='todos'||x.i.sit!=='entregue')))
+    .sort((a,b)=>(a.i.sit==='entregue')-(b.i.sit==='entregue')||(a.i.sit==='entregue'?0:(a.i.dias==null)-(b.i.dias==null)||(a.i.dias||0)-(b.i.dias||0))||_pdvNumOrd(b.p)-_pdvNumOrd(a.p));
+}
+function _pedPrazo(i){
+  if(i.sit==='entregue') return ['Entregue',''];
+  if(i.dias==null) return ['Sem previsão',''];
+  return i.dias<0?[`${_pedDias(-i.dias)} de atraso`,'bd']:i.dias===0?['Vence hoje','bd']:[`Em ${_pedDias(i.dias)}`,i.dias<=7?'bd':''];
+}
+// ---------- desenho: cada peça da ordem acende no lugar dela, pelo nome ----------
+const _PED_FAM={
+  prensa:{testa:s=>!/\bPALMA\b/.test(s)&&/\bPRENSA|\bPSL ?\d|\bPT ?-? ?\d\d\b|\bPE ?-? ?\d{2,3}/.test(s),
+    regra:s=>{
+      const h=s.match(/HELIC[OÓ]IDE\s*(?:N\s*[º°O]\s*)?(\d{1,2})|(\d{1,2})\s*[ªº°]\s*HELIC/); if(h) return 'hel'+(h[1]||h[2]);
+      const c=/^CORTADOR/.test(s)&&s.match(/(\d{1,2})\s*[ªº°]/); if(c) return 'cor'+c[1];
+      if(/ROSCA.*([OÓ]LEO|[OÓ]ELO)|MANCAL.*[OÓ]LEO/.test(s)) return 'oleo';
+      if(/ALIMENTA|FOR[CÇ]ADORA|TREMONHA/.test(s)) return 'alim';
+      if(/CESTO|BARRA FRESADA|CARRETEL|DISTANCIAL|CHAPA DE APERTO|BI ?-?PARTIDO|LABIRINTO/.test(s)) return 'cesto';
+      if(/\bCONE\b|C[ÔO]NICO|HIDR[AÁ]ULICA|PONTEIRA|CILINDRO/.test(s)) return 'cone';
+      if(/\bMOTOR\b|\bMOTORA\b|POLIA|FUS[IÍ]VEL|CORREIA/.test(s)) return 'motor';
+      if(/REDUTOR|RETUDOR|ACOPLA/.test(s)) return 'red';
+      if(/MANCAL/.test(s)) return 'mancal';
+      if(/\bEIXO\b/.test(s)) return 'eixo';
+      if(/ESTRUTURA|CARCA[CÇ]A|\bBASE\b|BARRA DE APOIO/.test(s)) return 'base';
+      return ''; },
+    svg:_pedPrensa},
+  cozinhador:{testa:s=>/COZINHADOR|\bCV ?-?\d/.test(s),
+    regra:s=>/N[IÍ]VEL/.test(s)?'nivel':/PASSAGEM|IGREJINHA|REGISTRO|SETOR/.test(s)?'pass':/VAPOR|CONDENSA|\bLIRA\b/.test(s)?'vapor':/MOTOR|REDUTOR/.test(s)?'motor':/PRATO/.test(s)?'prato':/MANCAL|MANCAIS|BUCHA/.test(s)?'mancal':/\bEIXO\b|LUVA DE UNI|PORCA CASTELO/.test(s)?'eixo':/ESTRUTURA|CHUMBADOR|CHUMABADOR|\bP[ÉE]S?\b/.test(s)?'base':/CORPO|COSTADO|C[AÂ]MARA|TAMPA/.test(s)?'corpo':'',
+    svg:_pedCozinhador}
+};
+const _PED_REG={oleo:'Rosca de óleo',alim:'Alimentação',cesto:'Cesto',cone:'Cone e saída',motor:'Motor e polias',red:'Redutor e acoplamento',mancal:'Mancais',eixo:'Eixo',base:'Estrutura',nivel:'Indicador de nível',pass:'Passagem de massa',vapor:'Vapor e condensado',prato:'Pratos',corpo:'Corpo'};
+const _pedRegNome=k=>_PED_REG[k]||(k.startsWith('hel')?k.slice(3)+'ª helicoide':k.startsWith('cor')?'Cortador '+k.slice(3)+'º':'Outras peças');
+function _pedEstado(l){
+  const ab=l.filter(o=>o.status!=='concluido'); if(!ab.length) return 'done';
+  const t=ab.filter(o=>o.status==='terceirizado');
+  if(t.some(o=>(_centralDiasDesde(o.terceirizado_data)||0)>=_PED_TERC_DIAS)) return 'trava';
+  if(t.length) return 'fora';
+  return ab.some(o=>_ped.comHora.has(o.id))||ab.length<l.length?'fab':'todo';
+}
+const _PED_EST={done:'Pronta',fab:'Em produção',todo:'Não iniciada',fora:'No terceirizado',trava:'Travada no terceirizado'};
+const _pR=(x,y,w,h,r=0)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}"/>`;
+const _pP=(d,c='')=>`<path d="${d}"${c?` class="${c}"`:''}/>`;
+const _pMotor=(x,y,w,h)=>_pR(x,y,w,h,6)+_pP([1,2,3,4].map(k=>`M${x+10},${y+h*k/5}H${x+w-10}`).join(''),'d');
+function _pHel(x0,cy,R,r,p){
+  const N=12,f=(a,b)=>{ const o=[],q=[]; for(let k=0;k<=N;k++){ const t=a+(b-a)*k/N,x=(x0+p*t).toFixed(1),c=Math.cos(2*Math.PI*t); o.push(x+','+(cy-R*c).toFixed(1)); q.unshift(x+','+(cy-r*c).toFixed(1)); } return `M${o.join('L')}L${q.join('L')}Z`; };
+  return _pP(f(.5,1))+_pR(x0+1,cy-r,p-2,r*2)+_pP(f(0,.5));
+}
+function _pedPrensa(g,mx){
+  const N=Math.max(8,mx), w=352/N, X=n=>242+(n-1)*w, ns=[...Array(N)].map((_,k)=>k+1);
+  return `<path class="cl" d="M10,150H750"/>`+g('base',_pR(20,254,720,14,2)+_pR(40,268,60,10)+_pR(360,268,60,10)+_pR(650,268,60,10)+_pR(120,192,64,62)+_pR(238,204,16,50)+_pR(592,204,16,50))
+   +g('eixo',_pR(184,142,520,16,2))+g('motor',_pMotor(22,198,66,56)+_pR(90,206,14,40,2)+_pR(90,108,14,84,2)+_pP('M93,192V206M101,192V206','d'))
+   +g('red',_pR(106,106,78,88,6)+_pR(184,130,14,40,2)+_pP('M116,150H174M145,116V184','d'))+g('mancal',_pR(204,116,24,68,4)+_pP('M204,150H228','d'))
+   +g('cesto',_pR(306,94,292,12)+_pR(240,194,358,12)+_pR(232,90,8,120)+_pR(598,90,8,120)+_pP(ns.map(n=>`M${X(n)+w/2},194V206`).join(''),'d'))
+   +g('alim',_pP('M216,18H332L304,76H246Z')+_pR(246,76,58,30)+_pP('M222,30H326','d'))
+   +ns.map(n=>g('hel'+n,_pHel(X(n),150,36,14,w*.72))).join('')
+   +ns.map(n=>g('cor'+n,_pR(X(n)+w*.76,107,w*.18,28,1)+_pR(X(n)+w*.76,165,w*.18,28,1))).join('')
+   +g('cone',_pP('M610,112L668,134V166L610,188Z')+_pR(668,126,26,48,3))+g('oleo',_pP('M246,214H594L580,238H260Z')+_pP('M266,226H574','d'))
+   +ns.map(n=>`<text x="${(X(n)+w*.4).toFixed(1)}" y="298">${n}</text>`).join('');
+}
+function _pedCozinhador(g){
+  const q=[0,1,2,3,4,5];
+  return `<path class="cl" d="M380,0V300"/>`+g('base',[0,1,2].map(i=>_pR(286+i*86,258,16,30)+_pR(276+i*86,288,36,8)).join(''))
+   +g('corpo',_pR(270,62,220,196,4)+_pP('M262,62Q270,44 300,44H460Q490,44 498,62Z'))+g('eixo',_pR(373,44,14,226,2))
+   +g('prato',q.map(i=>_pR(278,88+i*30,88,7)+_pR(394,88+i*30,88,7)).join(''))+g('mancal',[0,2,4].map(i=>_pR(364,80+i*30,32,18,2)).join('')+_pR(360,262,40,16,3))
+   +g('motor',_pMotor(346,-2,68,40))+g('pass',q.slice(0,5).map(i=>_pP(`M${i%2?300:436},${95+i*30}h24v23h-24Z`)).join('')+_pP('M490,222H546L556,246H490Z'))
+   +g('vapor',_pP('M196,96H270V106H196ZM196,212H270V222H196Z')+_pR(188,90,8,22)+_pR(188,206,8,22))+g('nivel',_pR(490,120,30,8)+`<circle cx="532" cy="124" r="13"/>`+_pP('M532,124L540,115','d'));
+}
+function _pedDesenho(D){
+  const nome=(nomeEquipamentoPDV(D.p)+' '+(D.p.equipamento||'')).toUpperCase(), fam=Object.values(_PED_FAM).find(f=>f.testa(nome));
+  const R=new Map(); D.os.forEach(o=>{ const k=fam?fam.regra(String(o.descricao||'').toUpperCase().trim()):''; if(!R.has(k)) R.set(k,[]); R.get(k).push(o); });
+  D.regDe=o=>{ for(const [k,l] of R) if(l.includes(o)) return k; return ''; };
+  const dentro=[...R.keys()].filter(Boolean);
+  if(!fam||(!dentro.length)){
+    if(D.os.length) return `<div class="pdc-pcs">${D.ab.concat(D.os.filter(o=>o.status==='concluido')).map(o=>{ const e=_pedEstado([o]); return `<button class="pdc-pc ${e}" onclick="pedidosEtapa('ord',null,true)" title="Ordem ${_stEsc(o.numero)}: ${_PED_EST[e]}">${_stEsc(o.descricao||'Sem descrição')}</button>`; }).join('')}</div>${_pedLegenda()}`;
+    if(D.its.length) return `<div class="pdc-pcs">${D.its.map(x=>`<button class="pdc-pc ${x.ok?'done':'todo'}" onclick="pedidosEtapa('car',null,true)">${_stEsc(x.it.descricao||'Item')}</button>`).join('')}</div><p class="pdc-nota" style="margin-top:8px!important">Pedido sem ordens de produção. Estes são os itens do carregamento.</p>`;
+    return '<p class="pdc-nota">Este pedido ainda não tem ordens nem itens no carregamento.</p>';
+  }
+  const mx=Math.min(12,Math.max(0,...dentro.map(k=>Number((k.match(/^(?:hel|cor)(\d+)$/)||[])[1])||0)));
+  const g=(k,s)=>{ const l=R.get(k); if(!l) return `<g class="pt">${s}</g>`; const e=_pedEstado(l), a=l.filter(o=>o.status!=='concluido').length, t=`${_pedRegNome(k)}: ${_PED_EST[e]}, ${l.length-a} de ${_pedQt(l.length,'ordem pronta','ordens prontas')}`;
+    return `<g class="pt ${e}${_ped.reg===k?' sel':''}" data-r="${k}" role="button" tabindex="0" aria-label="${t}" onclick="pedidosEtapa('ord','${k}',true)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();pedidosEtapa('ord','${k}',true)}"><title>${t}</title>${s}</g>`; };
+  const fora=(R.get('')||[]);
+  return `<svg class="pdc-eq" viewBox="0 -14 760 318" role="group" aria-label="Desenho esquemático do equipamento">${fam.svg(g,mx)}</svg>${_pedLegenda(true)}
+    <p class="pdc-nota">Desenho esquemático, fora de escala.${fora.length?` <button class="pdc-mais" style="min-height:0;margin:0;font-weight:500" onclick="pedidosEtapa('ord','',true)">${_pedQt(fora.length,'ordem não aparece','ordens não aparecem')} no desenho</button>`:''}</p>`;
+}
+const _pedHach=()=>`<defs>${[['Fab','--ds-primary'],['Fora','--ds-warn'],['Trava','--ds-bad']].map(([i,c])=>`<pattern id="pdc${i}" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="var(${c}${i==='Fab'?'-soft':'-bg'})"/><path d="M0,0V7" stroke="var(${c})" stroke-width="1.3" opacity=".45"/></pattern>`).join('')}</defs>`;
+const _pedLegenda=des=>`<div class="pdc-leg">${[['done','Pronta'],['fab','Em produção'],['todo','Não iniciada'],['fora','No terceirizado'],['trava','Travada']].concat(des?[['','Sem ordem neste pedido']]:[]).map(([c,t])=>`<span><svg class="pdc-eq" viewBox="0 0 20 12"><g class="pt ${c}"><rect x="1" y="1" width="18" height="10" rx="2"/></g></svg>${t}</span>`).join('')}</div>`;
+// ---------- o que está segurando o pedido ----------
+function _pedTrava(D){
+  const t=D.terc[0], velha=D.ab.map(o=>({o,d:_diasAbertaOrdem(o)})).sort((a,b)=>(b.d||0)-(a.d||0))[0], falta=D.its.length-D.prontos;
+  const B=(rot,fn)=>`<button class="pdc-btn p" onclick="${fn}">${rot}</button>`, N=o=>`<b>${_stEsc(o.descricao||'Ordem '+o.numero)}</b>`;
+  const ord=_pedPode(5)?B('Ver ordens abertas',"pedidosEtapa('ord',null,true)"):'';
+  if(D.entregue) return D.ab.length?['Entregue, com ordens abertas','warn',`O pedido já saiu, mas ${_pedQt(D.ab.length,'ordem ainda está aberta','ordens ainda estão abertas')} no sistema. Confira se falta só concluir.`,ord]:['Pedido entregue','ok','Tudo que estava no sistema para este pedido foi concluído.',''];
+  if(t&&t.d>=_PED_TERC_DIAS) return ['Travado no terceirizado','bad',`${N(t.o)} está há ${_pedDias(t.d)} com ${_stEsc(t.o.terceirizado_nome||'o terceirizado')}.`,_pedPode(5)?B('Registrar retorno',`retornarTerceirizado('${_stEsc(t.o.id)}')`):''];
+  if(D.ab.length) return [_pedQt(D.ab.length,'ordem em aberto','ordens em aberto'),D.atraso?'bad':'',`${N(velha.o)} é a mais antiga${velha.d!=null?`, aberta há ${_pedDias(velha.d)}`:''}.${D.terc.length?` ${_pedQt(D.terc.length,'está','estão')} no terceirizado.`:''}`,ord];
+  if(D.its.length) return falta?['Falta preparar a carga',D.atraso?'bad':'',`As ordens terminaram. ${_pedQt(falta,'item ainda não está pronto','itens ainda não estão prontos')} no carregamento.`,_pedPode(36)?B('Abrir carregamento','pedidosAbrirCarga()'):'']
+    :['Pronto para envio',D.atraso?'bad':'ok','Todos os itens do carregamento estão prontos.',_pedPode(36)?B('Abrir carregamento','pedidosAbrirCarga()'):''];
+  return ['Sem ordens de produção','',D.os.length?'As ordens terminaram e não há carregamento.':'Nenhuma ordem foi criada para este pedido.',_pedPode(5)?B('Abrir Ordens','pedidosAbrirOrdens()'):''];
+}
+function _pedEtapas(D){
+  const c=D.i.cic, tv=D.terc.some(x=>(x.d||0)>=_PED_TERC_DIAS), pz=D.i.prazo?_pedDt(D.i.prazo):'';
+  const foi=D.os.filter(o=>o.terceirizado_retorno||o.terceirizado_data).length;
+  const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+  return [['proj','Projeto',c.proj.est==='feito'?100:c.proj.pct,cap(c.proj.txt.replace('/',' de ')),0,44],['mat','Material',c.mat.est==='feito'?100:c.mat.pct,cap(c.mat.txt.split(' · ')[0]),0,52],
+    ['ord','Ordens',c.prod.est==='feito'?100:c.prod.pct,D.os.length?`${D.os.length-D.ab.length} de ${D.os.length} prontas`:'Sem ordens',0,62],
+    ['ter','Terceirizado',foi?Math.round((foi-D.terc.length)/foi*100):0,D.terc.length?`${_pedQt(D.terc.length,'ordem','ordens')} fora`:foi?'Nada fora':'Não passou',tv,46],
+    ['car','Carregamento',D.its.length?Math.round(D.prontos/D.its.length*100):0,_ped.falhou&&!_ped.cargas.length?'Não carregado':D.its.length?`${D.prontos} de ${D.its.length} prontos`:'Sem carregamento',0,56],
+    ['ent','Entrega',D.entregue?100:0,D.entregue?'Entregue':pz||'Sem previsão',D.atraso>0,36]];
+}
+function _pedPainel(D){
+  const linha=(a,b,c='')=>`<div class="pdc-row"><div>${a}</div><div>${b}</div><div class="pdc-acts">${c}</div></div>`;
+  const cab=(h,p,a='')=>`<div class="pdc-ph"><div><h3>${h}</h3><p>${p}</p></div><div class="pdc-acts">${a}</div></div>`;
+  const B=(r,f)=>`<button class="pdc-btn s" onclick="${f}">${r}</button>`;
+  const lista=(l,f,vz)=>{ if(!l.length) return `<p class="pdc-vz">${vz}</p>`; const v=_ped.tudo?l:l.slice(0,12); return `<div class="pdc-rows">${v.map(f).join('')}</div>${l.length>v.length?`<button class="pdc-mais" onclick="_ped.tudo=true;pedidosRender()">Mostrar todas (${l.length})</button>`:''}`; };
+  const id=_stEsc(D.p.id), e=_ped.et;
+  if(e==='ord'){
+    const f=_ped.reg!=null, l=(f?D.os.filter(o=>D.regDe(o)===_ped.reg):D.os).slice().sort((a,b)=>(a.status==='concluido')-(b.status==='concluido')||(_diasAbertaOrdem(b)||0)-(_diasAbertaOrdem(a)||0));
+    return cab(f?_pedRegNome(_ped.reg):'Ordens de produção',`${l.filter(o=>o.status!=='concluido').length} em aberto, ${l.filter(o=>o.status==='concluido').length} prontas.`,(f?B('Ver todas as ordens',"pedidosEtapa('ord',null,true)"):'')+(_pedPode(5)?B('Abrir na tela de Ordens','pedidosAbrirOrdens()'):''))
+      +lista(l,o=>{ const s=_pedEstado([o]), d=_diasAbertaOrdem(o); return linha(`<b>${_stEsc(o.descricao||'Sem descrição')}</b><small>Ordem ${_stEsc(o.numero)}${o.quantidade?` · ${_pedNum(o.quantidade)} un.`:''}${o.desenho?` · Des. ${_stEsc(o.desenho)}`:''}</small>`,`<b class="${s==='done'?'ok':s==='trava'?'bad':s==='fora'?'warn':''}">${_PED_EST[s]}</b><small>${s==='done'?(o.concluido_em?'Concluída em '+_pedDt(o.concluido_em):''):(d!=null?`Aberta há ${_pedDias(d)}`:'')}</small>`,_pedPode(5)?B('Abrir ordem',`abrirModalOrdem('${_stEsc(o.id)}')`):''); },'Nenhuma ordem de produção neste pedido.');
+  }
+  if(e==='ter') return cab('Terceirizado',`Depois de ${_PED_TERC_DIAS} dias sem retorno, o pedido aparece como travado.`)+lista(D.terc,x=>linha(`<b>${_stEsc(x.o.descricao||'')}</b><small>Ordem ${_stEsc(x.o.numero)}</small>`,`<b class="${(x.d||0)>=_PED_TERC_DIAS?'bad':''}">${x.d!=null?`Há ${_pedDias(x.d)}`:'Sem data de envio'}</b><small>${_stEsc(x.o.terceirizado_nome||'Terceirizado não informado')}</small>`,_pedPode(5)?B('Registrar retorno',`retornarTerceirizado('${_stEsc(x.o.id)}')`):''),'Nenhuma ordem deste pedido está fora da fábrica.');
+  if(e==='car') return cab('Carregamento',D.cs.length?D.cs.map(c=>`Nº ${_stEsc(c.numero)}: ${_stEsc(c.status)}`).join(' · '):'Ainda não há carregamento.',D.cs.length&&_pedPode(36)?B('Abrir na Expedição','pedidosAbrirCarga()'):'')
+    +(_ped.falhou?`<p class="pdc-vz">Não foi possível atualizar os carregamentos. ${B('Tentar novamente','_pedCarregar(true)')}</p>`:lista(D.its.slice().sort((a,b)=>a.ok-b.ok),x=>linha(`<b>${_stEsc(x.it.descricao||'Item')}</b><small>${x.it.qtd!=null?_pedNum(x.it.qtd)+' un.':''}</small>`,`<b class="${x.ok?'ok':''}">${x.c.status==='Enviado'?'Enviado':x.ok?'Pronto':'Falta preparar'}</b>`),'Nenhum item no carregamento deste pedido.'));
+  if(e==='mat'){
+    const rq=(requisicoes||[]).filter(r=>r.pdv_id===D.p.id);
+    return cab('Material',_stEsc(D.i.cic.mat.txt.charAt(0).toUpperCase()+D.i.cic.mat.txt.slice(1))+'.',_pedPode(17)?B('Abrir Requisições',"sbGo(17,'Requisições')"):'')+lista(rq,r=>linha(`<b>Requisição ${_stEsc(r.numero)}</b><small>${_stEsc((Array.isArray(r.itens)?r.itens:[]).map(x=>x.descricao||x.item||'').filter(Boolean).slice(0,3).join(', '))}</small>`,`<b>${_stEsc(r.status||'')}</b><small>${_pedDt(r.data||r.created_at)}${r.solicitante?' · '+_stEsc(r.solicitante):''}</small>`),'Nenhuma requisição de material para este pedido.');
+  }
+  if(e==='proj'){
+    const l=pecasProjeto.filter(x=>x.pdv_id===D.p.id), S={concluido:'Concluída',trabalhando:'Em andamento',pausado:'Pausada',aguardando:'Aguardando'};
+    return cab('Projeto',_stEsc(D.i.cic.proj.txt.charAt(0).toUpperCase()+D.i.cic.proj.txt.slice(1))+'.',_pedPode(3)?B('Abrir em Projetos',`sbGo(3,'Projetos');projAbrirPdv('${id}')`):'')+lista(l.slice().sort((a,b)=>(a.status==='concluido')-(b.status==='concluido')),x=>linha(`<b>${_stEsc(x.nome||x.descricao||'Peça')}</b>`,`<b class="${x.status==='concluido'?'ok':''}">${S[x.status]||_stEsc(x.status||'')}</b>`),'Nenhuma peça de projeto cadastrada.');
+  }
+  const pv=D.i.pv;
+  return cab('Entrega',D.entregue?'Pedido entregue.':D.atraso?`Prazo vencido há ${_pedDias(D.atraso)}.`:D.i.dias!=null?(D.i.dias?`Faltam ${_pedDias(D.i.dias)}.`:'Vence hoje.'):'O pedido de venda não tem previsão de faturamento.',pv&&_pedPode(13)?B('Abrir Pedidos de Venda',"sbGo(13,'Pedidos de Venda')"):'')
+    +`<div class="pdc-rows">${linha('<b>Previsão de faturamento</b><small>Informada no pedido de venda</small>',`<b>${D.i.prazo?_pedDt(D.i.prazo):'Não informada'}</b>`)}${linha('<b>Pedido de venda</b>',`<b>${pv?`Nº ${_stEsc(pv.numero)}`:'Não encontrado'}</b><small>${pv?_stEsc(pv.status||''):''}</small>`)}${D.cs.map(c=>linha(`<b>Carregamento ${_stEsc(c.numero)}</b>`,`<b>${_stEsc(c.status)}</b><small>${c.transportadora?_stEsc(c.transportadora):'Transportadora não informada'}</small>`)).join('')}</div>`;
+}
+// ---------- tela ----------
+function pedidosRender(){
+  const el=document.getElementById('pedidosCorpo'); if(!el||!document.getElementById('tab42').classList.contains('active')) return;
+  if(!document.getElementById('buscaPedidos')) el.innerHTML='<div class="pdc" id="pdcRaiz"><aside class="pdc-side" aria-label="Pedidos"><input id="buscaPedidos" type="search" placeholder="Pedido, cliente ou equipamento" aria-label="Buscar pedido" oninput="pedidosRender()"><div id="pdcLista"></div></aside><section class="pdc-main" id="pdcMain"></section></div>';
+  const L=_pedLista(), main=document.getElementById('pdcMain'), lst=document.getElementById('pdcLista');
+  if(!pdvs.length||!_ped.em){ lst.innerHTML=''; main.innerHTML='<p class="pdc-vz">Carregando pedidos…</p>'; return; }
+  _ped.comHora=new Set((temposOP||[]).map(t=>t.ordem_id));
+  let p=pdvs.find(x=>x.id===_ped.id); if(!p&&L.length){ p=L[0].p; _ped.id=p.id; }
+  document.getElementById('pdcRaiz').classList.toggle('lista',_ped.lista);
+  const q=document.getElementById('buscaPedidos').value.trim();
+  lst.innerHTML=`${q?'':`<div class="pdc-fil" role="group" aria-label="Mostrar">${[['ativos','Em andamento'],['todos','Todos']].map(([k,t])=>`<button aria-pressed="${_ped.so===k}" onclick="_ped.so='${k}';pedidosRender()">${t}</button>`).join('')}</div>`}${L.map(({p:x,i})=>{ const [t,c]=_pedPrazo(i), n=String(x.numero).replace(/^PDV\s*/i,''); return `<button class="pdc-it${x.id===_ped.id?' on':''}"${x.id===_ped.id?' aria-current="true"':''} onclick="pedidosAbrir('${_stEsc(x.id)}')"><b class="${/^\d+$/.test(n)?'':'tx'}">${_stEsc(n)}</b><div style="min-width:0"><span>${_stEsc(nomeEquipamentoPDV(x)||'Sem equipamento')}</span><small class="${c}">${t}</small></div></button>`; }).join('')||'<p class="pdc-nada">Nenhum pedido encontrado.</p>'}`;
+  if(!p){ main.innerHTML='<p class="pdc-vz">Nenhum pedido em andamento.</p>'; return; }
+  const D=_pedDados(p), des=_pedDesenho(D), [th,tc,tp,tb]=_pedTrava(D), ets=_pedEtapas(D);
+  if(!_ped.et) _ped.et=D.terc.length?'ter':(D.ab.length||!D.its.length)?'ord':'car';
+  const due=D.entregue?['Entregue','']:D.i.dias==null?['Sem previsão','']:D.atraso?[_pedDias(D.atraso)+' de atraso','bad']:D.i.dias===0?['Vence hoje','bad']:['Em '+_pedDias(D.i.dias),''];
+  main.innerHTML=`<svg width="0" height="0" style="position:absolute" aria-hidden="true">${_pedHach()}</svg><div class="pdc-mob"><button class="pdc-btn" aria-label="Pedido anterior" onclick="pedidosPular(-1)">‹</button><button class="pdc-btn" onclick="_ped.lista=true;pedidosRender();_irPara(0)">Escolher outro pedido</button><button class="pdc-btn" aria-label="Próximo pedido" onclick="pedidosPular(1)">›</button></div>
+    <div class="pdc-hero"><div class="pdc-top"><div style="min-width:0"><h2 title="${_stEsc(nomeEquipamentoPDV(p))}">${_stEsc(nomeEquipamentoPDV(p)||rotuloPDV(p))}</h2><p>${_stEsc(/^\d|^PDV\s*\d/i.test(p.numero)?'Pedido '+String(p.numero).replace(/^PDV\s*/i,''):p.numero)}${p.cliente?' · '+_stEsc(p.cliente):''}${D.os.length?' · '+_pedQt(D.os.length,'ordem','ordens'):''}</p></div>
+    <div class="pdc-due"><b class="${due[1]}">${due[0]}</b><span>${D.i.prazo?`${D.entregue?'Previsão era':'Previsão'} ${_pedDt(D.i.prazo)}`:'Sem data no pedido de venda'}</span></div></div>
+    <div class="pdc-stage"><div class="pdc-trava"><h3 class="${tc}">${th}</h3><p>${tp}</p>${tb}</div><div class="pdc-dr">${des}</div></div>
+    <div class="pdc-eixo">${ets.map(([k,n,pc,v,lk,h])=>`<button class="pdc-sg${lk?' lock':''}" aria-expanded="${_ped.et===k}" onclick="pedidosEtapa('${k}')"><span class="pdc-cy"><span class="pdc-cyl" style="--h:${h}px;--p:${pc}%"><u></u></span></span><span class="nm">${n}</span><span class="vl">${_stEsc(v)}</span></button>`).join('')}</div></div>
+    <div class="pdc-pn" id="pdcPainel">${_pedPainel(D)}</div>`;
+}
+function pedidosAbrir(id){ _ped.id=id; _ped.et=null; _ped.reg=null; _ped.tudo=false; _ped.lista=false; try{ sessionStorage.setItem('sl_pedido',id); }catch(e){} pedidosRender(); _irPara(0); }
+function pedidosPular(n){ const L=_pedLista(); if(!L.length) return; const k=L.findIndex(x=>x.p.id===_ped.id); pedidosAbrir(L[(k+n+L.length)%L.length].p.id); }
+function pedidosEtapa(k,reg,ir){ _ped.et=k; _ped.reg=reg==null?null:reg; _ped.tudo=false; pedidosRender(); if(ir) document.getElementById('pdcPainel')?.scrollIntoView({block:'nearest',behavior:'smooth'}); }
+function pedidosAbrirOrdens(){ const id=_ped.id; sbGo(5,'Ordens'); _pdvOrdemSelecionado=null; _abrirDetalhePdvOrdens(id); }
+async function pedidosAbrirCarga(){
+  const p=pdvs.find(x=>x.id===_ped.id), cs=p?_pedDados(p).cs:[], c=cs.find(x=>x.status!=='Enviado')||cs[0]; sbGo(36,'Expedição'); if(!c) return;
+  const fim=Date.now()+8000; while(!carregamentos.some(x=>x.id===c.id)){ if(Date.now()>fim) return; await new Promise(r=>setTimeout(r,150)); }
+  if(document.getElementById('tab36')?.classList.contains('active')) abrirDetalheCarregamento(c.id);
+}
+// ===== FIM PEDIDOS =====
+
 // ===== FIM MINHA MESA / EQUIPE DE PROJETOS =====
 // ===== EQUIPE E PENDÊNCIAS (projetos): pendências por pessoa, metas, comentários e chat =====
 // Pendência = lembrete/direcionamento para uma pessoa (ou lembrete pessoal). Meta = pendência geral do projeto.
@@ -17132,7 +17335,7 @@ const DASH_GRUPOS = [
   {id:'compras',    label:'Compras',    icon:'🛒', color:'linear-gradient(135deg,#1565c0,#0d47a1)',
    subs:[{label:'Lista de Compras',icon:'📋',tab:1},{label:'Entrada de NF-e',icon:'🧾',tab:24},{label:'Cotações',icon:'💰',tab:6},{label:'Compras Internas',icon:'🛒',tab:9},{label:'Enviar Cotação',icon:'📧',tab:10},{label:'Comparar Orçamentos',icon:'⚖️',tab:7},{label:'Pedido de Compra',icon:'📑',tab:15},{label:'Fornecedores',icon:'🏢',tab:2},{label:'Relatório Contábil',icon:'📊',tab:33}]},
   {id:'producao',   label:'Produção',   icon:'🏭', color:'linear-gradient(135deg,#558b2f,#33691e)',
-   subs:[{label:'Estrutura de Equipamentos',icon:'📐',tab:28},{label:'Ordens',icon:'🔧',tab:5},{label:'Histórico de Tempos',icon:'⏱️',tab:27},{label:'Pesos de Itens',icon:'⚖️',tab:32},{label:'Serviços Terceirizados',icon:'🔧',tab:37}]},
+   subs:[{label:'Pedidos',icon:'🧭',tab:42},{label:'Estrutura de Equipamentos',icon:'📐',tab:28},{label:'Ordens',icon:'🔧',tab:5},{label:'Histórico de Tempos',icon:'⏱️',tab:27},{label:'Pesos de Itens',icon:'⚖️',tab:32},{label:'Serviços Terceirizados',icon:'🔧',tab:37}]},
   {id:'financeiro', label:'Financeiro', icon:'💰', color:'linear-gradient(135deg,#c62828,#b71c1c)',
    subs:[{label:'Fluxo de Caixa',icon:'📊',tab:21},{label:'Contas a Pagar',icon:'💸',tab:19},{label:'Contas a Receber',icon:'💰',tab:20},{label:'Pagamentos',icon:'✅',tab:25},{label:'Recebimentos',icon:'📥',tab:26},{label:'Contas Correntes',icon:'🏦',tab:22},{label:'DRE',icon:'📈',tab:23}]},
   {id:'estoque',    label:'Estoque',    icon:'📦', color:'linear-gradient(135deg,#00695c,#004d40)',
@@ -17169,7 +17372,7 @@ function renderHomeTiles(){
     const ciPend=comprasInternas.filter(i=>!i.comprado).length;
     const badges={6:semCot,9:ciPend};
     div.innerHTML=tileDefs.map(row=>{
-      const rowF=row.filter(([l,ic,tab])=>!tabsP||(tab===0?_podeDashboard():tabsP.includes(tab===41?3:tab)));
+      const rowF=row.filter(([l,ic,tab])=>!tabsP||(tab===0?_podeDashboard():tabsP.includes(tab===41?3:tab===42?5:tab)));
       if(!rowF.length) return '';
       return '<div class="tiles-row">'+rowF.map(([label,icon,tab,color,size,sub])=>{
         const badge=badges[tab]>0?'<div class="tile-badge">'+badges[tab]+'</div>':'';
@@ -17187,7 +17390,7 @@ function renderHomeTiles(){
 
   const perms=getPermissoesUsuario(usuarioLogado);
   const tabsP=(!usuarioLogado||isAprovador())?null:perms.map(p=>{const m=MODULOS_SISTEMA.find(x=>x.id===p);return m?m.tab:null;}).filter(t=>t!==null);
-  const podeVer=(tab)=>!tabsP||(tab===0?_podeDashboard():tabsP.includes(tab===41?3:tab));
+  const podeVer=(tab)=>!tabsP||(tab===0?_podeDashboard():tabsP.includes(tab===41?3:tab===42?5:tab));
   // Módulos ocultos do dashboard/sidebar (usa a constante global MODULOS_OCULTOS)
   // ordem pelo caminho do trabalho: venda → projeto → compra → estoque → produção → expedição → financeiro
   const _ordemTiles=['dashboard','vendas','projetos','compras','estoque','producao','expedicao','financeiro'];
@@ -17260,7 +17463,7 @@ function dashToggleGrupo(gId){
   const bMap={1:semCot,9:ciPend,5:opAt,19:cpV};
   const perms=getPermissoesUsuario(usuarioLogado);
   const tabsP=(!usuarioLogado||isAprovador())?null:perms.map(p=>{const m=MODULOS_SISTEMA.find(x=>x.id===p);return m?m.tab:null;}).filter(t=>t!==null);
-  const podeVer=(tab)=>!tabsP||(tab===0?_podeDashboard():tabsP.includes(tab===41?3:tab));
+  const podeVer=(tab)=>!tabsP||(tab===0?_podeDashboard():tabsP.includes(tab===41?3:tab===42?5:tab));
 
   document.querySelectorAll('.dash-main-tile').forEach(t=>{
     t.classList.toggle('dim', t.id!=='tile_grp_'+gId);
@@ -19861,6 +20064,7 @@ function renderConteudoAba(n){
   if(n===39) { pontoInit(); }
   if(n===40) { equipeProjInit(); }
   if(n===41) { pjInit(); }
+  if(n===42) { pedidosInit(); }
   if(n===32) { if(typeof pesosInit==='function') pesosInit(); }
   if(n===35) { if(typeof fundidosInit==='function') fundidosInit(); }
   if(n===34) { if(typeof renderOperadoresTerceirizados==='function') renderOperadoresTerceirizados(); }
@@ -20126,7 +20330,7 @@ const GRUPO_TABS = {
   projetos:   [3,41],
   equipe_proj:[40],
   material:   [4],
-  producao:   [5,27,28,31,32,34],
+  producao:   [5,27,28,31,32,34,42],
   cotacoes:   [6,7],
   compint:    [9],
   envio:      [10],
@@ -20152,7 +20356,7 @@ const TAB_GRUPO_SIDEBAR = {
   // sbpanel_projetos: Projetos/PDVs(3), Lista de Material(4)
   3:'projetos',4:'projetos',40:'projetos',41:'projetos',
   // sbpanel_producao: Ordens(5), Histórico de Tempos(27)
-  5:'producao',27:'producao',28:'producao',31:'producao',32:'producao',34:'producao',37:'producao',
+  5:'producao',27:'producao',28:'producao',31:'producao',32:'producao',34:'producao',37:'producao',42:'producao',
   // sbpanel_vendas: Clientes(14), PDV(13), Fiscal/NF-e(12)
   12:'vendas',13:'vendas',14:'vendas',
   // sbpanel_financeiro: Contas a Pagar(19), Contas a Receber(20), Fluxo de Caixa(21),
@@ -35906,6 +36110,111 @@ html body #tab0 #dashGraficos{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr
 @media(max-width:1100px){html body #tab0 #dashStats{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))!important}html body #tab0 #dashGraficos{grid-template-columns:1fr!important}}
 html body .panel > *:not(.kanban-wrap):not(#listaCardsCompras):not(#vistaCardsCompras){max-width:1640px!important;width:100%;margin-left:auto!important;margin-right:auto!important;box-sizing:border-box}
 html body .panel > .stat-row,html body .panel > [id^="stats"]{margin-bottom:20px!important}
+</style>
+<style id="ped-css">
+/* ===== PEDIDOS (tab42): acompanhamento de cada pedido ===== */
+html body #tab42{color:var(--ds-ink);font-size:15px;line-height:1.45}
+#tab42 button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;text-align:inherit;cursor:pointer;box-shadow:none;min-height:0}
+#tab42 h2,#tab42 h3,#tab42 p{margin:0;padding:0;border:0;background:none}
+.pdc{display:grid;grid-template-columns:284px minmax(0,1fr);gap:16px;align-items:start}
+.pdc-side{background:var(--ds-chrome);color:var(--ds-chrome-ink);border-radius:var(--ds-r3);padding:12px 8px;position:sticky;top:96px;max-height:calc(100vh - 112px);overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--ds-chrome-line) transparent}
+html body #tab42 .pdc-side input{width:100%;height:40px;box-sizing:border-box;border:1px solid var(--ds-chrome-line)!important;background:var(--ds-chrome-2)!important;color:#fff!important;border-radius:var(--ds-r1);padding:0 12px;font-size:15px}
+#tab42 .pdc-side input::placeholder{color:var(--ds-chrome-ink)}
+.pdc-fil{display:flex;gap:4px;margin:8px 0}
+#tab42 .pdc-fil button{flex:1;min-height:36px;border-radius:var(--ds-r1);text-align:center;color:var(--ds-chrome-ink);font-size:14px}
+#tab42 .pdc-fil button[aria-pressed=true]{background:var(--ds-chrome-2);color:#fff;font-weight:600}
+#tab42 .pdc-it{display:grid;grid-template-columns:52px minmax(0,1fr);gap:0 6px;width:100%;padding:8px;border-radius:var(--ds-r1);align-items:start}
+#tab42 .pdc-it:hover{background:var(--ds-chrome-2)}
+.pdc-it b{font:600 20px/1.15 var(--sl-disp);color:#fff;overflow:hidden;text-overflow:ellipsis}
+.pdc-it b.tx{font-size:13px;line-height:1.6}
+.pdc-it span{display:block;font-size:14px;line-height:1.3;color:#fff;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pdc-it small{display:block;font-size:13px;line-height:1.35;margin-top:2px}
+.pdc-it .bd{color:var(--ds-amber)}
+#tab42 .pdc-it.on{background:var(--ds-surface);color:var(--ds-ink-2)}
+.pdc-it.on b,.pdc-it.on span{color:var(--ds-ink)}.pdc-it.on .bd{color:var(--ds-bad)}
+.pdc-nada{padding:14px 8px;font-size:14px}
+.pdc-main{min-width:0;background:var(--ds-surface);border-radius:var(--ds-r3);overflow:hidden;box-shadow:var(--ds-e1)}
+.pdc-hero{padding:20px 28px 0}
+.pdc-top{display:flex;justify-content:space-between;gap:24px;align-items:flex-start}
+html body #tab42 .pdc-top h2{font:600 32px/1.08 var(--sl-disp)!important;color:var(--ds-ink)!important;letter-spacing:-.01em;text-wrap:balance;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pdc-top p{color:var(--ds-ink-2);margin-top:6px!important}
+.pdc-due{text-align:right;flex:none}
+.pdc-due b{display:block;font:600 32px/1.08 var(--sl-disp);white-space:nowrap}
+.pdc-due span{display:block;color:var(--ds-ink-2);margin-top:6px}
+.pdc .bad{color:var(--ds-bad)!important}.pdc .warn{color:var(--ds-warn)!important}.pdc .ok{color:var(--ds-ok)!important}
+.pdc-stage{display:grid;grid-template-columns:minmax(210px,260px) minmax(0,1fr);gap:20px;align-items:center;padding:14px 0 8px}
+html body #tab42 .pdc-trava h3{font:600 23px/1.15 var(--sl-disp)!important;color:var(--ds-ink)}
+.pdc-trava p{margin:8px 0 14px!important;color:var(--ds-ink-2)}
+html body #tab42 .pdc-btn{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:0 16px;border-radius:var(--ds-r1);font-weight:600;background:var(--ds-surface);box-shadow:inset 0 0 0 1px var(--ds-line-2)}
+html body #tab42 .pdc-btn:hover{background:var(--ds-sunken)}
+html body #tab42 .pdc-btn.p{background:var(--ds-primary);color:#fff;box-shadow:none}
+html body #tab42 .pdc-btn.p:hover{background:var(--ds-primary-hover)}
+html body #tab42 .pdc-btn.s{min-height:36px;padding:0 12px;font-size:14px}
+.pdc-eq{display:block;width:100%;height:auto;max-height:310px}
+.pdc-eq *{vector-effect:non-scaling-stroke}
+.pdc-eq .pt{stroke:var(--ds-line-2);stroke-width:1.1;fill:#fff;stroke-linejoin:round}
+.pdc-eq .pt.done{stroke:var(--ds-ink);fill:var(--ds-line)}
+.pdc-eq .pt.todo{stroke:var(--ds-primary);stroke-width:2;fill:#fff}
+.pdc-eq .pt.fab{stroke:var(--ds-primary);stroke-width:2;fill:url(#pdcFab)}
+.pdc-eq .pt.fora{stroke:var(--ds-warn);stroke-width:2;fill:url(#pdcFora);stroke-dasharray:6 4}
+.pdc-eq .pt.trava{stroke:var(--ds-bad);stroke-width:2.2;fill:url(#pdcTrava)}
+.pdc-eq .pt[data-r]{cursor:pointer}.pdc-eq .pt[data-r]:hover,.pdc-eq .pt[data-r]:focus-visible,.pdc-eq .pt.sel{stroke-width:3.4;outline:0}
+.pdc-eq .d{fill:none;stroke-width:1}.pdc-eq .cl{stroke:var(--ds-ink-3);stroke-width:1;stroke-dasharray:14 4 3 4}
+.pdc-eq text{font:500 14px var(--sl-disp);fill:var(--ds-ink-2);text-anchor:middle}
+.pdc-leg{display:flex;flex-wrap:wrap;gap:2px 16px;justify-content:center;font-size:13px;color:var(--ds-ink-2);padding:4px 0 6px}
+.pdc-leg span{display:inline-flex;align-items:center;gap:6px}.pdc-leg svg{width:20px;height:12px}
+.pdc-pcs{display:flex;flex-wrap:wrap;gap:6px;max-height:250px;overflow-y:auto;align-content:flex-start}
+#tab42 .pdc-pc{padding:5px 10px;border-radius:var(--ds-r1);font-size:14px;line-height:1.3;max-width:250px;border:1px solid var(--ds-line-2);background:#fff}
+.pdc-pc.done{background:var(--ds-line)!important}.pdc-pc.todo{border:1.5px solid var(--ds-primary)!important}
+.pdc-pc.fab{border:1.5px solid var(--ds-primary)!important;background:var(--ds-primary-soft)!important}
+.pdc-pc.fora{border:1.5px dashed var(--ds-warn)!important;background:var(--ds-warn-bg)!important}.pdc-pc.trava{border:1.5px solid var(--ds-bad)!important;background:var(--ds-bad-bg)!important}
+.pdc-nota{font-size:13px;color:var(--ds-ink-2);text-align:center;margin:0 0 6px!important}
+.pdc-eixo{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));position:relative;margin:0 -28px;padding:0 16px}
+.pdc-eixo::before{content:"";position:absolute;left:0;right:0;top:40px;height:1px;background:repeating-linear-gradient(90deg,var(--ds-ink-3) 0 16px,transparent 16px 20px,var(--ds-ink-3) 20px 23px,transparent 23px 27px)}
+#tab42 .pdc-sg{position:relative;padding:8px 0 12px;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;min-width:0}
+html body #tab42 .pdc h3::before,html body #tab42 .pdc h2::before{content:none!important;display:none!important}
+.pdc-cy{height:64px;display:flex;align-items:center}
+.pdc-cyl{display:block;position:relative;width:100%;height:var(--h);background:#fff;border:1.5px solid var(--ds-ink);border-radius:3px;margin-right:-1.5px;overflow:hidden;box-sizing:border-box}
+.pdc-cyl::after{content:"";position:absolute;inset:0;background:linear-gradient(rgba(16,23,30,.16),rgba(255,255,255,.38) 28%,rgba(255,255,255,0) 52%,rgba(16,23,30,.22))}
+.pdc-cyl u{position:absolute;left:0;top:0;bottom:0;width:var(--p);background:var(--ds-primary)}
+.pdc-sg.lock .pdc-cyl{border-color:var(--ds-bad)}.pdc-sg.lock .pdc-cyl u{background:var(--ds-bad)}
+.pdc-sg .nm{display:block;padding:2px 10px 0;font:600 17px/1.25 var(--sl-disp)}
+.pdc-sg .vl{display:block;padding:0 10px;font-size:14px;color:var(--ds-ink-2);line-height:1.35}
+.pdc-sg.lock .vl{color:var(--ds-bad);font-weight:500}
+#tab42 .pdc-sg:hover .nm{text-decoration:underline;text-underline-offset:4px}
+#tab42 .pdc-sg[aria-expanded=true]{background:var(--ds-canvas)}.pdc-sg[aria-expanded=true] .nm{color:var(--ds-primary)}
+.pdc-pn{background:var(--ds-canvas);padding:18px 28px 24px}
+.pdc-ph{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+html body #tab42 .pdc-ph h3{font:600 23px/1.15 var(--sl-disp)!important;color:var(--ds-ink)}
+.pdc-ph p{color:var(--ds-ink-2);margin-top:3px!important}
+.pdc-acts{display:flex;gap:8px;flex-wrap:wrap}
+.pdc-rows{background:var(--ds-surface);border-radius:var(--ds-r2)}
+.pdc-row{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1.2fr) auto;gap:6px 20px;align-items:center;padding:11px 16px;border-top:1px solid var(--ds-line)}
+.pdc-row:first-child{border-top:0}
+.pdc-row b{font-weight:600;font-size:15px;overflow-wrap:anywhere;display:block}
+.pdc-row small{display:block;font-size:14px;color:var(--ds-ink-2);line-height:1.4}
+.pdc-vz{padding:18px 16px;color:var(--ds-ink-2);background:var(--ds-surface);border-radius:var(--ds-r2)}
+#tab42 .pdc-mais{color:var(--ds-primary);font-weight:600;text-decoration:underline;text-underline-offset:3px;min-height:40px;margin-top:6px}
+.pdc-mob{display:none}
+@media(max-width:1100px) and (min-width:781px){.pdc{grid-template-columns:236px minmax(0,1fr)}.pdc-stage{grid-template-columns:1fr}.pdc-stage .pdc-dr{order:-1}}
+@media(max-width:780px){
+.pdc{display:block}.pdc-side{display:none;position:static;max-height:none;margin-bottom:12px}
+.pdc.lista .pdc-side{display:block}.pdc.lista .pdc-main{display:none}
+.pdc-mob{display:flex;gap:8px;padding:10px 14px 0}
+html body #tab42 .pdc-mob .pdc-btn{min-height:44px}.pdc-mob .pdc-btn:nth-child(2){flex:1}
+html body #tab42 .pdc-side input{height:44px;font-size:16px}#tab42 .pdc-fil button{min-height:44px}
+.pdc-hero{padding:14px 14px 0}.pdc-top{display:block}
+html body #tab42 .pdc-top h2{font-size:25px!important}.pdc-due{text-align:left;margin-top:8px}.pdc-due b{font-size:23px;display:inline}.pdc-due span{display:inline;margin-left:8px}
+.pdc-stage{grid-template-columns:minmax(0,1fr);gap:8px}.pdc-stage .pdc-dr{order:-1}
+.pdc-eq text{font-size:23px}
+html body #tab42 .pdc-btn.s{min-height:44px}
+.pdc-eixo{grid-template-columns:minmax(0,1fr);margin:0 -14px;padding:0}.pdc-eixo::before{display:none}
+#tab42 .pdc-sg{display:grid;grid-template-columns:96px minmax(0,1fr);gap:2px 8px;padding:8px 14px;border-top:1px solid var(--ds-line);align-items:center;width:100%;min-height:56px}
+.pdc-cy{height:auto;grid-row:1/3}.pdc-cyl{--h:26px!important;margin:0}
+.pdc-sg .nm,.pdc-sg .vl{padding:0}
+.pdc-pn{padding:14px 14px 22px}
+.pdc-row{grid-template-columns:minmax(0,1fr);padding:12px 14px}
+}
 </style>
 <script id="sl-skin-js">
 /* Busca rápida do menu (Ctrl+K): lista os mesmos itens do menu lateral e executa o mesmo clique. Não cria acessos novos. */
