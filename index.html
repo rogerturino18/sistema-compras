@@ -6069,7 +6069,7 @@ function epiAddLinha(itemId='', qtd=1){
   const epiItems=estoqueItens.filter(i=>{ const cat=(i.categoria||'').toUpperCase(); return cat.includes('EPI')||cat.includes('SEGUR')||cat.includes('80.'); });
   const opts=epiItems.map(i=>{
     const mov=estoqueMov.filter(m=>m.item_id===i.id);
-    const saldo=(i.qtd_inicial||0)+mov.filter(m=>m.tipo==='entrada').reduce((s,m)=>s+m.quantidade,0)-mov.filter(m=>m.tipo==='saida').reduce((s,m)=>s+m.quantidade,0);
+    const saldo=_q3((Number(i.qtd_inicial)||0)+mov.filter(m=>m.tipo==='entrada').reduce((s,m)=>s+(Number(m.quantidade)||0),0)-mov.filter(m=>m.tipo==='saida').reduce((s,m)=>s+(Number(m.quantidade)||0),0));
     return `<option value="${i.id}" data-saldo="${saldo}"${i.id===itemId?' selected':''}>${i.descricao||i.tipo_peca||''}${i.codigo?' ['+i.codigo+']':''} (saldo: ${saldo} ${i.unidade||'un'})</option>`;
   }).join('');
   row.innerHTML=`
@@ -6086,72 +6086,83 @@ function epiAddLinha(itemId='', qtd=1){
 }
 
 function epiVerificarSaldo(){
-  const linhas=[...document.querySelectorAll('#epi_linhas .epi-linha')];
+  const linhas=[...document.querySelectorAll('#epi_linhas .epi-linha')].map(row=>{
+    const sel=row.querySelector('.epi-item-sel'), opt=sel?.options[sel.selectedIndex];
+    return {row,id:sel?.value||'',saldo:Number(opt?.dataset?.saldo||0),qtd:Number(row.querySelector('.epi-item-qtd')?.value)};
+  });
+  const total={}; linhas.forEach(l=>{ if(l.id) total[l.id]=(total[l.id]||0)+(l.qtd>0?l.qtd:0); }); // o mesmo EPI em duas linhas soma
   let aviso=false;
-  linhas.forEach(row=>{
-    const sel=row.querySelector('.epi-item-sel');
-    const qtd=parseInt(row.querySelector('.epi-item-qtd')?.value)||1;
-    const opt=sel?.options[sel?.selectedIndex];
-    const saldo=parseInt(opt?.dataset?.saldo||'0');
-    if(opt?.value && saldo<qtd){ row.style.background='#fff3e0'; aviso=true; }
-    else { row.style.background=''; }
+  linhas.forEach(l=>{
+    const falta=!!l.id&&total[l.id]>l.saldo; if(falta) aviso=true;
+    l.row.style.background=falta||(l.id&&!(l.qtd>0))?'#fff3e0':'';
   });
   const avisoEl=document.getElementById('epi_aviso_estoque');
   if(avisoEl) avisoEl.style.display=aviso?'':'none';
 }
 
 // ── Salvar entrega e baixar estoque ──────────────────────────────────────
-async function salvarEntregaEPI(){
+function salvarEntregaEPI(){ return _umaVez('epi',_salvarEntregaEPI); }
+async function _salvarEntregaEPI(){
   const funcId=document.getElementById('epi_funcionario').value;
   const data=document.getElementById('epi_data').value;
   if(!funcId){ showToast('Selecione o funcionário','err'); return; }
   if(!data)  { showToast('Informe a data','err'); return; }
 
   const linhas=[...document.querySelectorAll('#epi_linhas .epi-linha')];
-  const itens=[];
+  const itens=[], falta=[], total={};
   for(const row of linhas){
     const sel=row.querySelector('.epi-item-sel');
-    const qtd=parseInt(row.querySelector('.epi-item-qtd')?.value)||1;
     if(!sel?.value) continue;
     const item=estoqueItens.find(i=>i.id===sel.value);
-    if(!item) continue;
-    itens.push({id:item.id, nome:item.descricao||item.tipo_peca||'', quantidade:qtd, unidade:item.unidade||'un'});
+    const nome=item?(item.descricao||item.tipo_peca||''):'EPI';
+    if(!item){ showToast('Um dos EPIs não está mais no estoque. Escolha novamente.','err',6000); return; }
+    const campo=row.querySelector('.epi-item-qtd'), qtd=Number(campo?.value);
+    if(!Number.isInteger(qtd)||qtd<=0){ row.style.background='#fff3e0'; campo?.focus(); showToast('Informe uma quantidade inteira e maior que zero para '+nome,'err',6000); return; }
+    itens.push({id:item.id, nome, quantidade:qtd, unidade:item.unidade||'un'});
+    total[item.id]=(total[item.id]||0)+qtd;
   }
   if(!itens.length){ showToast('Adicione ao menos um EPI','err'); return; }
+  for(const id of Object.keys(total)){ const sd=_q3(_saldoEstoque(id)); if(total[id]>sd) falta.push(`• ${itens.find(i=>i.id===id).nome}: saldo ${String(sd).replace('.',',')}, entrega ${total[id]}`); }
+  if(falta.length && !await uiConfirm('O saldo não cobre esta entrega:\n\n'+falta.join('\n')+'\n\nRegistrar mesmo assim? O estoque ficará negativo.')) return;
 
   const fn=epiFuncionarios.find(f=>f.id===funcId);
-  fecharModal('modalEPI');
-
+  let entrega=null;
   try{
     // 1. Registrar a entrega
-    await api('POST','epi_entregas',{
+    const r=await api('POST','epi_entregas',{
       funcionario_id: funcId,
       data,
       itens: JSON.stringify(itens),
       registrado_por: usuarioLogado?.nome||null,
       observacao: document.getElementById('epi_obs').value.trim()||null
     });
+    entrega=r?.[0]||null;
 
-    // 2. Baixar cada item do estoque
-    for(const it of itens){
-      await api('POST','estoque_movimentacoes',{
-        item_id: it.id,
-        tipo: 'saida',
-        subtipo: 'epi',
-        quantidade: it.quantidade,
-        unidade_saida: it.unidade,
-        data,
-        departamento: 'EPI',
-        observacao: 'EPI - '+( fn?.nome||funcId),
-        criado_por: usuarioLogado?.nome||null
-      });
-    }
-
-    await carregarDadosEPI();
-    await loadAll();
-    renderEPI();
-    showToast('EPI registrado e estoque baixado!','ok',5000);
-  }catch(e){ showToast('Erro: '+e.message,'err'); console.error(e); }
+    // 2. Baixar todos os itens de uma vez: ou entram todos, ou nenhum
+    await api('POST','estoque_movimentacoes',itens.map(it=>({
+      item_id: it.id,
+      tipo: 'saida',
+      subtipo: 'epi',
+      quantidade: it.quantidade,
+      unidade_saida: it.unidade,
+      data,
+      departamento: 'EPI',
+      observacao: 'EPI - '+(fn?.nome||funcId),
+      criado_por: usuarioLogado?.nome||null
+    })));
+  }catch(e){
+    console.error(e);
+    // A baixa falhou depois da entrega: desfaz a entrega para não ficar pela metade
+    let desfeita=!entrega;
+    if(entrega?.id){ try{ await api('DELETE','epi_entregas','',`?id=eq.${entrega.id}`); desfeita=true; }catch(e2){ console.error(e2); } }
+    await uiAlert(desfeita?'Não foi possível registrar a entrega de EPI. Confira a lista de entregas e tente novamente; os dados continuam na tela.'
+      :'A entrega de EPI foi registrada, mas o estoque não foi baixado. Não registre de novo: faça a saída manualmente no Estoque.');
+    if(!desfeita) fecharModal('modalEPI');
+    return;
+  }
+  fecharModal('modalEPI');
+  showToast('EPI registrado e estoque baixado!','ok',5000);
+  try{ await carregarDadosEPI(); await loadAll(); renderEPI(); }catch(e){ console.error(e); }
 }
 
 async function excluirEntregaEPI(id){
@@ -6229,7 +6240,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-12-30 · build 569';
+const APP_BUILD='2026-12-30 · build 570';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -6541,6 +6552,14 @@ function _apiFinalizarChamada(){
     const ind = document.getElementById('loadingGlobalIndicator');
     if(ind) ind.style.display = 'none';
   }
+}
+
+// Impede que a mesma ação rode duas vezes ao mesmo tempo (clique duplo ou Enter repetido com o servidor lento).
+const _acoesEmCurso=new Set();
+async function _umaVez(chave,fn){
+  if(_acoesEmCurso.has(chave)) return;
+  _acoesEmCurso.add(chave);
+  try{ return await fn(); } finally{ _acoesEmCurso.delete(chave); }
 }
 
 async function api(method,table,data=null,filter=''){
@@ -8430,10 +8449,27 @@ async function salvarPDV(){
   }catch(e){showToast('Erro ao salvar','err');}
 }
 
-async function deletarPDV(id){
-  if(!await uiConfirm('Remover este PDV?'))return;
-  try{await api('DELETE','pdvs','',`?id=eq.${id}`);showToast('PDV removido!');await loadAll();}
-  catch(e){showToast('Não foi possível concluir a operação. Tente novamente.','err');}
+// O que pode estar ligado a um PDV. O banco só protege parte disto; o resto perderia a ligação sem aviso.
+const _PDV_LIGACOES=[['ordens_producao','ordens de produção'],['desenhos_recebidos','equipamentos na estrutura'],['pecas_projeto','peças de projeto'],['requisicoes_material','requisições'],['estoque_movimentacoes','movimentações de estoque'],['carregamentos','carregamentos'],['entradas_nfe','notas de entrada'],['contas_receber','contas a receber'],['estoque_fundidos','peças fundidas'],['sessoes_trabalho','registros de trabalho'],['produtos_pdv','produtos'],['proj_direcionamentos','direcionamentos de projeto'],['proj_pendencias','pendências de projeto']];
+function deletarPDV(id){ return _umaVez('pdv:'+id,()=>_deletarPDV(id)); }
+async function _deletarPDV(id){
+  const p=pdvs.find(x=>x.id===id); const nome=p?rotuloPDV(p,true):'este PDV';
+  let achados;
+  try{
+    achados=await Promise.all(_PDV_LIGACOES.map(async([t,rot])=>{
+      const r=await api('GET',t,null,`?pdv_id=eq.${id}&select=${t==='ordens_producao'?'id,excluida_em':'id'}&limit=1000`);
+      const lix=t==='ordens_producao'?r.filter(x=>x.excluida_em).length:0;
+      return r.length?`• ${rot}: ${r.length>=1000?'1000 ou mais':r.length}${lix?` (${lix} na lixeira)`:''}`:null;
+    }));
+  }catch(e){ console.error('[pdv] ligações',e); showToast('Não foi possível conferir o que está ligado a este PDV. Nada foi excluído.','err',6000); return; }
+  achados=achados.filter(Boolean);
+  if(achados.length){
+    await uiAlert(`${nome} não pode ser excluído, porque ainda há registros ligados a ele:\n\n${achados.join('\n')}\n\nSe o trabalho terminou, encerre o PDV. Se o cadastro está repetido, use "Mesclar PDVs".`);
+    return;
+  }
+  if(!await uiConfirm(`Excluir ${nome}?\n\nNão há nenhum registro ligado a ele. Esta ação não pode ser desfeita.`)) return;
+  try{ await api('DELETE','pdvs','',`?id=eq.${id}`); showToast('PDV excluído!'); await loadAll(); }
+  catch(e){ console.error(e); showToast('Não foi possível excluir o PDV. Tente novamente.','err'); }
 }
 
 // ═══════════════════════════════════════════
@@ -8442,7 +8478,7 @@ async function deletarPDV(id){
 // saber que isso não junta os dois). Todas as tabelas que guardam pdv_id
 // precisam ser atualizadas pra apontar pro PDV escolhido como "principal".
 // ═══════════════════════════════════════════
-const TABELAS_COM_PDV_ID=['ordens_producao','pecas_projeto','sessoes_trabalho','produtos_pdv','setores_pdv','estoque_movimentacoes','contas_receber','desenhos_recebidos','entradas_nfe'];
+const TABELAS_COM_PDV_ID=['ordens_producao','pecas_projeto','sessoes_trabalho','produtos_pdv','setores_pdv','estoque_movimentacoes','contas_receber','desenhos_recebidos','entradas_nfe','requisicoes_material','carregamentos','estoque_fundidos','op_distribuicao','proj_direcionamentos','proj_pendencias','lixeira_estrutura'];
 
 function abrirMesclarPDVs(){
   const grupos={};
@@ -12984,6 +13020,7 @@ function renderDesenhosRecebidos(){
 }
 
 let _ordemFotoDesenhoBase64 = null; // foto do desenho da ordem em criação/edição
+let _ordemFotoAlterada = false; // só grava a foto quando a pessoa trocou ou removeu
 
 // Compressão de foto reaproveitada em todo canto que lida com foto de desenho
 // (criação da ordem, lista, painel do scanner) — evita duplicar essa lógica.
@@ -13180,7 +13217,7 @@ function handleFotoDesenhoOrdem(input){
   const file = input.files[0];
   if(!file) return;
   _comprimirFotoParaBase64(file, 1800, 0.85).then(dataUrl=>{
-    _ordemFotoDesenhoBase64 = dataUrl;
+    _ordemFotoDesenhoBase64 = dataUrl; _ordemFotoAlterada = true;
     _mostrarPreviewFotoDesenhoOrdem(_ordemFotoDesenhoBase64);
   }).catch(e=>showToast(e.message,'err'));
 }
@@ -13195,7 +13232,7 @@ function _mostrarPreviewFotoDesenhoOrdem(src){
 }
 
 function removerFotoDesenhoOrdem(){
-  _ordemFotoDesenhoBase64 = null;
+  _ordemFotoDesenhoBase64 = null; _ordemFotoAlterada = true;
   document.getElementById('ord_foto_placeholder').style.display='block';
   document.getElementById('ord_foto_preview').style.display='none';
   document.getElementById('ord_foto_input').value='';
@@ -13454,11 +13491,14 @@ async function abrirModalOrdem(id){
   // só agora (a lista só carrega "tem foto ou não", bem mais leve).
   document.getElementById('ord_foto_placeholder').style.display='block';
   document.getElementById('ord_foto_preview').style.display='none';
-  _ordemFotoDesenhoBase64 = null;
+  _ordemFotoDesenhoBase64 = null; _ordemFotoAlterada = false;
   document.getElementById('ord_foto_input').value='';
   if(o?.tem_foto_desenho){
     document.getElementById('ord_foto_placeholder').innerHTML='<div style="font-size:13px;color:#546e7a">Carregando foto...</div>';
-    _ordemFotoDesenhoBase64 = await _buscarFotoOrdem(id);
+    const fotoAtual = await _buscarFotoOrdem(id);
+    if(editOrdemId!==id) return; // outra ordem foi aberta enquanto esta foto carregava
+    _ordemFotoDesenhoBase64 = fotoAtual;
+    if(!fotoAtual) showToast('A foto do desenho não carregou. Ela continua salva na ordem.','err',6000);
     document.getElementById('ord_foto_placeholder').innerHTML=`<div style="font-size:28px;margin-bottom:4px">📷</div><div style="font-size:12px;color:#546e7a;font-weight:600">Tirar foto ou escolher</div><div style="font-size:10px;color:#9e9e9e">do desenho da peça</div>`;
     if(_ordemFotoDesenhoBase64) _mostrarPreviewFotoDesenhoOrdem(_ordemFotoDesenhoBase64);
   }
@@ -13820,9 +13860,10 @@ async function salvarOrdem(){
     material:document.getElementById('ord_material').value.trim()||null,
     quantidade:Number(document.getElementById('ord_qtd').value)||1,
     dt_abertura:document.getElementById('ord_data').value||new Date().toISOString().split('T')[0],
-    foto_desenho:_ordemFotoDesenhoBase64||null,
-    criado_por:usuarioLogado?.nome||null
   };
+  // Na edição, a foto só vai junto se foi trocada ou removida, e o autor original é mantido.
+  if(!editOrdemId || _ordemFotoAlterada) obj.foto_desenho=_ordemFotoDesenhoBase64||null;
+  if(!editOrdemId) obj.criado_por=usuarioLogado?.nome||null;
   const contexto={itemDesenhoOrigemId, montagemOrigemId};
 
   // Alerta de desenho duplicado — só ao CRIAR (não ao editar). A origem a excluir
@@ -24579,11 +24620,11 @@ async function salvarCP(){
       // Se foi marcada como Paga via edição, cria/atualiza lançamento no FC
       if(obj.status==='Paga' && obj.dt_pagamento){
         const valorPago=Math.abs(obj.valor_pago||obj.valor||0);
-        const idxExistente=(fcDados||[]).findIndex(t=>t._cpId===editCPId);
+        const idxExistente=(fcDados||[]).findIndex(t=>t._cpId===editCPId&&t._origem!=='CP-juros');
         if(idxExistente>=0){
           // Já existe — atualiza data e valor para o correto
           fcDados[idxExistente].data = obj.dt_pagamento;
-          fcDados[idxExistente].valor = -valorPago;
+          fcDados[idxExistente].valor = -Math.max(0,valorPago-_fcJurosDaConta(editCPId));
           fcDados[idxExistente].fornecedor = descricao;
           _salvarFcDados();
         } else {
@@ -24929,7 +24970,27 @@ function _atualizarTotalPagamento(id){
   if(totalEl) totalEl.textContent = fmtMoeda(val+juros);
 }
 
-async function _confirmarPagamentoCP(id, modalId){
+// Diz se o lançamento "t" do fluxo é desta conta. Lançamentos antigos, sem a ligação gravada, são reconhecidos
+// por data, valor e descrição juntos (só data e valor confundia contas diferentes).
+function _fcEhDaConta(t,campo,origem,conta,data,valor){
+  if(!t||t.pendente) return false;
+  if(t[campo]) return t[campo]===conta.id;
+  return t._origem===origem && t.data===data && Math.abs(Math.abs(t.valor)-Math.abs(valor))<0.02
+    && String(t.fornecedor||'').trim().toLowerCase()===String(conta.descricao||'—').trim().toLowerCase();
+}
+// Juros lançados à parte para a conta (o lançamento principal não pode incluí-los de novo)
+const _fcJurosDaConta=id=>(fcDados||[]).filter(t=>t&&t._origem==='CP-juros'&&t._cpId===id).reduce((s,t)=>s+Math.abs(Number(t.valor)||0),0);
+// Tira do fluxo o lançamento de uma conta cujo pagamento/recebimento foi desfeito, sem tocar nos parecidos
+function _fcRemoverDaConta(campo,origem,conta,data,valor){
+  const antes=fcDados.length;
+  if(fcDados.some(t=>t&&!t.pendente&&t[campo]===conta.id)) fcDados=fcDados.filter(t=>!(t&&!t.pendente&&t[campo]===conta.id));
+  else{ const i=fcDados.findIndex(t=>_fcEhDaConta(t,campo,origem,conta,data,valor)); if(i>=0) fcDados.splice(i,1); }
+  if(fcDados.length<antes){ _salvarFcDados(); return true; }
+  return false;
+}
+
+function _confirmarPagamentoCP(id, modalId){ return _umaVez('cp:'+id,()=>_confirmarPagamentoCP_(id,modalId)); }
+async function _confirmarPagamentoCP_(id, modalId){
   const c = contasPagar.find(x=>x.id===id);
   if(!c) return;
   const dtPagto = document.getElementById('pc_data_'+id)?.value || hoje();
@@ -24959,11 +25020,8 @@ async function _confirmarPagamentoCP(id, modalId){
     },`?id=eq.${id}`);
 
     // 2. Adiciona lançamento realizado no FC com data real de pagamento
-    // Verifica se já existe um lançamento com _origem CP para esta conta (pelo id)
-    const jaNoFC = (fcDados||[]).some(t=>
-      t._cpId===id || (t._origem==='CP' && !t.pendente && t.data===dtPagto &&
-      Math.abs(Math.abs(t.valor)-totalPago)<0.02)
-    );
+    // Só não lança se já houver lançamento DESTA conta; outra conta de mesmo valor e data não conta
+    const jaNoFC = (fcDados||[]).some(t=>_fcEhDaConta(t,'_cpId','CP',c,dtPagto,totalPago));
     if(!jaNoFC){
       fcDados.push({
         data: dtPagto,
@@ -25057,7 +25115,8 @@ async function receberConta(id){
   document.body.appendChild(div);
 }
 
-async function _confirmarRecebimentoCR(id, modalId){
+function _confirmarRecebimentoCR(id, modalId){ return _umaVez('cr:'+id,()=>_confirmarRecebimentoCR_(id,modalId)); }
+async function _confirmarRecebimentoCR_(id, modalId){
   const c = contasReceber.find(x=>x.id===id);
   if(!c) return;
   const dtRecebto = document.getElementById('rc_data_'+id)?.value || hoje();
@@ -25075,10 +25134,7 @@ async function _confirmarRecebimentoCR(id, modalId){
     },`?id=eq.${id}`);
 
     // 2. Adiciona lançamento realizado no FC
-    const jaNoFC = (fcDados||[]).some(t=>
-      t._crId===id || (t._origem==='CR' && !t.pendente && t.data===dtRecebto &&
-      Math.abs(t.valor-Math.abs(valorRec))<0.02)
-    );
+    const jaNoFC = (fcDados||[]).some(t=>_fcEhDaConta(t,'_crId','CR',c,dtRecebto,valorRec));
     if(!jaNoFC){
       fcDados.push({
         data: dtRecebto,
@@ -25242,21 +25298,12 @@ async function desfazerPagamentoCP(id){
       juros_multa:null, dias_atraso:null, forma_pagamento:null
     },`?id=eq.${id}`);
     // Remove do FC o lançamento gerado pelo pagamento
-    const dtPagto = c.dt_pagamento||hoje();
-    const descLC = (c.descricao||'').toLowerCase().substring(0,15);
-    const antes = fcDados.length;
-    fcDados = fcDados.filter(t=>{
-      if(t.pendente||t.valor>=0) return true;
-      if(t.data!==dtPagto) return true;
-      const forn=(t.fornecedor||'').toLowerCase().substring(0,15);
-      return !forn.includes(descLC.substring(0,8))&&!descLC.includes(forn.substring(0,8));
-    });
-    if(fcDados.length<antes) _salvarFcDados();
+    const tirou=_fcRemoverDaConta('_cpId','CP',c,c.dt_pagamento,c.valor_pago||c.valor||0);
     await loadFinanceiro();
     renderContasPagar();
     if(typeof renderFluxoCaixa==='function') renderFluxoCaixa();
     if(typeof renderPagamentos==='function') renderPagamentos();
-    showToast('↩️ Pagamento desfeito! Conta voltou para Aberta.');
+    showToast(tirou?'↩️ Pagamento desfeito! Conta voltou para Aberta.':'Pagamento desfeito. Nenhum lançamento desta conta foi encontrado no Fluxo de Caixa; confira se é preciso ajustar.',tirou?'ok':'err',tirou?undefined:8000);
   }catch(e){ showToast('Erro: '+e.message,'err'); console.error(e); }
 }
 
@@ -25268,21 +25315,12 @@ async function desfazerRecebimentoCR(id){
     await api('PATCH','contas_receber',{
       status:'Aberta', dt_recebimento:null, valor_recebido:null, forma_pagamento:null
     },`?id=eq.${id}`);
-    const dtRec = c.dt_recebimento||hoje();
-    const descLC = (c.descricao||'').toLowerCase().substring(0,15);
-    const antes = fcDados.length;
-    fcDados = fcDados.filter(t=>{
-      if(t.pendente||t.valor<=0) return true;
-      if(t.data!==dtRec) return true;
-      const forn=(t.fornecedor||'').toLowerCase().substring(0,15);
-      return !forn.includes(descLC.substring(0,8))&&!descLC.includes(forn.substring(0,8));
-    });
-    if(fcDados.length<antes) _salvarFcDados();
+    const tirou=_fcRemoverDaConta('_crId','CR',c,c.dt_recebimento,c.valor_recebido||c.valor||0);
     await loadFinanceiro();
     renderContasReceber();
     if(typeof renderFluxoCaixa==='function') renderFluxoCaixa();
     if(typeof renderRecebimentos==='function') renderRecebimentos();
-    showToast('↩️ Recebimento desfeito! Conta voltou para Aberta.');
+    showToast(tirou?'↩️ Recebimento desfeito! Conta voltou para Aberta.':'Recebimento desfeito. Nenhum lançamento desta conta foi encontrado no Fluxo de Caixa; confira se é preciso ajustar.',tirou?'ok':'err',tirou?undefined:8000);
   }catch(e){ showToast('Erro: '+e.message,'err'); console.error(e); }
 }
 
@@ -26207,7 +26245,8 @@ async function _tercSalvarEnvios(ordemId, linhas, data, prazo, obs){
   }catch(e){ console.warn('[envios terc]',e.message); showToast('⚠️ A ordem foi enviada, mas o detalhe por terceirizado não foi salvo (rode o SQL criar_envios_terceirizados).','err',8000); }
 }
 
-async function salvarEdicaoTerceirizado(){
+function salvarEdicaoTerceirizado(){ return _umaVez('terc:'+_tercOrdemId,_salvarEdicaoTerceirizado); }
+async function _salvarEdicaoTerceirizado(){
   const o=ordens.find(x=>x.id===_tercOrdemId); if(!o) return;
   const envio=document.getElementById('terc_data').value;
   const retorno=document.getElementById('terc_retorno').value||null;
@@ -26242,14 +26281,15 @@ function tercEnviarNovamente(){
   confirmarTerceirizar();
 }
 
-async function confirmarTerceirizar(){
+function confirmarTerceirizar(){ const id=_tercOrdemId; return _umaVez('terc:'+id,()=>_confirmarTerceirizar(id)); }
+async function _confirmarTerceirizar(ordemId){
   let nome = _tercDividir ? '' : document.getElementById('terc_nome').value.trim();
   const data = document.getElementById('terc_data').value;
   const obs  = document.getElementById('terc_obs').value.trim();
   const prazo = parseInt(document.getElementById('terc_prazo')?.value)||null;
   let _divisao=null;
   if(_tercDividir){
-    const o0=ordens.find(x=>x.id===_tercOrdemId); const q=Number(o0?.quantidade)||0;
+    const o0=ordens.find(x=>x.id===ordemId); const q=Number(o0?.quantidade)||0;
     _divisao=_tercLerDivisao();
     if(_divisao.length<2){ showToast('Informe pelo menos 2 terceirizados (ou desmarque a divisão)','err'); return; }
     if(_divisao.some(l=>!l.nome||!(l.qtd>0))){ showToast('Preencha nome e quantidade de cada terceirizado','err'); return; }
@@ -26262,63 +26302,20 @@ async function confirmarTerceirizar(){
   if(!data){ showToast('Informe a data de envio','err'); return; }
 
   // Guarda a passagem anterior (ex.: já voltou do Ricardo) no histórico ANTES de gravar o novo envio por cima dela
-  const _oAnt=ordens.find(x=>x.id===_tercOrdemId);
+  const _oAnt=ordens.find(x=>x.id===ordemId);
   if(_tercEnviosOk && _oAnt && _oAnt.status!=='terceirizado' && _oAnt.terceirizado_nome && _oAnt.terceirizado_data
-     && !(ordemEnviosTerc||[]).some(e=>String(e.ordem_id)===String(_tercOrdemId))){
+     && !(ordemEnviosTerc||[]).some(e=>String(e.ordem_id)===String(ordemId))){
     try{
-      const ant=_tercPassagens(_oAnt).map(x=>({ordem_id:String(_tercOrdemId),terceirizado_nome:x.nome,quantidade:Number(x.qtd)||1,data_envio:String(x.envio).slice(0,10),data_retorno:String(x.retorno||_oAnt.terceirizado_retorno||data).slice(0,10),prazo_dias:x.prazo||null,obs:x.obs||null}));
+      const ant=_tercPassagens(_oAnt).map(x=>({ordem_id:String(ordemId),terceirizado_nome:x.nome,quantidade:Number(x.qtd)||1,data_envio:String(x.envio).slice(0,10),data_retorno:String(x.retorno||_oAnt.terceirizado_retorno||data).slice(0,10),prazo_dias:x.prazo||null,obs:x.obs||null}));
       if(ant.length) await api('POST','ordem_envios_terc',ant);
     }catch(e){ console.error('[hist terc]',e); showToast('❌ Não consegui guardar a passagem anterior no histórico: '+(e.message||e),'err',7000); return; }
   }
 
-  // Monta SQL direto para contornar schema cache do Supabase
-  const sql = `
-    UPDATE ordens_producao SET
-      status = 'terceirizado',
-      terceirizado_nome = '${nome.replace(/'/g,"''")}',
-      terceirizado_data = '${data}',
-      terceirizado_obs  = ${obs?`'${obs.replace(/'/g,"''")}'`:'NULL'},
-      terceirizado_prazo = ${prazo||'NULL'},
-      terceirizado_retorno = NULL
-    WHERE id = '${_tercOrdemId}'
-  `;
-
   try{
-    // Tenta via RPC (bypassa schema cache)
-    // (segurança) a função exec_sql foi removida do banco — vai direto pelo PATCH normal
-    const res = {ok:false};
+    await api('PATCH','ordens_producao',{status:'terceirizado',terceirizado_nome:nome,terceirizado_data:data,terceirizado_obs:obs||null,terceirizado_prazo:prazo,terceirizado_retorno:null},`?id=eq.${ordemId}&select=id`);
 
-    if(!res.ok){
-      // RPC não existe — tenta PATCH normal
-      const r2 = await fetch(`${SB_URL}/rest/v1/ordens_producao?id=eq.${_tercOrdemId}`,{
-        method:'PATCH',
-        headers:{'apikey':SB_KEY,'Authorization':`Bearer ${SB_KEY}`,'Content-Type':'application/json','Prefer':'return=minimal'},
-        body: JSON.stringify({status:'terceirizado',terceirizado_nome:nome,terceirizado_data:data,terceirizado_obs:obs||null,terceirizado_prazo:prazo,terceirizado_retorno:null})
-      });
-      if(!r2.ok){
-        const errText = await r2.text();
-        // Se ainda der schema cache, salva só no localStorage temporariamente
-        if(errText.includes('schema cache')||errText.includes('PGRST204')){
-          // Atualiza localmente enquanto Supabase não recarrega
-          const idx = ordens.findIndex(o=>o.id===_tercOrdemId);
-          if(idx>=0){
-            ordens[idx].status='terceirizado';
-            ordens[idx].terceirizado_nome=nome;
-            ordens[idx].terceirizado_data=data;
-            ordens[idx].terceirizado_obs=obs||null;
-          }
-          fecharModal('modalTerceirizar');
-          renderOrdens();
-          showToast('⚠️ Salvo localmente. Vá em Settings→API→Reload Schema no Supabase para persistir.','err',8000);
-          if(_tercVoltaParaScan){ const id=_tercVoltaParaScan; _tercVoltaParaScan=null; abrirAcoesOrdemPorScan(id); }
-          return;
-        }
-        throw new Error(errText);
-      }
-    }
-
-    if(_divisao) await _tercSalvarEnvios(_tercOrdemId,_divisao,data,prazo,obs);
-    else if(_tercEnviosOk) await _tercSalvarEnvios(_tercOrdemId,[{nome,qtd:Number(_oAnt?.quantidade)||1}],data,prazo,obs);
+    if(_divisao) await _tercSalvarEnvios(ordemId,_divisao,data,prazo,obs);
+    else if(_tercEnviosOk) await _tercSalvarEnvios(ordemId,[{nome,qtd:Number(_oAnt?.quantidade)||1}],data,prazo,obs);
     fecharModal('modalTerceirizar');
     await loadAll();
     renderOrdens();
@@ -26438,7 +26435,8 @@ function selecionarRetorno(tipo){
   if(fab){fab.style.borderColor=tipo==='fabrica'?'#1565c0':'#e0e0e0';fab.style.background=tipo==='fabrica'?'#e3f2fd':'#fff';}
 }
 
-async function confirmarRetornoTerc(){
+function confirmarRetornoTerc(){ const id=_tercOrdemId; return _umaVez('terc:'+id,()=>_confirmarRetornoTerc(id)); }
+async function _confirmarRetornoTerc(ordemId){
   const acao = document.querySelector('[name="retorno_acao"]:checked')?.value;
   const dataRetorno = document.getElementById('retorno_data').value;
   if(!dataRetorno){ showToast('Informe a data de retorno','err'); return; }
@@ -26447,15 +26445,15 @@ async function confirmarRetornoTerc(){
   if(_chks.length){
     const marcados=_chks.filter(c=>c.checked).map(c=>c.value);
     if(!marcados.length){ showToast('Marque quem devolveu','err'); return; }
-    const _oRet=ordens.find(x=>x.id===_tercOrdemId);
+    const _oRet=ordens.find(x=>x.id===ordemId);
     const _virtual=marcados.some(m=>String(m).startsWith('v'));
-    const _fonte=_virtual?_tercEnviosVirtuais(_oRet):(ordemEnviosTerc||[]).filter(e=>String(e.ordem_id)===String(_tercOrdemId));
+    const _fonte=_virtual?_tercEnviosVirtuais(_oRet):(ordemEnviosTerc||[]).filter(e=>String(e.ordem_id)===String(ordemId));
     if(marcados.length<_chks.length){
       try{
         if(!_virtual) await api('PATCH','ordem_envios_terc',{data_retorno:dataRetorno},`?id=in.(${marcados.join(',')})`);
         const faltam=_fonte.filter(e=>!e.data_retorno&&!marcados.includes(String(e.id)));
         const novoNome=faltam.map(e=>`${e.terceirizado_nome} (${e.quantidade})`).join(' + ');
-        await api('PATCH','ordens_producao',{terceirizado_nome:novoNome},`?id=eq.${_tercOrdemId}`);
+        await api('PATCH','ordens_producao',{terceirizado_nome:novoNome},`?id=eq.${ordemId}`);
         const devolveu=_fonte.filter(e=>marcados.includes(String(e.id))).map(e=>`${e.terceirizado_nome} (${e.quantidade})`).join(' + ');
         fecharModal('modalRetornoTerc'); await loadAll(); renderOrdens();
         showToast(`📦 ${devolveu} devolveu. Falta: ${novoNome}`);
@@ -26478,22 +26476,12 @@ async function confirmarRetornoTerc(){
     // depois. O contador de dias errado numa reenvio já foi resolvido em
     // terceirizarOrdem(), que agora sempre começa com a data de hoje em vez
     // de reaproveitar esse valor antigo.
-    const res = await fetch(`${SB_URL}/rest/v1/ordens_producao?id=eq.${_tercOrdemId}`,{
-      method:'PATCH',
-      headers:{
-        'apikey':SB_KEY,
-        'Authorization':`Bearer ${SB_KEY}`,
-        'Content-Type':'application/json',
-        'Prefer':'return=minimal'
-      },
-      body: JSON.stringify(bodyPatch)
-    });
-    if(!res.ok){ const err=await res.text(); throw new Error(err); }
-    if(_tercEnviosOk) await api('PATCH','ordem_envios_terc',{data_retorno:dataRetorno},`?ordem_id=eq.${_tercOrdemId}&data_retorno=is.null`).catch(e=>console.warn(e));
+    await api('PATCH','ordens_producao',bodyPatch,`?id=eq.${ordemId}&select=id`);
+    if(_tercEnviosOk) await api('PATCH','ordem_envios_terc',{data_retorno:dataRetorno},`?ordem_id=eq.${ordemId}&data_retorno=is.null`).catch(e=>console.warn(e));
     fecharModal('modalRetornoTerc');
     await loadAll();
     renderOrdens();
-    const o = ordens.find(x=>x.id===_tercOrdemId);
+    const o = ordens.find(x=>x.id===ordemId);
     showToast(acao==='finalizado'
       ? `✅ Ordem #${o?.numero||''} finalizada!`
       : `🔧 Ordem #${o?.numero||''} voltou para a fábrica!`);
@@ -29260,11 +29248,35 @@ function _voltarListaCarregamentos(){
   renderExpedicao(); _irPara(_posLista.expedicao);
 }
 
+// Texto digitado e ainda não gravado no detalhe do carregamento: sobrevive a qualquer atualização da tela.
+const _expRascunho=new Map();
+let _expRenderPendente=false;
+const _expValor=(chave,salvo)=>_stEsc(_expRascunho.has(chave)?_expRascunho.get(chave):(salvo==null?'':salvo));
+function _expSaiuDoCampo(){
+  if(!_expRenderPendente) return;
+  setTimeout(()=>{ if(_expRenderPendente && _carregamentoSelecionadoId) renderExpedicaoDetalhe(); },300); // espera o clique que tirou o foco
+}
+// A gravação trava os cliques; espera um instante para não engolir o clique que tirou o foco do campo
+function _expGravarDepois(fn,id,valor){ setTimeout(()=>fn(id,valor),250); }
+async function salvarRespCarregamento(id,valor){
+  const chave='resp:'+id, v=String(valor||'').trim()||null;
+  try{
+    await api('PATCH','carregamentos',{responsavel_carregamento:v},`?id=eq.${id}&select=id`);
+    const c=carregamentos.find(x=>x.id===id); if(c) c.responsavel_carregamento=v;
+    if((String(_expRascunho.get(chave)??'').trim()||null)===v) _expRascunho.delete(chave);
+    showToast('Responsável salvo');
+  }catch(e){ console.error(e); showToast('O responsável não foi salvo. O texto continua na tela; tente novamente.','err',6000); }
+}
 function renderExpedicaoDetalhe(){
   const listaWrap=document.getElementById('expedListaWrap');
   const detWrap=document.getElementById('expedDetalheWrap');
   const c=carregamentos.find(x=>x.id===_carregamentoSelecionadoId);
   if(!c){ _carregamentoSelecionadoId=null; return renderExpedicao(); }
+  // Alguém está digitando neste carregamento: a tela é atualizada quando sair do campo
+  const foco=document.activeElement;
+  if(detWrap&&detWrap.dataset.carreg===c.id&&detWrap.style.display!=='none'&&foco&&foco.dataset&&foco.dataset.rasc&&detWrap.contains(foco)){ _expRenderPendente=true; return; }
+  _expRenderPendente=false;
+  if(detWrap) detWrap.dataset.carreg=c.id;
   _expNavRender(false);
   // se a lista foi recarregada (sem imagens), busca as fotos deste carregamento e redesenha
   if((c.carregamento_fotos||[]).some(f=>!f.foto_base64) && !c._carregandoFotos){
@@ -29302,7 +29314,7 @@ function renderExpedicaoDetalhe(){
     const fotoPrincipal=(pr&&pr.foto_pronto)||(fotos[0]&&fotos[0].foto_base64)||null;
     const temFoto=!!fotoPrincipal; if(temFoto) nComFoto++;
     const vazio=!ordItem?'<span style="color:#b0bec5">sem foto</span>':(estado==='erro'?'<span style="color:#c62828">⚠️ não carregou — <a href="javascript:void(0)" onclick="_expCarregarProntosDet(carregamentos.find(x=>x.id===\''+c.id+'\'),true)">tentar de novo</a></span>':(!pr&&estado!=='ok'?'<span style="color:#78909c">⏳ carregando…</span>':'<span style="color:#b0bec5">sem foto na ficha</span>'));
-    const pesoLinha=!ordItem?`<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">⚖️ <input value="${pesoUn!=null?String(pesoUn).replace('.',','):''}" placeholder="peso por peça" inputmode="decimal" style="width:92px;padding:4px 6px;border:1px solid #cfd8dc;border-radius:6px;font-size:12px;text-align:right" onchange="salvarPesoItemCarregamento('${it.id}',this.value)"> kg${pesoUn!=null&&(Number(it.qtd)||0)>1?` · total <b>${fmtKg(pesoUn*(Number(it.qtd)||0))} kg</b>`:''}</div>`:pesoUn!=null?`⚖️ <b>${fmtKg(pesoUn)} kg</b>${(Number(it.qtd)||0)>1?` · total <b>${fmtKg(pesoUn*(Number(it.qtd)||0))} kg</b>`:''}`:'<span style="color:#b0bec5">peso não informado</span>';
+    const pesoLinha=!ordItem?`<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">⚖️ <input data-rasc="peso:${it.id}" oninput="_expRascunho.set(this.dataset.rasc,this.value)" onblur="_expSaiuDoCampo()" value="${_expValor('peso:'+it.id,pesoUn!=null?String(pesoUn).replace('.',','):'')}" placeholder="peso por peça" inputmode="decimal" style="width:92px;padding:4px 6px;border:1px solid #cfd8dc;border-radius:6px;font-size:12px;text-align:right" onchange="_expGravarDepois(salvarPesoItemCarregamento,'${it.id}',this.value)"> kg${pesoUn!=null&&(Number(it.qtd)||0)>1?` · total <b>${fmtKg(pesoUn*(Number(it.qtd)||0))} kg</b>`:''}</div>`:pesoUn!=null?`⚖️ <b>${fmtKg(pesoUn)} kg</b>${(Number(it.qtd)||0)>1?` · total <b>${fmtKg(pesoUn*(Number(it.qtd)||0))} kg</b>`:''}`:'<span style="color:#b0bec5">peso não informado</span>';
     return `<div style="border:1px solid ${it.pronto?'#a5d6a7':'#e0e0e0'};border-radius:12px;overflow:hidden;background:${it.pronto?'#f1f8f4':'#fff'};display:flex;flex-direction:column">
       <div style="position:relative;aspect-ratio:4/3;background:#eceff1;display:flex;align-items:center;justify-content:center;font-size:12px;text-align:center;padding:6px">
         ${temFoto?`<img src="${fotoPrincipal}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;cursor:zoom-in" title="Clique para ampliar" onclick="_lightboxFoto(this.src)">`:vazio}
@@ -29350,7 +29362,7 @@ function renderExpedicaoDetalhe(){
     ${true?`
     <h3 style="font-size:14px;font-weight:700;margin:24px 0 8px">🚚 Dados do carregamento e fotos</h3>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">
-      <div class="form-group"><label>Responsável pelo carregamento</label><input id="exp_resp_${c.id}" value="${(c.responsavel_carregamento||'').replace(/"/g,'&quot;')}"></div>
+      <div class="form-group"><label>Responsável pelo carregamento</label><input id="exp_resp_${c.id}" data-rasc="resp:${c.id}" oninput="_expRascunho.set(this.dataset.rasc,this.value)" onchange="_expGravarDepois(salvarRespCarregamento,'${c.id}',this.value)" onblur="_expSaiuDoCampo()" value="${_expValor('resp:'+c.id,c.responsavel_carregamento)}"></div>
     </div>
     <label class="btn btn-sm" style="cursor:pointer;margin-bottom:8px;display:inline-block">📷 Fotos do carregamento
       <input type="file" accept="image/*" multiple style="display:none" onchange="adicionarFotoItemCarregamento(this,'${c.id}',null)">
@@ -30293,10 +30305,11 @@ async function _romaneioMontar(c,comFotos,w){
 
 async function salvarPesoItemCarregamento(itemId,valor){
   const txt=String(valor||'').trim(); const v=txt===''?null:_romNum(txt);
-  if(txt!==''&&!(v>0)){ showToast('Peso inválido','err'); return renderExpedicaoDetalhe(); }
+  if(txt!==''&&!(v>0)){ _expRascunho.delete('peso:'+itemId); showToast('Peso inválido','err'); return renderExpedicaoDetalhe(); }
   try{
     await api('PATCH','carregamento_itens',{peso_unit:v},`?id=eq.${itemId}&select=id`);
     carregamentos.forEach(c=>(c.carregamento_itens||[]).forEach(i=>{ if(i.id===itemId) i.peso_unit=v; }));
+    if(String(_expRascunho.get('peso:'+itemId)??'').trim()===txt) _expRascunho.delete('peso:'+itemId);
     renderExpedicaoDetalhe();
   }catch(e){ showToast('Erro ao salvar o peso: '+e.message,'err'); }
 }
@@ -31729,8 +31742,8 @@ function sincronizarCPparaFC(){
   // Cria/atualiza um lançamento por conta paga
   let criados=0, atualizados=0;
   pagas.forEach(c=>{
-    const valor=-Math.abs(c.valor_pago||c.valor||0);
-    const idx=fcDados.findIndex(t=>t._cpId===c.id);
+    const valor=-Math.max(0,Math.abs(c.valor_pago||c.valor||0)-_fcJurosDaConta(c.id));
+    const idx=fcDados.findIndex(t=>t._cpId===c.id&&t._origem!=='CP-juros');
     if(idx>=0){
       // Atualiza se necessário
       if(fcDados[idx].data!==c.dt_pagamento||Math.abs(fcDados[idx].valor-valor)>0.01){
