@@ -24838,6 +24838,7 @@ async function salvarCP(){
         dt_pagamento:document.getElementById('cp_dt_pagto')?.value||null,
         valor_pago:parseFloat(document.getElementById('cp_valor_pago')?.value)||null,
         observacao:obs};
+      if(obj.status==='Paga'&&obj.dt_pagamento&&!await _fcGarantir('A conta não foi alterada.')) return;
       await api('PATCH','contas_pagar',obj,`?id=eq.${editCPId}`);
 
       // Se foi marcada como Paga via edição, cria/atualiza lançamento no FC
@@ -25230,6 +25231,8 @@ async function _confirmarPagamentoCP_(id, modalId){
     ? Math.floor((new Date(dtPagto+'T12:00')-new Date(dtVenc+'T12:00'))/(1000*60*60*24))
     : 0;
 
+  if(!await _fcGarantir('A conta não foi alterada.')) return;
+  let _fcOk=true;
   try{
     // 1. Atualiza CP no Supabase com todos os dados
     await api('PATCH','contas_pagar',{
@@ -25270,7 +25273,7 @@ async function _confirmarPagamentoCP_(id, modalId){
           _cpId: id
         });
       }
-      _salvarFcDados();
+      _fcOk=await _salvarFcDados();
     }
 
     document.getElementById(modalId)?.remove();
@@ -25283,7 +25286,7 @@ async function _confirmarPagamentoCP_(id, modalId){
       juros>0 ? `Juros: ${fmtMoeda(juros)}` : null,
       forma||null
     ].filter(Boolean).join(' | ');
-    showToast('✅ Pago! '+detalhes);
+    if(_fcOk) showToast('✅ Pago! '+detalhes);
 
     await loadFinanceiro();
     if(typeof renderContasPagar==='function') renderContasPagar();
@@ -25347,6 +25350,8 @@ async function _confirmarRecebimentoCR_(id, modalId){
   if(!(valorRec>0)){ showToast('Valor inválido. Use o formato 1.234,56','err'); return; }
   const forma = document.getElementById('rc_forma_'+id)?.value||null;
 
+  if(!await _fcGarantir('A conta não foi alterada.')) return;
+  let _fcOk=true;
   try{
     // 1. Atualiza CR no Supabase
     await api('PATCH','contas_receber',{
@@ -25369,11 +25374,11 @@ async function _confirmarRecebimentoCR_(id, modalId){
         _origem: 'CR',
         _crId: id
       });
-      _salvarFcDados();
+      _fcOk=await _salvarFcDados();
     }
 
     document.getElementById(modalId)?.remove();
-    showToast('💰 Recebimento confirmado! '+fmtMoeda(valorRec)+' em '+new Date(dtRecebto+'T12:00').toLocaleDateString('pt-BR'));
+    if(_fcOk) showToast('💰 Recebimento confirmado! '+fmtMoeda(valorRec)+' em '+new Date(dtRecebto+'T12:00').toLocaleDateString('pt-BR'));
     await loadFinanceiro();
     if(typeof renderContasReceber==='function') renderContasReceber();
     if(typeof renderFluxoCaixa==='function') renderFluxoCaixa();
@@ -25515,6 +25520,7 @@ async function desfazerPagamentoCP(id){
   const c = contasPagar.find(x=>x.id===id);
   if(!c) return;
   if(!await uiConfirm(`Desfazer pagamento de "${c.descricao}"?\n\nA conta voltará para status Aberta.\nO lançamento correspondente será removido do Fluxo de Caixa.`)) return;
+  if(!await _fcGarantir('A conta não foi alterada.')) return;
   try{
     await api('PATCH','contas_pagar',{
       status:'Aberta', dt_pagamento:null, valor_pago:null,
@@ -25534,6 +25540,7 @@ async function desfazerRecebimentoCR(id){
   const c = contasReceber.find(x=>x.id===id);
   if(!c) return;
   if(!await uiConfirm(`Desfazer recebimento de "${c.descricao}"?\n\nA conta voltará para status Aberta.\nO lançamento correspondente será removido do Fluxo de Caixa.`)) return;
+  if(!await _fcGarantir('A conta não foi alterada.')) return;
   try{
     await api('PATCH','contas_receber',{
       status:'Aberta', dt_recebimento:null, valor_recebido:null, forma_pagamento:null
@@ -31620,7 +31627,8 @@ function abrirModalLancamentoFC(){
   abrirModal('modalLancamentoFC');
 }
 
-function salvarLancamentoFC(){
+function salvarLancamentoFC(){ return _umaVez('fc:novo',_salvarLancamentoFC_); }
+async function _salvarLancamentoFC_(){
   const tipo = document.querySelector('input[name="fcTipo"]:checked')?.value;
   const fornecedor = document.getElementById('fcLanc_fornecedor').value.trim();
   const data = document.getElementById('fcLanc_data').value;
@@ -31637,6 +31645,7 @@ function salvarLancamentoFC(){
   const isPendente = tipo==='pagar'||tipo==='receber';
   const valor = isPag ? -Math.abs(valorRaw) : Math.abs(valorRaw);
 
+  if(!await _fcGarantir('O lançamento não foi gravado.')) return;
   fcDados.push({fornecedor, categoria, nf, data, valor, pendente:isPendente, manual:true});
   _salvarFcDados();
   showToast('✅ Lançamento adicionado!');
@@ -31738,7 +31747,7 @@ async function limparTudoFinanceiro(){
     ]);
 
     // Zera FC
-    fcDados=[];
+    fcDados=[]; _fcLido=true;
     fcSaldoInicialOmie=0;
     _fcMesesSelecionados=[];
     localStorage.setItem('sl_fc_dados','[]');
@@ -31938,7 +31947,8 @@ function toggleMenuAvancadoFC(){
   }
 }
 
-function sincronizarCPparaFC(){
+async function sincronizarCPparaFC(){
+  if(!await _fcGarantir()) return;
   const pagas=(contasPagar||[]).filter(c=>c.status==='Paga'&&c.dt_pagamento);
   if(!pagas.length){ showToast('Nenhuma conta paga encontrada','err'); return; }
 
@@ -32000,7 +32010,7 @@ async function limparDadosFC(){
   if(!await uiConfirm('⚠️ Apagar TODOS os dados do Fluxo de Caixa?\n\nIsso remove todos os lançamentos para TODOS os usuários.\nEsta ação NÃO pode ser desfeita.')) return;
 
   // 1. Zera memória
-  fcDados=[];
+  fcDados=[]; _fcLido=true;
   fcSaldoInicialOmie=0;
   _fcMesesSelecionados=[];
 
@@ -32494,6 +32504,7 @@ async function confirmarImportacaoFC(){
   });
   if(!selecionados.length){ showToast('Nenhum lançamento selecionado','err'); return; }
 
+  if(!await _fcGarantir('A importação não foi gravada.')) return;
   // Sempre recarrega do localStorage para garantir estado atual
   let base = [];
   try{ base = JSON.parse(localStorage.getItem('sl_fc_dados')||'[]'); }catch(e){}
@@ -32811,7 +32822,30 @@ async function desfazerPagamentoFC(idx){
 }
 
 // ── Sincronização Fluxo de Caixa com Supabase ─────────────────────────────
-async function sincronizarFC(json){
+// O fluxo é uma lista única, compartilhada por todos: gravar substitui a lista inteira.
+// Por isso nada é gravado sem antes ter lido a lista do servidor nesta sessão.
+let _fcLido=false, _fcSemRegistro=false, _fcPendenteEnvio=false, _fcVersao=0, _fcReenvio=0, _fcFila=Promise.resolve(true);
+function sincronizarFC(json){
+  _fcVersao++;
+  return _fcFila=_fcFila.then(()=>_sincronizarFC(json)).then(ok=>{
+    if(ok&&_fcPendenteEnvio) showToast('✅ Fluxo de Caixa gravado no servidor.');
+    if(!ok&&!_fcPendenteEnvio) showToast('O Fluxo de Caixa ainda não foi gravado no servidor. Não feche esta página: o sistema tenta de novo sozinho.','err',15000);
+    _fcPendenteEnvio=!ok;
+    if(!ok){ clearTimeout(_fcReenvio); _fcReenvio=setTimeout(()=>{ if(_fcPendenteEnvio&&_fcLido) sincronizarFC(JSON.stringify(fcDados)); },10000); }
+    return ok;
+  });
+}
+// Lê a lista atual do servidor antes de alterar. Devolve false se não conseguir: quem chama não deve gravar nada.
+async function _fcGarantir(acao){
+  await _fcFila;
+  if(_fcLido&&_fcPendenteEnvio) return true; // há alteração desta sessão ainda não enviada: segue com ela
+  const v=_fcVersao;
+  const ok=await carregarFcDadosSupabase(()=>_fcVersao===v);
+  if(ok!==null&&_fcLido) return true;
+  showToast('Não foi possível ler o Fluxo de Caixa no servidor. '+(acao||'Nada foi gravado.')+' Verifique a internet e tente novamente.','err',9000);
+  return false;
+}
+async function _sincronizarFC(json){
   try{
     const res=await fetch(`${SB_URL}/rest/v1/app_config`,{
       method:'POST',
@@ -32819,24 +32853,29 @@ async function sincronizarFC(json){
         'apikey':SB_KEY,
         'Authorization':`Bearer ${SB_KEY}`,
         'Content-Type':'application/json',
-        'Prefer':'resolution=merge-duplicates,return=minimal'
+        'Prefer':_fcSemRegistro?'return=minimal':'resolution=merge-duplicates,return=minimal'
       },
       body:JSON.stringify({chave:'sl_fc_dados',valor:json,atualizado:new Date().toISOString()})
     });
     if(!res.ok){const t=await res.text();throw new Error(t);}
+    _fcSemRegistro=false;
     console.log('[FC] Sincronizado com Supabase ✅');
+    return true;
   }catch(e){
     console.error('[FC] Sync falhou:',e.message||e);
+    return false;
   }
 }
 
 async function forceSyncFC(){
+  if(!_fcLido&&!await _fcGarantir()) return;
   if(!fcDados.length){ showToast('Sem dados para sincronizar','err'); return; }
   showToast('⏳ Sincronizando...','ok',3000);
   const json=JSON.stringify(fcDados);
   try{
     const r=await api('PATCH','app_config',{valor:json,atualizado:new Date().toISOString()},'?chave=eq.sl_fc_dados');
     if(!r||!r.length) await api('POST','app_config',{chave:'sl_fc_dados',valor:json});
+    _fcPendenteEnvio=false;
     await sincronizarFcSaldoAnt(localStorage.getItem('sl_fc_saldo_ant')||'0');
     showToast('✅ '+fcDados.length+' lançamentos sincronizados com sucesso!');
   }catch(e){
@@ -32861,13 +32900,15 @@ async function sincronizarFcSaldoAnt(val){
   }catch(e){ console.warn('[FC] Sync saldo ant falhou:',e.message||e); }
 }
 
-async function carregarFcDadosSupabase(){
+async function carregarFcDadosSupabase(aindaVale){
+  let _falhou=false;
   try{
     // Carrega dados E saldo anterior em paralelo
     const [rowsDados, rowsSaldo] = await Promise.all([
       api('GET','app_config','','?chave=eq.sl_fc_dados'),
       api('GET','app_config','','?chave=eq.sl_fc_saldo_ant')
     ]);
+    if(aindaVale&&!aindaVale()) return true; // houve gravação desta sessão durante a leitura: a memória é mais nova
     // Aplica saldo anterior
     if(rowsSaldo&&rowsSaldo.length&&rowsSaldo[0].valor){
       const sa=rowsSaldo[0].valor;
@@ -32878,15 +32919,18 @@ async function carregarFcDadosSupabase(){
       }
     }
     // Aplica dados
-    if(rowsDados&&rowsDados.length&&rowsDados[0].valor){
-      const arr=JSON.parse(rowsDados[0].valor);
-      if(arr&&arr.length){
+    const arr=rowsDados&&rowsDados.length&&rowsDados[0].valor?JSON.parse(rowsDados[0].valor):null;
+    _fcLido=true; _fcSemRegistro=!(rowsDados&&rowsDados.length);
+    if(arr){
+      if(!arr.length){ fcDados=[]; localStorage.setItem('sl_fc_dados','[]'); return false; } // fluxo vazio no servidor
+      if(arr.length){
         fcDados=arr;
         localStorage.setItem('sl_fc_dados',rowsDados[0].valor);
         return true;
       }
     }
-  }catch(e){ console.warn('[FC] Load Supabase falhou, usando localStorage:',e.message||e); }
+  }catch(e){ _falhou=true; console.warn('[FC] Load Supabase falhou, usando localStorage:',e.message||e); }
+  if(aindaVale&&_falhou) return null;
   // Fallback: localStorage
   try{
     const stored=localStorage.getItem('sl_fc_dados');
@@ -33157,9 +33201,14 @@ async function _executarSincronizacao(modalId){
 }
 
 function _salvarFcDados(){
+  if(!_fcLido){
+    fcDados=[]; // descarta a lista incompleta; a próxima abertura lê do servidor
+    showToast('O Fluxo de Caixa ainda não foi lido do servidor. Nada foi gravado. Verifique a internet e abra a tela novamente.','err',9000);
+    throw new Error('Fluxo de Caixa não lido do servidor; nada foi gravado.');
+  }
   const json=JSON.stringify(fcDados);
   localStorage.setItem('sl_fc_dados',json);
-  sincronizarFC(json); // async — não bloqueia UI
+  return sincronizarFC(json); // async — não bloqueia UI
 }
 
 // Salva snapshot dos dados ANTES de uma importação (para poder desfazer)
