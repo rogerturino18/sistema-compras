@@ -6000,7 +6000,7 @@ function renderEPI(){
   // Stats
   const statsEl = document.getElementById('statsEPI');
   if(statsEl){
-    const mesAtual=new Date().toISOString().substring(0,7);
+    const mesAtual=_diaLocal().slice(0,7);
     const entMes=epiEntregas.filter(r=>(r.data||'').startsWith(mesAtual)).length;
     const totalItens=epiEntregas.reduce((s,r)=>{ const it=typeof r.itens==='string'?JSON.parse(r.itens||'[]'):r.itens||[]; return s+it.reduce((si,i)=>si+(i.quantidade||1),0); },0);
     statsEl.innerHTML=`
@@ -6087,7 +6087,7 @@ function renderFuncionariosEPI(){
 
 // ── Modal Nova Entrega ────────────────────────────────────────────────────
 function abrirModalEPI(){
-  document.getElementById('epi_data').value=new Date().toISOString().split('T')[0];
+  document.getElementById('epi_data').value=_diaLocal();
   document.getElementById('epi_usuario').value=usuarioLogado?.nome||'';
   document.getElementById('epi_obs').value='';
   // Popular funcionários
@@ -6271,7 +6271,7 @@ async function exportarExcelEPI(){
   ws['!cols']=[{wch:12},{wch:25},{wch:15},{wch:30},{wch:10},{wch:20},{wch:30}];
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,ws,'Entregas EPI');
-  XLSX.writeFile(wb,'controle_epi_'+new Date().toISOString().split('T')[0]+'.xlsx');
+  XLSX.writeFile(wb,'controle_epi_'+_diaLocal()+'.xlsx');
   showToast('Excel gerado!');
 }
 // ═══════════════════════════ FIM EPI ═════════════════════════════════════
@@ -6282,7 +6282,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-12-31 · build 585';
+const APP_BUILD='2026-12-31 · build 586';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -7020,7 +7020,7 @@ function _renderDashExpedicao(){
 // Contas em aberto: vencidas e as que vencem nos próximos 7 dias.
 function _renderDashContasPagar(){
   const el=document.getElementById('dashContasPagar'); if(!el) return;
-  const hoje=new Date().toISOString().split('T')[0]; const lim=new Date(Date.now()+7*86400000).toISOString().split('T')[0];
+  const hoje=_diaLocal(); const lim=_diaLocal(new Date(Date.now()+7*86400000));
   const abertas=(typeof contasPagar!=='undefined'?contasPagar:[]).filter(c=>c.status==='Aberta'&&c.vencimento);
   const venc=abertas.filter(c=>c.vencimento<hoje), prox=abertas.filter(c=>c.vencimento>=hoje&&c.vencimento<=lim);
   const soma=l=>l.reduce((a,c)=>a+(Number(c.valor)||0),0), brl=v=>v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -7382,7 +7382,7 @@ function _centralPanorama(){
   ativos.forEach(o=>{ const s=String(o?.status||'sem status'); porStatus[s]=(porStatus[s]||0)+1; });
   const comSaldo=(estoqueItens||[]).filter(i=>saldoDe(i)>0);
   return {
-    data_de_hoje:new Date().toISOString().split('T')[0],
+    data_de_hoje:_diaLocal(),
     estoque:{
       total_de_itens:(estoqueItens||[]).length,
       itens_com_saldo:comSaldo.length,
@@ -9182,7 +9182,7 @@ function renderComprado(){
 }
 
 async function toggleComprado(id,atual){
-  const hoje=new Date().toISOString().substring(0,10);
+  const hoje=_diaLocal();
   try{await api('PATCH','itens',{comprado:!atual,dt_compra:!atual?hoje:null},`?id=eq.${id}`);await loadAll();}
   catch(e){showToast('Não foi possível concluir a operação. Tente novamente.','err');}
 }
@@ -9191,7 +9191,7 @@ async function marcarTodosComprado(){
   const pend=itens.filter(i=>!i.comprado);
   if(!pend.length){showToast('Todos já marcados!');return;}
   if(!await uiConfirm(`Marcar ${pend.length} itens como comprado?`))return;
-  const hoje=new Date().toISOString().substring(0,10);
+  const hoje=_diaLocal();
   try{
     for(const it of pend) await api('PATCH','itens',{comprado:true,dt_compra:hoje},`?id=eq.${it.id}`);
     await loadAll();showToast('Itens marcados!');
@@ -9709,7 +9709,7 @@ function renderCI(){
     <td style="font-size:12px">${fmtVal(i.valor_unitario)}</td>
     <td style="font-size:12px">${fmtVal(i.valor_total)}</td>
     <td style="font-size:11px">${i.solicitado_por||'—'}</td>
-    <td style="font-size:11px">${i.dt_solicitacao?new Date(i.dt_solicitacao).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'}):'—'}</td>
+    <td style="font-size:11px">${i.dt_solicitacao?dtBrasiliaStr(i.dt_solicitacao).data:'—'}</td>
     <td style="white-space:nowrap">
       <button class="btn btn-sm" onclick="abrirModalCI('${i.id}')" title="Editar">✏️</button>
       <button class="btn btn-sm ${i.comprado?'':'primary'}" style="font-size:10px;padding:3px 6px" onclick="toggleCI('${i.id}',${i.comprado})">${i.comprado?'↩':'✓'}</button>
@@ -12413,7 +12413,7 @@ async function backupCompleto(manual){
       catch(e){ out.falhas[t]=e.message; delete out.tabelas[t]; console.error('backup:',t,e); }
     });
     const faltou=Object.keys(out.falhas);
-    const hoje=new Date().toLocaleDateString('sv-SE');
+    const hoje=_diaLocal();
     const nome=`backup-sl-oleos-${hoje}${faltou.length?'-INCOMPLETO':''}.json`;
     const onde=await _bkpGravar(destino,new Blob([JSON.stringify(out)],{type:'application/json'}),nome);
     if(faltou.length){ // não marca o dia como feito: tenta de novo na próxima abertura
@@ -12483,7 +12483,7 @@ function _backupDiarioAuto(){
     if(!isAprovador()||!_ehComputador()) return;
     const b=document.getElementById('menuBtnBackup'); if(b) b.style.display=''; const b2=document.getElementById('menuBtnBackupPasta'); if(b2) b2.style.display=''; _bkpRotuloPasta();
     ['menuBtnBackupFotos','menuBtnBackupConferir'].forEach(i=>{ const e=document.getElementById(i); if(e) e.style.display=''; });
-    const hoje=new Date().toLocaleDateString('sv-SE');
+    const hoje=_diaLocal();
     if(localStorage.getItem('sl_backup_dia')===hoje) return;
     setTimeout(()=>backupCompleto(false),25000);
   }catch(e){}
@@ -13583,7 +13583,7 @@ async function abrirModalOrdem(id){
   document.getElementById('ord_desenho').value=o?.desenho||'';
   document.getElementById('ord_material').value=o?.material||'';
   document.getElementById('ord_qtd').value=o?.quantidade||1;
-  document.getElementById('ord_data').value=o?.dt_abertura||new Date().toISOString().split('T')[0];
+  document.getElementById('ord_data').value=o?.dt_abertura||_diaLocal();
   // Foto do desenho — obrigatória só ao CRIAR; ao editar uma ordem antiga (sem
   // foto ainda), não trava a edição por causa disso. Busca a foto de verdade
   // só agora (a lista só carrega "tem foto ou não", bem mais leve).
@@ -13957,7 +13957,7 @@ async function salvarOrdem(){
     desenho:document.getElementById('ord_desenho').value.trim()||null,
     material:document.getElementById('ord_material').value.trim()||null,
     quantidade:Number(document.getElementById('ord_qtd').value)||1,
-    dt_abertura:document.getElementById('ord_data').value||new Date().toISOString().split('T')[0],
+    dt_abertura:document.getElementById('ord_data').value||_diaLocal(),
   };
   // Na edição, a foto só vai junto se foi trocada ou removida, e o autor original é mantido.
   if(!editOrdemId || _ordemFotoAlterada) obj.foto_desenho=_ordemFotoDesenhoBase64||null;
@@ -17504,7 +17504,7 @@ function renderHomeTiles(){
   const semCot=itens.filter(i=>!cotacoes.some(c=>c.item_id===i.id)&&!i.comprado).length;
   const ciPend=comprasInternas.filter(i=>!i.comprado).length;
   const opAt=(typeof ordens!=='undefined'?ordens:[]).filter(o=>!o.excluida_em&&o.status!=='concluido').length;
-  const cpV=(typeof contasPagar!=='undefined'?contasPagar:[]).filter(c=>c.status==='Aberta'&&c.vencimento&&c.vencimento<new Date().toISOString().split('T')[0]).length;
+  const cpV=(typeof contasPagar!=='undefined'?contasPagar:[]).filter(c=>c.status==='Aberta'&&c.vencimento&&c.vencimento<_diaLocal()).length;
   const bMap={1:semCot,9:ciPend,5:opAt,19:cpV};
 
   const perms=getPermissoesUsuario(usuarioLogado);
@@ -17578,7 +17578,7 @@ function dashToggleGrupo(gId){
   const semCot=itens.filter(i=>!cotacoes.some(c=>c.item_id===i.id)&&!i.comprado).length;
   const ciPend=comprasInternas.filter(i=>!i.comprado).length;
   const opAt=(typeof ordens!=='undefined'?ordens:[]).filter(o=>!o.excluida_em&&o.status!=='concluido').length;
-  const cpV=(typeof contasPagar!=='undefined'?contasPagar:[]).filter(c=>c.status==='Aberta'&&c.vencimento&&c.vencimento<new Date().toISOString().split('T')[0]).length;
+  const cpV=(typeof contasPagar!=='undefined'?contasPagar:[]).filter(c=>c.status==='Aberta'&&c.vencimento&&c.vencimento<_diaLocal()).length;
   const bMap={1:semCot,9:ciPend,5:opAt,19:cpV};
   const perms=getPermissoesUsuario(usuarioLogado);
   const tabsP=(!usuarioLogado||isAprovador())?null:perms.map(p=>{const m=MODULOS_SISTEMA.find(x=>x.id===p);return m?m.tab:null;}).filter(t=>t!==null);
@@ -18331,7 +18331,7 @@ async function confirmarEstMov(){
       quantidade: qtd,
       unidade_saida: und,
       barracao: barracao || null,
-      data: new Date().toISOString().split('T')[0],
+      data: _diaLocal(),
       departamento: estMovTipo==='entrada'?null:(deptoFinal||null),
       pdv_id: estMovTipo==='entrada'?null:(pdvId||null),
       observacao: estMovTipo==='entrada'?obsEntrada:(obsFinal||null),
@@ -18704,7 +18704,7 @@ async function salvarEstoque(){
           quantidade: Math.abs(diferenca),
           unidade_saida: unidade,
           barracao: editEstoqueBarracao || null,
-          data: new Date().toISOString().split('T')[0],
+          data: _diaLocal(),
           departamento: null,
           pdv_id: null,
           observacao: `Ajuste manual via edição do item${ondeTxt} (saldo de ${saldoAntes} para ${novoSaldoDigitado})`,
@@ -18984,7 +18984,7 @@ async function exportarExcelEstoque(){
     ws['!cols']=[{wch:8},{wch:12},{wch:20},{wch:44},{wch:16},{wch:10},{wch:8},{wch:8},{wch:11},{wch:11},{wch:10},{wch:12}];
     const wb=XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb,ws,'Estoque');
-    XLSX.writeFile(wb,'estoque_completo_'+new Date().toISOString().split('T')[0]+'.xlsx');
+    XLSX.writeFile(wb,'estoque_completo_'+_diaLocal()+'.xlsx');
     showToast(`✅ ${lista.length} itens exportados!`);
   }catch(e){ showToast('Erro ao exportar: '+e.message,'err'); console.error(e); }
 }
@@ -19262,7 +19262,7 @@ function _renderNFeVencimentos(){
 function aplicarPresetPgto(preset){
   if(!preset||!nfeData) return;
   const vTotal = nfeData.vNF||0;
-  const dtBase = nfeData.dhEmi ? new Date(nfeData.dhEmi) : new Date();
+  const dtBase = nfeData.dhEmi ? new Date(nfeData.dhEmi+'T12:00') : new Date();
 
   // Monta array de dias: "30/60/90" → [30, 60, 90] | "30" → [30]
   const dias = preset.split('/').map(d=>parseInt(d.trim())).filter(d=>!isNaN(d)&&d>=0);
@@ -19275,7 +19275,7 @@ function aplicarPresetPgto(preset){
   nfeData._parcelas = dias.map((d,i)=>{
     const dt = new Date(dtBase);
     dt.setDate(dt.getDate()+d);
-    const vencimento = dt.toISOString().split('T')[0];
+    const vencimento = _diaLocal(dt);
     // Última parcela recebe o resto para compensar arredondamento
     const valor = i===n-1 ? parseFloat((vTotal-totalAcum).toFixed(2)) : valorParc;
     totalAcum += valor;
@@ -19583,7 +19583,7 @@ async function registrarSaida(){
       tipo:'saida',
       subtipo:'producao',
       quantidade:qtd,
-      data:data||new Date().toISOString().split('T')[0],
+      data:data||_diaLocal(),
       pdv:dept,
       ordem:document.getElementById('saidaOrdem').value.trim()||null,
       responsavel:document.getElementById('saidaResp').value.trim()||null,
@@ -19663,7 +19663,7 @@ function toggleAmbiente(){
 }
 
 function renderFiscal(){
-  const hoje = new Date().toISOString().split('T')[0];
+  const hoje = _diaLocal();
   const dtEmissao = document.getElementById('nfe_dt_emissao');
   const dtSaida = document.getElementById('nfe_dt_saida');
   if(dtEmissao&&!dtEmissao.value) dtEmissao.value = hoje;
@@ -20166,7 +20166,7 @@ function renderConteudoAba(n){
         if(!dtDe){
           const hoje = new Date();
           const h30 = new Date(hoje - 30*24*60*60*1000);
-          const fmt = d => d.toISOString().split('T')[0];
+          const fmt = _diaLocal;
           const dtDeEl = document.getElementById('nfeDtDe');
           const dtAteEl = document.getElementById('nfeDtAte');
           if(dtDeEl) dtDeEl.value = fmt(h30);
@@ -22642,7 +22642,7 @@ async function salvarPC(){
   // Se Recebido: marcar itens como comprados
   if(obj.status==='Recebido'){
     for(const it of pcItensLocal.filter(x=>x.item_id)){
-      await api('PATCH','itens',{comprado:true,dt_compra:new Date().toISOString().split('T')[0]},`?id=eq.${it.item_id}`).catch(()=>{});
+      await api('PATCH','itens',{comprado:true,dt_compra:_diaLocal()},`?id=eq.${it.item_id}`).catch(()=>{});
     }
   }
   try{
@@ -22785,7 +22785,7 @@ async function _transferirBarracao(itemId, origem, saldoOrigem){
   const qtd = parseFloat(String(resp).replace(',','.'));
   if(!qtd || qtd<=0){ showToast('Quantidade inválida','err'); return; }
   if(qtd>max){ showToast(`Só há ${max} em ${origem}`,'err'); return; }
-  const hoje=new Date().toISOString().split('T')[0];
+  const hoje=_diaLocal();
   try{
     // Saída e entrada na mesma gravação: entram as duas ou nenhuma (mantém o saldo total)
     const mov=(tipo,barracao)=>({ id:crypto.randomUUID(), item_id:itemId, tipo, subtipo:'transferencia', quantidade:qtd, barracao, data:hoje, observacao:`Transferência ${origem} → ${destino}`, criado_por:usuarioLogado?.nome||null });
@@ -22867,7 +22867,7 @@ function renderMovEstoque(){
   const el=document.getElementById('statsMov');
   const totalEntradas=estoqueMov.filter(m=>m.tipo==='entrada').length;
   const totalSaidas=estoqueMov.filter(m=>m.tipo==='saida').length;
-  const hoje=new Date().toISOString().split('T')[0];
+  const hoje=_diaLocal();
   const hoje_e=estoqueMov.filter(m=>m.tipo==='entrada'&&(m.data||m.created_at||'').startsWith(hoje)).length;
   const hoje_s=estoqueMov.filter(m=>m.tipo==='saida'&&(m.data||m.created_at||'').startsWith(hoje)).length;
   if(el) el.innerHTML=`
@@ -22999,7 +22999,7 @@ async function _reqBaixarEstoque(r){
   await _gravarMovs(it.map((x,i)=>{ const u=String(x.unidade||'').toUpperCase(); return {
     id:ids[i], item_id:x.item_id, tipo:'saida', subtipo:'requisicao',
     quantidade:x.qtd, unidade_saida:_UND_MOV.includes(u)?u:null, barracao:x.barracao||null,
-    data:r.data||new Date().toISOString().split('T')[0],
+    data:r.data||_diaLocal(),
     departamento:r.departamento||null, pdv_id:r.pdv_id||null,
     observacao:`Req. Nº ${r.numero} — ${pdv?_numPdv(pdv):(r.departamento||'')}`, criado_por:usuarioLogado?.nome||null
   }; }));
@@ -23090,7 +23090,7 @@ function abrirModalReq(id){
   if(document.getElementById('req_depto')) document.getElementById('req_depto').value=r?.departamento||'';
   document.getElementById('req_solicitante').value=(r?.solicitante||'').toUpperCase();
   document.getElementById('req_obs').value=r?.observacao||'';
-  document.getElementById('req_data').value=r?.data||new Date().toISOString().split('T')[0];
+  document.getElementById('req_data').value=r?.data||_diaLocal();
   // Populate unified destino select with PDVs
   const selDest=document.getElementById('req_destino');
   if(selDest){
@@ -23296,7 +23296,7 @@ async function _salvarRequisicao(){
         pdv_id:pdvId||null,
         pdv_nome:pdv?(_numPdv(pdv)+(pdv.cliente?' — '+pdv.cliente:'')+(nomeEquipamentoPDV(pdv)?' | '+nomeEquipamentoPDV(pdv):'')):(isPdvDest?pdvId:null),
         solicitante:document.getElementById('req_solicitante').value.trim().toUpperCase()||null,
-        data:document.getElementById('req_data').value||new Date().toISOString().split('T')[0],
+        data:document.getElementById('req_data').value||_diaLocal(),
         observacao:document.getElementById('req_obs').value.trim()||null,
         itens:itens.map(({destino,...resto})=>resto),
         criado_por:usuarioLogado?.nome||null
@@ -24464,7 +24464,9 @@ function abrirRelatorioOrdem(ordemId){
 let editCPId=null, editCRId=null;
 
 function fmtMoeda(v){ return 'R$ '+(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); }
-function hoje(){ return new Date().toISOString().split('T')[0]; }
+// Dia (AAAA-MM-DD) no horário do computador. Não usar toISOString para isso: ela devolve o dia de Londres, que depois das 21h já é amanhã.
+function _diaLocal(d=new Date()){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function hoje(){ return _diaLocal(); }
 function isVencida(dt){ return dt && dt < hoje(); }
 
 function statusBadgeCP(s,venc){
@@ -24621,7 +24623,7 @@ function renderPagamentos(){
     if(busca&&!(t.descricao+(t.nf||'')).toLowerCase().includes(busca)) return false;
     return true;
   });
-  const mesAtual=new Date().toISOString().substring(0,7);
+  const mesAtual=_diaLocal().slice(0,7);
   const total=lista.reduce((s,t)=>s+t.valor,0);
   const totalMes=lista.filter(t=>(t.data||'').startsWith(mesAtual)).reduce((s,t)=>s+t.valor,0);
   const qtdCP=lista.filter(t=>t.origem==='Contas a Pagar').length;
@@ -24666,7 +24668,7 @@ function renderRecebimentos(){
     if(busca&&!(t.descricao+(t.nf||'')).toLowerCase().includes(busca)) return false;
     return true;
   });
-  const mesAtual=new Date().toISOString().substring(0,7);
+  const mesAtual=_diaLocal().slice(0,7);
   const total=lista.reduce((s,t)=>s+t.valor,0);
   const totalMes=lista.filter(t=>(t.data||'').startsWith(mesAtual)).reduce((s,t)=>s+t.valor,0);
   const qtdCR=lista.filter(t=>t.origem==='Contas a Receber').length;
@@ -24791,7 +24793,7 @@ function exportarExcelPag(){
   const rows=[['DATA','FORNECEDOR / DESCRIÇÃO','CATEGORIA','NF','VALOR','ORIGEM']];
   lista.forEach(t=>rows.push([t.data,t.descricao,t.categoria,t.nf||'',t.valor.toFixed(2),t.origem]));
   const blob=new Blob([rows.map(r=>r.join('\t')).join('\n')],{type:'text/tab-separated-values'});
-  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='pagamentos_'+new Date().toISOString().substring(0,10)+'.xls';a.click();
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='pagamentos_'+_diaLocal()+'.xls';a.click();
 }
 
 function exportarExcelRec(){
@@ -24800,7 +24802,7 @@ function exportarExcelRec(){
   const rows=[['DATA','CLIENTE / DESCRIÇÃO','CATEGORIA','NF','VALOR','ORIGEM']];
   lista.forEach(t=>rows.push([t.data,t.descricao,t.categoria,t.nf||'',t.valor.toFixed(2),t.origem]));
   const blob=new Blob([rows.map(r=>r.join('\t')).join('\n')],{type:'text/tab-separated-values'});
-  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='recebimentos_'+new Date().toISOString().substring(0,10)+'.xls';a.click();
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='recebimentos_'+_diaLocal()+'.xls';a.click();
 }
 
 // ===== FIM PAGAMENTOS / RECEBIMENTOS =====
@@ -24822,7 +24824,7 @@ function renderContasPagar(){
   if(el) el.innerHTML=`
     <div class="stat" style="border-left-color:#c62828;cursor:default"><div class="stat-label">Total a Pagar</div><div class="stat-val" style="color:#c62828">${fmtMoeda(abertas.reduce((s,c)=>s+(c.valor||0),0))}</div></div>
     <div class="stat yellow" style="cursor:default"><div class="stat-label">Vencidas</div><div class="stat-val" style="color:#e65100">${vencidas.length}</div><div style="font-size:11px;color:#e65100">${fmtMoeda(vencidas.reduce((s,c)=>s+(c.valor||0),0))}</div></div>
-    <div class="stat" style="border-left-color:#2e7d32;cursor:default"><div class="stat-label">Pagas (mês)</div><div class="stat-val" style="color:#2e7d32">${fmtMoeda(pagas.filter(c=>(c.dt_pagamento||'').startsWith(new Date().toISOString().substring(0,7))).reduce((s,c)=>s+(c.valor_pago||c.valor||0),0))}</div></div>`;
+    <div class="stat" style="border-left-color:#2e7d32;cursor:default"><div class="stat-label">Pagas (mês)</div><div class="stat-val" style="color:#2e7d32">${fmtMoeda(pagas.filter(c=>(c.dt_pagamento||'').startsWith(_diaLocal().slice(0,7))).reduce((s,c)=>s+(c.valor_pago||c.valor||0),0))}</div></div>`;
 
   let lista=[...contasPagar].sort((a,b)=>a.vencimento?.localeCompare(b.vencimento||'')||0);
   if(b) lista=lista.filter(c=>(c.descricao+c.num_doc+c.categoria+'').toLowerCase().includes(b));
@@ -24839,7 +24841,7 @@ function renderContasPagar(){
 
   // ── Classificação automática por data ────────────────────────────────────
   const dtHoje   = hoje();
-  const dt7dias  = new Date(new Date().getTime()+7*24*60*60*1000).toISOString().split('T')[0];
+  const dt7dias  = _diaLocal(new Date(new Date().getTime()+7*24*60*60*1000));
 
   const abertasFiltradas = lista.filter(c=>c.status!=='Paga'&&c.status!=='Cancelada');
   const pagas_list       = lista.filter(c=>c.status==='Paga'||c.status==='Cancelada');
@@ -25079,7 +25081,7 @@ function renderContasReceber(){
   if(el) el.innerHTML=`
     <div class="stat" style="border-left-color:#2e7d32;cursor:default"><div class="stat-label">Total a Receber</div><div class="stat-val" style="color:#2e7d32">${fmtMoeda(abertas.reduce((s,c)=>s+(c.valor||0),0))}</div></div>
     <div class="stat yellow" style="cursor:default"><div class="stat-label">Vencidas</div><div class="stat-val" style="color:#e65100">${vencidas.length}</div><div style="font-size:11px;color:#e65100">${fmtMoeda(vencidas.reduce((s,c)=>s+(c.valor||0),0))}</div></div>
-    <div class="stat" style="border-left-color:#2e7d32;cursor:default"><div class="stat-label">Recebido (mês)</div><div class="stat-val" style="color:#2e7d32">${fmtMoeda(recebidas.filter(c=>(c.dt_recebimento||'').startsWith(new Date().toISOString().substring(0,7))).reduce((s,c)=>s+(c.valor_recebido||c.valor||0),0))}</div></div>`;
+    <div class="stat" style="border-left-color:#2e7d32;cursor:default"><div class="stat-label">Recebido (mês)</div><div class="stat-val" style="color:#2e7d32">${fmtMoeda(recebidas.filter(c=>(c.dt_recebimento||'').startsWith(_diaLocal().slice(0,7))).reduce((s,c)=>s+(c.valor_recebido||c.valor||0),0))}</div></div>`;
 
   let lista=[...contasReceber].sort((a,b)=>(a.vencimento||'').localeCompare(b.vencimento||''));
   if(b) lista=lista.filter(c=>(c.descricao+c.num_doc+'').toLowerCase().includes(b));
@@ -25101,7 +25103,7 @@ function renderContasReceber(){
 
   // ── Classificação automática por data ────────────────────────────────────
   const dtHojeCR  = hoje();
-  const dt7CR     = new Date(new Date().getTime()+7*24*60*60*1000).toISOString().split('T')[0];
+  const dt7CR     = _diaLocal(new Date(new Date().getTime()+7*24*60*60*1000));
 
   const abertasCR    = lista.filter(c=>c.status!=='Recebida'&&c.status!=='Cancelada');
   const recebidasCR  = lista.filter(c=>c.status==='Recebida'||c.status==='Cancelada');
@@ -26061,7 +26063,7 @@ function stFiltrarPor(tipo,val){
 }
 // Ordens enviadas ao terceiro (últimos 90 dias) que ainda não têm valor lançado aqui.
 function _stPendentes(){
-  const lim=new Date(Date.now()-90*86400000).toISOString().slice(0,10);
+  const lim=_diaLocal(new Date(Date.now()-90*86400000));
   const res=[], vistos=new Set();
   (ordens||[]).forEach(o=>{
     if(o.excluida_em) return;
@@ -26126,7 +26128,7 @@ function stNovo(pre){
   _stEdId=null; _stOrdemId=(pre&&pre.ordem_id)||null; pre=pre||{};
   const set=(id,v)=>{ const e=document.getElementById(id); if(e) e.value=v==null?'':v; };
   _stListas();
-  set('st_data',pre.data||new Date().toISOString().slice(0,10)); _stTercSelect(pre.terceirizado); set('st_desenho',pre.desenho); set('st_pdc',pre.pdc);
+  set('st_data',pre.data||_diaLocal()); _stTercSelect(pre.terceirizado); set('st_desenho',pre.desenho); set('st_pdc',pre.pdc);
   set('st_desc',pre.descricao); set('st_equip',pre.equipamento); set('st_pdv',pre.pdv); set('st_tipo',pre.tipo_servico||''); set('st_valor',''); set('st_obs','');
   document.getElementById('stDica').textContent=pre.dica||'';
   document.getElementById('stModalTitulo').textContent='➕ Novo serviço terceirizado';
@@ -26215,7 +26217,7 @@ async function stExportar(){
     const ws2=XLSX.utils.aoa_to_sheet([['TERCEIRIZADO','SERVIÇOS','TOTAL'],...por.map(g=>[g.k,g.n,Math.round(g.total*100)/100]),['TOTAL',lista.length,Math.round(lista.reduce((a,s)=>a+(Number(s.valor)||0),0)*100)/100]]);
     ws2['!cols']=[{wch:28},{wch:10},{wch:14}];
     const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Serviços'); XLSX.utils.book_append_sheet(wb,ws2,'Por terceirizado');
-    XLSX.writeFile(wb,'servicos_terceirizados_'+new Date().toISOString().slice(0,10)+'.xlsx',{cellDates:true});
+    XLSX.writeFile(wb,'servicos_terceirizados_'+_diaLocal()+'.xlsx',{cellDates:true});
     showToast('Excel gerado!');
   }catch(e){ showToast('Não foi possível gerar o Excel','err'); console.error(e); }
 }
@@ -27133,7 +27135,7 @@ function exportarExcelTempos(){
   });
   const blob=new Blob([rows.map(r=>r.join('\t')).join('\n')],{type:'text/tab-separated-values'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);
-  a.download='historico_tempos_'+new Date().toISOString().substring(0,10)+'.xls';a.click();
+  a.download='historico_tempos_'+_diaLocal()+'.xls';a.click();
 }
 let _tempoOrdemAlvo=null;
 let _tempoDiretoVoltaParaScan=null; // se veio do scanner de QR, guarda o id da ordem pra reabrir o painel depois de salvar
@@ -27306,7 +27308,7 @@ async function salvarTempoManual(){
         descricao,
         quantidade:1,
         status:'concluido',
-        dt_abertura:ini?ini.split('T')[0]:new Date().toISOString().split('T')[0],
+        dt_abertura:ini?ini.split('T')[0]:_diaLocal(),
         observacao:'Ordem histórica — inserida manualmente'
       });
       if(res&&res[0]) ordem=res[0];
@@ -28695,7 +28697,7 @@ async function relcontProcessar(input){
     try{ libEstilo = await relcontCarregarXLSXStyle(); }
     catch(e){ console.warn('[Relatório Contábil] formatação visual indisponível:',e); }
     const resultado = relcontMontarPlanilha(rows, libEstilo);
-    resultado.nomeArquivo = `Relatorio_Contabil_${new Date().toISOString().split('T')[0]}.xlsx`;
+    resultado.nomeArquivo = `Relatorio_Contabil_${_diaLocal()}.xlsx`;
     resultado.libUsada = libEstilo;
     relcontUltimo = resultado;
     relcontRenderPreview();
@@ -28842,7 +28844,7 @@ async function exportarPesos(){
     const ws=XLSX.utils.aoa_to_sheet(rows);
     const wb=XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb,ws,'Pesos');
-    XLSX.writeFile(wb,'pesos_itens_'+new Date().toISOString().split('T')[0]+'.xlsx');
+    XLSX.writeFile(wb,'pesos_itens_'+_diaLocal()+'.xlsx');
   }catch(e){ showToast('Erro ao exportar: '+e.message,'err'); }
 }
 // ===== FIM PESOS DE ITENS =====
@@ -29161,12 +29163,12 @@ async function fundidoIntegrarEstoque(fundido){
     item_id:itemId, tipo:'entrada', subtipo:'fundicao',
     quantidade:1, unidade_saida:'UN',
     barracao:item.localizacao||'Barracão 1',
-    data:fundido.data||new Date().toISOString().split('T')[0],
+    data:fundido.data||_diaLocal(),
     pdv_id:fundido.pdv_id||null,
     observacao:`Conferência de fundido${fundido.desenho?' — desenho '+fundido.desenho:''}${fundido.fornecedor?' · Fornecedor: '+fundido.fornecedor:''}`,
     criado_por:usuarioLogado?.nome||null
   });
-  if(typeof estoqueMov!=='undefined') estoqueMov.push({item_id:itemId,tipo:'entrada',subtipo:'fundicao',quantidade:1,data:fundido.data||new Date().toISOString().split('T')[0]});
+  if(typeof estoqueMov!=='undefined') estoqueMov.push({item_id:itemId,tipo:'entrada',subtipo:'fundicao',quantidade:1,data:fundido.data||_diaLocal()});
 
   await api('PATCH','estoque_fundidos',{estoque_item_id:itemId},`?id=eq.${fundido.id}`);
   fundido.estoque_item_id=itemId;
@@ -29200,7 +29202,7 @@ async function exportarFundidos(){
     const ws=XLSX.utils.aoa_to_sheet(rows);
     const wb=XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb,ws,'Pecas Fundidas');
-    XLSX.writeFile(wb,'pecas_fundidas_'+new Date().toISOString().split('T')[0]+'.xlsx');
+    XLSX.writeFile(wb,'pecas_fundidas_'+_diaLocal()+'.xlsx');
   }catch(e){ showToast('Erro ao exportar: '+e.message,'err'); }
 }
 // ===== FIM CONFERÊNCIA DE PEÇAS FUNDIDAS =====
@@ -29853,7 +29855,7 @@ async function _aplicarOrigemOrdem(o,d){
   }
   if(qe && d.itemId && d.baixa && !movAtual){
     const pdv=(pdvs||[]).find(p=>p.id===o.pdv_id);
-    const [mov]=await api('POST','estoque_movimentacoes',{item_id:d.itemId,tipo:'saida',subtipo:'producao',quantidade:qe,data:new Date().toISOString().split('T')[0],
+    const [mov]=await api('POST','estoque_movimentacoes',{item_id:d.itemId,tipo:'saida',subtipo:'producao',quantidade:qe,data:_diaLocal(),
       pdv:pdv?(String(pdv.numero)+(pdv.cliente?' — '+pdv.cliente:'')):null,pdv_id:o.pdv_id||null,ordem:String(o.numero||''),
       observacao:'Peça do estoque para a Ordem Nº '+(o.numero||'')+' ('+(o.descricao||'')+')',criado_por:usuarioLogado?.nome||null});
     if(mov){ movAtual=mov.id; estoqueMov.push(mov); }
@@ -30971,7 +30973,7 @@ async function _expFicaramSalvar(id){
 function expJaExpedido(ids){
   const lista=ids.map(id=>carregamentos.find(c=>c.id===id)).filter(c=>c&&c.status!=='Enviado');
   if(!lista.length) return showToast('Nada para marcar','err');
-  const hoje=new Date().toISOString().slice(0,10);
+  const hoje=_diaLocal();
   const nomes=lista.slice(0,8).map(c=>{ const pv=pedidosVenda.find(p=>p.id===c.pedido_venda_id); return (c.pdv_numero||(pv?'PDV '+pv.numero:'Carreg. '+c.numero))+' — '+(c.cliente_nome||''); });
   _modalDin('modalJaExpedido',{
     titulo:'<h3 style="margin:0;font-size:16px">✅ Marcar como Enviado</h3>',
@@ -30984,7 +30986,7 @@ function expJaExpedido(ids){
   },420);
 }
 async function _expJaExpedidoSalvar(ids){
-  const d=document.getElementById('jeData')?.value||new Date().toISOString().slice(0,10);
+  const d=document.getElementById('jeData')?.value||_diaLocal();
   const quando=new Date(d+'T12:00:00').toISOString();
   const btn=document.getElementById('jeOk'); if(btn){ btn.disabled=true; btn.textContent='Salvando…'; }
   let ok=0, falhas=[];
@@ -31379,7 +31381,7 @@ async function salvarMinimoGenerico(chave, valor){
 // ===== GIRO DO ESTOQUE × MÍNIMO (o que mais sai) =====
 let _giroLista=[];
 function _giroCalc(dias,cob){
-  const hoje=new Date(); const corte=new Date(hoje.getTime()-dias*86400000).toISOString().slice(0,10);
+  const hoje=new Date(); const corte=_diaLocal(new Date(hoje.getTime()-dias*86400000));
   const chaveDe={}; (estoqueItens||[]).forEach(it=>{ if(!it.oculto) chaveDe[it.id]=_chaveGenericaItem(it); });
   const tot={}; let primeira=null;
   (estoqueMov||[]).forEach(m=>{
@@ -31802,7 +31804,7 @@ function excluirLancamentoPendenteFC(data, fornParcial, valor){
 
 function abrirModalLancamentoFC(){
   // Preenche data de hoje
-  document.getElementById('fcLanc_data').value = new Date().toISOString().split('T')[0];
+  document.getElementById('fcLanc_data').value = _diaLocal();
   ['fcLanc_fornecedor','fcLanc_valor','fcLanc_categoria','fcLanc_nf'].forEach(id=>{
     const el=document.getElementById(id); if(el) el.value='';
   });
@@ -32908,7 +32910,7 @@ function populaFiltrosFC(){
 }
 
 async function migrarParaRealizado(id, tipo){
-  const hoje = new Date().toISOString().split('T')[0];
+  const hoje = _diaLocal();
 
   // Omie: ID começa com 'gi_' — busca grupo por índice no array global
   if(String(id).startsWith('gi_')){
@@ -32963,7 +32965,7 @@ async function desfazerRealizadoFC(data, fornParcial, tipo){
   if(!candidatos.length){ showToast('Lançamento não encontrado','err'); return; }
   if(!await uiConfirm('Voltar '+candidatos.length+' lançamento(s) de "'+fornParcial+'" para '+tipo+'?')) return;
 
-  const hoje = new Date().toISOString().split('T')[0];
+  const hoje = _diaLocal();
   candidatos.forEach(i=>{
     fcDados[i].pendente = true;
     fcDados[i]._pagoEm = null;
@@ -33823,7 +33825,7 @@ function exportarExcelFC(){
   });
   const blob=new Blob([rows.map(r=>r.join('\t')).join('\n')],{type:'text/tab-separated-values'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);
-  const nomeArq=_fcMesesSelecionados.length===1?_fcMesesSelecionados[0]:_fcMesesSelecionados.length>1?'fluxo_multi':new Date().toISOString().substring(0,7);
+  const nomeArq=_fcMesesSelecionados.length===1?_fcMesesSelecionados[0]:_fcMesesSelecionados.length>1?'fluxo_multi':_diaLocal().slice(0,7);
   a.download='fluxo_caixa_'+nomeArq+'.xls';a.click();
 }
 
@@ -33990,8 +33992,8 @@ function renderDRE(){
   const hoje2=hoje(), ano=hoje2.substring(0,4), mes=hoje2.substring(0,7);
   const filtrar=(dt)=>{
     if(periodo==='mes') return (dt||'').startsWith(mes);
-    if(periodo==='3m') return (dt||'')>=(new Date(Date.now()-90*86400000).toISOString().split('T')[0]);
-    if(periodo==='6m') return (dt||'')>=(new Date(Date.now()-180*86400000).toISOString().split('T')[0]);
+    if(periodo==='3m') return (dt||'')>=(_diaLocal(new Date(Date.now()-90*86400000)));
+    if(periodo==='6m') return (dt||'')>=(_diaLocal(new Date(Date.now()-180*86400000)));
     if(periodo==='ano') return (dt||'').startsWith(ano);
     return true;
   };
@@ -34170,7 +34172,7 @@ function filtrarNFeUltimosDias(dias){
   const hoje=new Date();
   const de=new Date(hoje);
   de.setDate(de.getDate()-(dias-1)); // -(dias-1) pra contar o próprio dia de hoje como 1 dos N dias
-  const fmt=d=>d.toISOString().slice(0,10);
+  const fmt=_diaLocal;
   document.getElementById('filtroNFe_de').value=fmt(de);
   document.getElementById('filtroNFe_ate').value=fmt(hoje);
   renderEntradaNFe();
@@ -34264,7 +34266,7 @@ function abrirModalNFe(id){
   editNFeId=id||null;
   const $=k=>document.getElementById('nfm_'+k), s=(k,v)=>{ $(k).value=v??''; };
   document.getElementById('modalNFeManualTitulo').textContent=id?'Editar NF-e':'Lançar NF-e manual';
-  s('numero',n?.numero_nfe); s('serie',n?n.serie:'1'); s('emissao',n?n.dt_emissao:new Date().toLocaleDateString('sv-SE')); s('fornecedor',n?.fornecedor); s('cnpj',n?.cnpj_fornecedor);
+  s('numero',n?.numero_nfe); s('serie',n?n.serie:'1'); s('emissao',n?n.dt_emissao:_diaLocal()); s('fornecedor',n?.fornecedor); s('cnpj',n?.cnpj_fornecedor);
   s('valor',n?.valor_total!=null?Number(n.valor_total).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}):'');
   s('chave',n?.chave_nfe); s('vencimento',n?.vencimento); s('obs',n?.observacao);
   // valor já gravado que não está na lista (registro antigo) continua aparecendo, para não se perder ao salvar
