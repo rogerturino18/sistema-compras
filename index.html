@@ -4345,6 +4345,12 @@ body.msn-on #btnCentralPendencias{bottom:62px!important}
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;align-items:flex-end">
           <div style="flex:1;min-width:120px">
+            <label style="font-size:11px;font-weight:700;color:#0d47a1;text-transform:uppercase;display:block;margin-bottom:3px">Departamento</label>
+            <select id="pc_depto" style="width:100%;padding:7px 10px;border:1px solid #bbdefb;border-radius:8px;font-size:13px">
+              <option value="">Selecione...</option><option>INDUSTRIA</option><option>ADMINISTRATIVO</option><option>COMERCIAL</option><option>MANUTENCAO</option><option>EXPEDICAO</option>
+            </select>
+          </div>
+          <div style="flex:1;min-width:120px">
             <label style="font-size:11px;font-weight:700;color:#0d47a1;text-transform:uppercase;display:block;margin-bottom:3px">Categoria</label>
             <input id="pc_categoria" type="text" placeholder="Ex: Matéria Prima" style="width:100%;padding:7px 10px;border:1px solid #bbdefb;border-radius:8px;font-size:13px">
           </div>
@@ -6286,7 +6292,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2027-01-01 · build 588';
+const APP_BUILD='2027-01-01 · build 589';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -8875,25 +8881,25 @@ function renderCotacoes(){
     let cards='';
     itensPDV.forEach(function(it){
       const cs=cotacoes.filter(function(x){return x.item_id===it.id;});
-      const melhor=cs.length?cs.reduce(function(a,b){return (a.preco||a.valor||Infinity)<(b.preco||b.valor||Infinity)?a:b;}):null;
+      const melhor=cs.length?cs.reduce(function(a,b){return (_cotInfo(a,it).custo||Infinity)<=(_cotInfo(b,it).custo||Infinity)?a:b;}):null;
       const semCot=!cs.length;
       const medidas=[it.espessura,it.medida1,it.medida2].filter(Boolean).join(' × ');
-      const val=melhor?(melhor.preco||melhor.valor||0):0;
+      const val=melhor?_cotInfo(melhor,it).custo:0;
 
       let cotHtml='';
       if(semCot){
         cotHtml='<div style="text-align:center;padding:8px;color:#bdbdbd;font-size:12px;font-style:italic">\u26a0\ufe0f Sem cota\xe7\xf5es ainda</div>';
       } else {
         cs.forEach(function(qt,i){
-          const v=qt.preco||qt.valor||0;
+          const inf=_cotInfo(qt,it), v=inf.custo;
           const isMelhor=!!(melhor&&qt.id===melhor.id&&cs.length>1);
-          const pct=melhor&&v>0?Math.min(100,Math.round(v/(melhor.preco||melhor.valor||1)*100)):100;
+          const pct=melhor&&v>0?Math.min(100,Math.round(v/(val||1)*100)):100;
           cotHtml+='<div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:8px;background:'+(isMelhor?'#e8f5e9':'#fafafa')+';border:1px solid '+(isMelhor?'#a5d6a7':'#f0f0f0')+'">'
             +(isMelhor?'<span style="font-size:14px">\ud83c\udfc6</span>':'<span style="font-size:12px;color:#bdbdbd;font-weight:700;min-width:16px">'+(i+1)+'\xba</span>')
             +'<div style="flex:1;min-width:0"><div style="font-size:12px;font-weight:600;color:#263238;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+_stEsc(qt.fornecedor||'\u2014')+'</div>'
-            +'<div style="background:#e0e0e0;height:3px;border-radius:2px;margin-top:3px"><div style="background:'+(isMelhor?'#2e7d32':c)+';height:3px;border-radius:2px;width:'+(100-(pct-100))+'%"></div></div></div>'
+            +'<div style="background:#e0e0e0;height:3px;border-radius:2px;margin-top:3px"><div style="background:'+(isMelhor?'#2e7d32':c)+';height:3px;border-radius:2px;width:'+(100-(pct-100))+'%"></div></div>'+_cotDetalhe(qt,inf)+'</div>'
             +'<div style="text-align:right;flex-shrink:0"><div style="font-size:14px;font-weight:700;color:'+(isMelhor?'#2e7d32':'#37474f')+'">'+fmtVal(v)+'</div>'
-            +((qt.prazo_entrega||qt.prazo)?'<div style="font-size:10px;color:#9e9e9e">'+(_pEsc(qt.prazo_entrega||qt.prazo))+' dias</div>':'')
+            +'<div style="font-size:10px;color:#9e9e9e">total</div>'
             +'</div>'
             +'<div style="display:flex;gap:4px">'
             +'<button onclick="abrirModalItem(\''+it.id+'\')" style="width:24px;height:24px;background:#f5f5f5;border:1px solid #e0e0e0;border-radius:6px;cursor:pointer;font-size:11px">\u270f\ufe0f</button>'
@@ -8937,6 +8943,61 @@ function renderCotacoes(){
   div.innerHTML = html;
 }
 
+
+// ── Cotação digitada à mão ──
+function abrirModalCotacao(itemId){
+  document.getElementById('fc_item').innerHTML='<option value="">Selecione um item...</option>'+itens.map(it=>`<option value="${it.id}" ${it.id===itemId?'selected':''}>${_pEsc((it.descritivo||'—')+(it.material?' | '+it.material:'')+(it.pdv?' — '+it.pdv:''))}</option>`).join('');
+  const nomes=[...new Set(fornecedores.filter(f=>f.ativo!==false).map(f=>(f.razao_social||f.nome_fantasia||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  document.getElementById('fc_forn').innerHTML='<option value="">Selecione um fornecedor...</option>'+nomes.map(n=>`<option value="${_pEsc(n)}">${_pEsc(n)}</option>`).join('');
+  ['fc_valor','fc_prazo','fc_obs','fc_total'].forEach(id=>document.getElementById(id).value='');
+  atualizarPesoItem(); abrirModal('modalCotacao');
+}
+function atualizarPesoItem(){
+  const it=itens.find(i=>i.id===document.getElementById('fc_item').value), sel=document.getElementById('fc_und'), und=String(it?.und||'PC').toUpperCase();
+  if(![...sel.options].some(o=>o.value===und)) sel.add(new Option(und,und));
+  sel.value=und; document.getElementById('fc_qtd').value=it?.qtd||1;
+  calcularValorTotal();
+}
+function calcularValorTotal(){
+  const g=id=>document.getElementById(id), und=g('fc_und').value||'PC', t=(parseFloat(g('fc_valor').value)||0)*(parseFloat(g('fc_qtd').value)||0);
+  g('fc_total').value=t>0?t.toFixed(2):'';
+  g('fc_qtd_label').textContent=und==='KG'?'Peso total (kg)':und==='METRO'?'Total de metros':'Quantidade ('+und+')';
+  g('fc_total_label').textContent='(R$/'+und+' × quantidade)';
+}
+function salvarCotacao(){ return _umaVez('cotacao:salvar',async()=>{
+  const g=id=>document.getElementById(id), item=g('fc_item').value, forn=g('fc_forn').value.trim(), v=parseFloat(g('fc_valor').value)||0, q=parseFloat(g('fc_qtd').value)||0, und=g('fc_und').value||'PC', obs=g('fc_obs').value.trim(), pz=g('fc_prazo').value;
+  if(!item){ showToast('Selecione o item','err'); return; }
+  if(!forn){ showToast('Selecione um fornecedor','err'); return; }
+  if(!(v>0)){ showToast('Informe o valor unitário','err'); return; }
+  if(!(q>0)){ showToast('Informe a quantidade','err'); return; }
+  try{
+    await api('POST','cotacoes',{item_id:item,fornecedor:forn,valor:v,prazo:pz===''?null:Math.max(0,parseInt(pz)||0),valor_total:Math.round(v*q*100)/100,peso:und==='KG'?q:null,
+      observacao:[`Faturamento: ${String(q).replace('.',',')} ${und} × ${fmtMoeda(v)}`,obs?'Obs.: '+obs:''].filter(Boolean).join(' | '),respondido:true,criado_por:usuarioLogado?.nome||null});
+    showToast('Cotação salva!'); fecharModal('modalCotacao'); await loadAll();
+  }catch(e){ showToast('Não foi possível salvar a cotação. Tente novamente.','err'); console.error(e); }
+}); }
+async function deletarCotacao(id){
+  const c=cotacoes.find(x=>x.id===id);
+  if(!await uiConfirm('Remover a cotação'+(c?' de "'+c.fornecedor+'"':'')+'?')) return;
+  try{ await api('DELETE','cotacoes','',`?id=eq.${id}`); showToast('Cotação removida!'); await loadAll(); }
+  catch(e){ showToast('Não foi possível remover a cotação. Tente novamente.','err'); console.error(e); }
+}
+// Excel das listas (botão "Excel"): uma linha por registro
+function exportarExcel(tipo){
+  const d=v=>v?String(v).slice(0,10).split('-').reverse().join('/'):'', n=v=>v==null||v===''?'':String(v).replace('.',','), pv=id=>pdvs.find(p=>p.id===id)?.numero||'';
+  const it=(l)=>[['PDV','Cliente','Equipamento','Descrição','Material','Espessura','Medida 1','Medida 2','Desenho','Quantidade','Unidade','Peso','Fornecedor','Valor unitário','Comprado','Data da compra'],...l.map(i=>[i.pdv,i.cliente,i.equipamento,i.descritivo,i.material,i.espessura,i.medida1,i.medida2,i.desenho,n(i.qtd),i.und,n(i.peso),i.fornecedor,n(i.valor_unitario),i.comprado?'Sim':'Não',d(i.dt_compra)])];
+  const T={
+    itens:()=>it(itens), lista_material:()=>it(itens.filter(i=>i.origem_projeto)),
+    ordens:()=>[['Ordem','PDV','Descrição','Desenho','Material','Quantidade','Situação','Abertura'],...ordens.map(o=>[o.numero,pv(o.pdv_id),o.descricao,o.desenho,o.material,n(o.quantidade),o.status,d(o.dt_abertura)])],
+    cotacoes:()=>[['PDV','Item','Quantidade','Unidade','Fornecedor','Valor unitário','Total','Prazo (dias)','Observação','Recebida em'],...cotacoes.map(c=>{ const i=itens.find(x=>x.id===c.item_id); return [i?.pdv,i?.descritivo,n(i?.qtd),i?.und,c.fornecedor,n(c.valor),n(_cotInfo(c,i).custo),c.prazo,c.observacao,d(c.created_at)]; })],
+    compras_internas:()=>[['Descrição','Categoria','Quantidade','Unidade','Fornecedor','Valor unitário','Valor total','Prioridade','Situação','Solicitado por','Data','Observação'],...comprasInternas.map(c=>[c.descricao,c.categoria,n(c.quantidade),c.unidade,c.fornecedor,n(c.valor_unitario),n(c.valor_total),c.prioridade,c.status,c.solicitado_por,d(c.dt_solicitacao||c.created_at),c.observacao])],
+    fiscal:()=>[['Número','Tipo','Destinatário','CPF/CNPJ','Valor','Situação','Data'],...notasFiscais.map(x=>[x.numero,x.tipo,x.destinatario,x.destinatario_doc,n(x.valor_total),x.status,d(x.created_at)])]
+  }[tipo]; if(!T) return;
+  const l=T(); if(l.length<2){ showToast('Não há registros para exportar','err'); return; }
+  // tabulação e quebra de linha desalinham as colunas; texto iniciado por = + - @ viraria fórmula
+  const cel=v=>{ const t=String(v??'').replace(/[\t\r\n]+/g,' '); return /^[=+@]|^-(?![\d,.]+$)/.test(t)?"'"+t:t; };
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['\ufeff'+l.map(r=>r.map(cel).join('\t')).join('\n')],{type:'text/tab-separated-values'})); a.download=tipo+'_'+hoje()+'.xls'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+}
 
 function toggleGrupoCot(bodyId, headerEl){
   const body = document.getElementById(bodyId);
@@ -8986,9 +9047,9 @@ function renderComparar(){
     return cs.some(c=>c.selecionado||c.melhor);
   }).length;
   const economiaTotal=itensComCot.reduce((s,it)=>{
-    const cs=cotacoes.filter(c=>c.item_id===it.id).map(c=>c.preco||c.valor||0).filter(v=>v>0);
+    const cs=cotacoes.filter(c=>c.item_id===it.id).map(c=>_cotInfo(c,it).custo).filter(v=>v>0);
     if(cs.length<2) return s;
-    return s+(Math.max(...cs)-Math.min(...cs))*(it.qtd||1);
+    return s+(Math.max(...cs)-Math.min(...cs));
   },0);
 
   if(stats) stats.innerHTML=`
@@ -9028,13 +9089,13 @@ function renderComparar(){
     const melhorTotal=itensPDV.reduce((s,it)=>{
       const cs=cotacoes.filter(x=>x.item_id===it.id);
       if(!cs.length) return s;
-      const best=Math.min(...cs.map(x=>x.preco||x.valor||Infinity).filter(v=>v>0));
-      return s+(best===Infinity?0:best*(it.qtd||1));
+      const best=Math.min(...cs.map(x=>_cotInfo(x,it).custo||Infinity).filter(v=>v>0));
+      return s+(best===Infinity?0:best);
     },0);
 
     const cards=itensPDV.map(it=>{
       const cs=cotacoes.filter(x=>x.item_id===it.id)
-        .map(x=>({...x,val:x.preco||x.valor||0}))
+        .map(x=>{ const inf=_cotInfo(x,it); return {...x,inf,val:inf.custo}; })
         .filter(x=>x.val>0)
         .sort((a,b)=>a.val-b.val);
       const melhor=cs[0];
@@ -9053,9 +9114,9 @@ function renderComparar(){
             '<div style="display:flex;align-items:center;gap:6px">'+
               (diff?'<span style="font-size:10px;color:#ef5350">'+diff+'</span>':'')+
               '<span style="font-size:13px;font-weight:700;color:'+(isBest?'#2e7d32':'#546e7a')+'">'+fmtMoeda(qt.val)+'</span>'+
-              '<button data-item="'+it.id+'" data-forn="'+encodeURIComponent(qt.fornecedor)+'" data-val="'+qt.val+'" onclick="aplicarMelhorPreco(this.dataset.item,decodeURIComponent(this.dataset.forn),parseFloat(this.dataset.val))" title="Aplicar este preço" style="padding:2px 8px;background:'+(isBest?'#2e7d32':'#546e7a')+';color:#fff;border:none;border-radius:6px;font-size:10px;cursor:pointer">Aplicar</button>'+
+              '<button data-item="'+it.id+'" data-forn="'+encodeURIComponent(qt.fornecedor)+'" data-val="'+qt.inf.unit+'" onclick="aplicarMelhorPreco(this.dataset.item,decodeURIComponent(this.dataset.forn),parseFloat(this.dataset.val))" title="Aplicar este preço" style="padding:2px 8px;background:'+(isBest?'#2e7d32':'#546e7a')+';color:#fff;border:none;border-radius:6px;font-size:10px;cursor:pointer">Aplicar</button>'+
             '</div>'+
-          '</div>'+
+          '</div>'+_cotDetalhe(qt,qt.inf)+
           '<div style="background:#f5f5f5;border-radius:4px;height:5px">'+
             '<div style="background:'+(isBest?'#2e7d32':pct<=110?'#f57f17':'#ef5350')+';height:5px;border-radius:4px;width:'+Math.min(100,Math.round(100-(pct-100)*0.5))+'%"></div>'+
           '</div>'+
@@ -9072,7 +9133,7 @@ function renderComparar(){
             '<span style="background:#e8eaf6;color:#37474f;padding:1px 8px;border-radius:10px;font-size:11px">'+(_pEsc(it.qtd||1))+' '+(_pEsc(it.und||'un'))+'</span>'+
           '</div>'+
         '</div>'+
-        '<div style="padding:10px 14px">'+barras+'</div>'+
+        '<div style="padding:10px 14px"><div style="font-size:11px;color:var(--ds-ink-2,#546e7a);margin-bottom:6px">Total para '+_pEsc(_fmtQ(it.qtd||1))+' '+_pEsc(it.und||'PC')+', com IPI quando informado</div>'+barras+'</div>'+
       '</div>';
     }).join('');
 
@@ -9098,8 +9159,28 @@ function renderComparar(){
   }).join('');
 }
 
+// ── Cotações: custo de cada fornecedor para a quantidade pedida ──
+// O preço unitário só serve para comparar quando a unidade é a mesma; por isso a comparação usa o total (com IPI, quando informado).
+const _cotUnd=u=>{ u=String(u||'PC').trim().toUpperCase().replace(/\.+$/,''); return ({'PÇ':'PC','PCS':'PC','PÇS':'PC','PECA':'PC','PEÇA':'PC','UN':'PC','UND':'PC','UNID':'PC','M':'METRO','MT':'METRO','MTS':'METRO','METROS':'METRO','KGS':'KG','QUILO':'KG','M2':'M²','LT':'L'})[u]||u; };
+function _cotFat(c){ // "Faturamento: 120 KG × ..." gravado na observação
+  const m=String(c&&c.observacao||'').match(/^Faturamento: (\d+(?:,\d+)?) (\S+) ×/); if(!m) return null;
+  const q=Number(m[1].replace(',','.')); return q>0?{q,und:m[2]}:null;
+}
+function _cotInfo(c,it){
+  const pedir=Number(it&&it.qtd)||1, v=Number(c.valor??c.preco)||0, tot=Number(c.valor_total)||0, fat=_cotFat(c), und=(it&&it.und)||'PC';
+  const mesma=!!fat&&_cotUnd(fat.und)===_cotUnd(und);
+  const custo=mesma?(tot>0?tot/fat.q:v)*pedir:(tot>0?tot:v*pedir);
+  // preço por unidade pedida (sem IPI), que é o que vai para a lista de compras
+  const unit=mesma||!(tot>0)?v:fat?v*fat.q/pedir:(Math.abs(tot-v*pedir)<.05?v:tot/pedir);
+  return {custo:Math.round(custo*100)/100, unit:Math.round(unit*1e4)/1e4, v, fat, mesma, semUnd:!fat&&!(tot>0), pedir, und};
+}
+function _cotDetalhe(c,x){ // linha pequena com o que o fornecedor respondeu
+  const obs=String(c.observacao||'').replace(/^Faturamento: [^|]*\|?\s*/,'').trim(), arq=/^https:\/\//.test(c.arquivo_url||'')?c.arquivo_url:'';
+  const p=[x.fat?_fmtQ(x.fat.q)+' '+x.fat.und+' × '+fmtMoeda(x.v):_fmtQ(x.pedir)+' × '+fmtMoeda(x.v)+(x.semUnd?' (unidade não informada)':''), c.prazo!=null&&!/Prazo:/.test(obs)?'Prazo: '+c.prazo+' dias':'', obs].filter(Boolean);
+  return '<div style="font-size:11px;line-height:1.45;color:var(--ds-ink-2,#546e7a);overflow-wrap:anywhere">'+_pEsc(p.join(' | '))+(arq?' <a href="'+_pEsc(arq)+'" target="_blank" rel="noopener" style="font-weight:600;white-space:nowrap">📎 Ver orçamento</a>':'')+'</div>';
+}
 async function aplicarMelhorPreco(itemId, fornecedor, preco){
-  if(!await uiConfirm('Aplicar preço '+fmtMoeda(preco)+' de "'+fornecedor+'" na lista de compras?')) return;
+  if(!await uiConfirm('Aplicar preço '+fmtMoeda(preco)+' por '+(itens.find(i=>i.id===itemId)?.und||'PC')+' de "'+fornecedor+'" na lista de compras?')) return;
   try{
     await api('PATCH','itens',{valor_unitario:preco,fornecedor},'?id=eq.'+itemId);
     showToast('✅ Preço aplicado na lista de compras!');
@@ -9555,7 +9636,7 @@ function saveCatsCI(cats){ localStorage.setItem('sl_cats_ci', JSON.stringify(cat
 
 function populaCatsCI(){
   const cats = getCatsCI();
-  const ids = ['filtroCat','ci_categoria','ci_categoriaSimples'];
+  const ids = ['filtroCat','ci_categoria','cis_categoria'];
   ids.forEach(id=>{
     const sel = document.getElementById(id);
     if(!sel) return;
@@ -9736,10 +9817,10 @@ function abrirModalCI(id){
   const i=id?comprasInternas.find(x=>x.id===id):null;
   document.getElementById('modalCITitulo').textContent=id?'Editar Solicitação':'Nova Solicitação de Compra';
   document.getElementById('ci_descricao').value=i?(i.descricao||''):'';
-  document.getElementById('ci_categoria').value=i?(i.categoria||''):'';
+  _selManter('ci_categoria',i?i.categoria:'');
   document.getElementById('ci_prioridade').value=i?(i.prioridade||'normal'):'normal';
   document.getElementById('ci_qtd').value=i?(i.quantidade||1):1;
-  document.getElementById('ci_und').value=i?(i.unidade||'UN'):'UN';
+  _selManter('ci_und',i?(i.unidade||'UN'):'UN');
   document.getElementById('ci_fornecedor').value=i?(i.fornecedor||''):'';
   document.getElementById('ci_valor').value=i&&i.valor_unitario!=null?i.valor_unitario:'';
   document.getElementById('ci_total').value=i&&i.valor_total!=null?i.valor_total:'';
@@ -9765,7 +9846,7 @@ async function salvarCI(){
     solicitado_por:usuarioLogado?.nome||null
   };
   try{
-    if(editCIId) await api('PATCH','compras_internas',obj,`?id=eq.${editCIId}`);
+    if(editCIId){ delete obj.solicitado_por; await api('PATCH','compras_internas',obj,`?id=eq.${editCIId}`); } // quem pediu não muda ao editar
     else await api('POST','compras_internas',obj);
     showToast(editCIId?'Atualizado!':'Solicitação criada!');
     fecharModal('modalCI'); await loadAll();
@@ -9780,13 +9861,14 @@ async function toggleCI(id,atual){
   }catch(e){showToast('Não foi possível concluir a operação. Tente novamente.','err');}
 }
 
+function _selManter(id,v){ const s=document.getElementById(id); if(!s) return; v=v==null?'':String(v); if(v&&![...s.options].some(o=>o.value===v)) s.add(new Option(v,v)); s.value=v; }
 function abrirModalCISimples(id){
   populaCatsCI();
   const i=id?comprasInternas.find(x=>x.id===id):null;
   document.getElementById('cis_descricao').value=i?(i.descricao||''):'';
-  document.getElementById('cis_categoria').value=i?(i.categoria||''):'';
+  _selManter('cis_categoria',i?i.categoria:'');
   document.getElementById('cis_qtd').value=i?(i.quantidade||1):1;
-  document.getElementById('cis_und').value=i?(i.unidade||'UN'):'UN';
+  _selManter('cis_und',i?(i.unidade||'UN'):'UN');
   document.getElementById('cis_prioridade').value=i?(i.prioridade||'normal'):'normal';
   document.getElementById('cis_obs').value=i?(i.observacao||''):'';
   document.getElementById('modalCISimples').dataset.editId=id||'';
@@ -9808,7 +9890,7 @@ async function salvarCISimples(){
     status:'pendente'
   };
   try{
-    if(editId) await api('PATCH','compras_internas',obj,`?id=eq.${editId}`);
+    if(editId){ delete obj.solicitado_por; delete obj.status; await api('PATCH','compras_internas',obj,`?id=eq.${editId}`); } // quem pediu e a situação não mudam ao editar
     else{ obj.comprado=false; await api('POST','compras_internas',obj); }
     showToast(editId?'Atualizado!':'Solicitação enviada!');
     fecharModal('modalCISimples');
@@ -19386,12 +19468,13 @@ function marcarIgnorarNFe(idx){
   const pi=document.getElementById(`painelIgn_${idx}`); if(pi) pi.style.display='block';
 }
 
-async function confirmarImportNFe(){
+function confirmarImportNFe(){ return _umaVez('nfe:importar',_confirmarImportNFe); }
+async function _confirmarImportNFe(){
   if(!nfeData){showToast('Nenhuma NF carregada','err');return;}
   const {nNF,dhEmi,fornNome,fornCNPJ,vNF,itensNF,chave}=nfeData;
   const localizacao=document.getElementById('nfeLocalizacao').value;
-  let ok=0,erros=0;
-  const itensEntrada=[];
+  let ok=0;
+  const itensEntrada=[], nd=nfeData; nd._nfeId=nd._nfeId||crypto.randomUUID(); nd._novos=nd._novos||{};
   const prontas=!!document.getElementById('nfeProntas')?.checked;
   let _nfeNovaId=null;
 
@@ -19400,9 +19483,9 @@ async function confirmarImportNFe(){
   // Trava: nota já importada não entra de novo (evita estoque e financeiro em dobro).
   // Confere na lista carregada e também direto no banco (outra pessoa pode ter importado agora há pouco).
   if(chaveNFe){
-    let jaExiste=entradasNFe.some(n=>n.chave_nfe===chaveNFe);
+    let jaExiste=entradasNFe.some(n=>n.chave_nfe===chaveNFe&&n.id!==nd._nfeId);
     if(!jaExiste){
-      try{ const r=await api('GET','entradas_nfe',null,`?chave_nfe=eq.${encodeURIComponent(chaveNFe)}&select=id&limit=1`); jaExiste=Array.isArray(r)&&r.length>0; }catch(e){ console.warn('[nfe dup]',e); }
+      try{ const r=await api('GET','entradas_nfe',null,`?chave_nfe=eq.${encodeURIComponent(chaveNFe)}&select=id&limit=2`); jaExiste=Array.isArray(r)&&r.some(x=>x.id!==nd._nfeId); }catch(e){ console.error('[nfe dup]',e); showToast('Não foi possível conferir se esta nota já foi importada. Nada foi gravado. Verifique a internet e tente novamente.','err',7000); return; }
     }
     if(jaExiste){
       showToast(`🚫 A NF-e ${nNF} já foi importada — não é possível importar de novo. Se precisar corrigir, apague a entrada anterior em Entradas NF-e.`,'err',9000);
@@ -19432,78 +19515,65 @@ async function confirmarImportNFe(){
     if(Math.abs(soma-(vNF||0))>=0.02 && !await uiConfirm(`O total das parcelas é diferente do valor da nota. Continuar?\n\nParcelas: ${_oBRL(soma)}\nNota: ${_oBRL(vNF||0)}`)) return;
   }
 
+  // 1. Confere todos os itens antes de gravar qualquer coisa
+  const val=(c,i)=>document.getElementById(c+i)?.value.trim()||'', linhas=[]; let ignorados=0;
   for(let idx=0;idx<itensNF.length;idx++){
-    const it=itensNF[idx];
-    const acao=document.getElementById(`nfeItem_${idx}`)?.dataset.acao||'novo';
-    const acaoNovo=acao==='novo';
-    const acaoExist=acao==='existente';
-    const acaoIgn=acao==='ignorar';
-
-    if(acaoIgn&&!prontas) continue;
+    const it=itensNF[idx], acao=document.getElementById(`nfeItem_${idx}`)?.dataset.acao||'novo';
     if(prontas){ itensEntrada.push({descricao:it.xProd, qtd:it.qCom, unidade:it.uCom||'UN', vUn:it.vUnCom, vTotal:it.vProd}); ok++; continue; }
-    if(!acaoNovo&&!acaoExist) continue;
-
-    const distribuicao=obterDistribuicaoNFe(idx,it);
-    if(distribuicao.erro){showToast(distribuicao.erro,'err',7000);erros++;continue;}
-
+    if(acao==='ignorar'){ ignorados++; continue; }
+    const parar=m=>{ showToast(m,'err',7000); document.getElementById(`nfeItem_${idx}`)?.scrollIntoView({behavior:'smooth',block:'center'}); };
+    const d=obterDistribuicaoNFe(idx,it); if(d.erro) return parar(d.erro);
+    let itemId=null, und=it.uCom||'UN';
+    if(acao==='existente'){
+      itemId=val('nfe_itemId_',idx); const e=estoqueItens.find(x=>x.id===itemId);
+      if(!e) return parar(`Item ${idx+1} (${it.xProd}): selecione um item do estoque.`);
+      und=e.unidade||und; // vale a unidade do item do estoque, não a do XML
+    } else und=val('nfe_und_',idx)||it.uCom||'KG';
+    linhas.push({idx,it,acao,d,itemId,und});
+  }
+  if(!prontas&&!linhas.length){ showToast('Todos os itens estão como "Ignorar". Defina ao menos um item, ou marque a opção de peças prontas.','err',7000); return; }
+  // 2. Itens novos: todos em uma única gravação (entram todos ou nenhum). Numa nova tentativa, o que já foi criado é reaproveitado.
+  const novos=[];
+  for(const l of linhas) if(l.acao!=='existente'){
+    if(nd._novos[l.idx]){ l.itemId=nd._novos[l.idx].id; l.und=nd._novos[l.idx].unidade||l.und; continue; }
+    const tipo=val('nfe_tipo_',l.idx).toUpperCase()||l.it.xProd.toUpperCase(), med=val('nfe_med1_',l.idx).split(/\s*[×xX]\s*/).map(x=>x.trim()), cat=val('nfe_cat_',l.idx)||'Matéria Prima';
+    const o={id:crypto.randomUUID(),tipo:'materia_prima',descricao:tipo,tipo_peca:tipo,material:val('nfe_mat_',l.idx).toUpperCase()||null,espessura:med[0]||null,medida1:med[1]||null,medida2:med[2]||null,
+      localizacao:l.d.alocacoes[0]?.barracao||localizacao,qtd_inicial:0,unidade:l.und,valor_unitario:l.it.vUnCom||null,nota_fiscal:nNF,categoria:cat,codigo:gerarProximoCodigo(cat),criado_por:usuarioLogado?.nome||null};
+    l.itemId=o.id; novos.push({idx:l.idx,o}); estoqueItens.push(o); // na lista para a sequência do código não repetir
+  }
+  const naoGravou='Não foi possível dar entrada na nota. Nada foi lançado no estoque. Verifique a internet e toque em Confirmar novamente.';
+  if(novos.length){
+    try{ await api('POST','estoque_itens',novos.map(x=>x.o)); }
+    catch(e){
+      console.error('itens novos do XML:',e);
+      let n=0; try{ n=(await api('GET','estoque_itens',null,`?select=id&id=in.(${novos.map(x=>x.o.id).join(',')})`)).length; }catch(_){}
+      if(n!==novos.length){ novos.forEach(x=>{ const k=estoqueItens.indexOf(x.o); if(k>=0) estoqueItens.splice(k,1); }); uiAlert(naoGravou); return; }
+    }
+    novos.forEach(x=>{ nd._novos[x.idx]=x.o; });
+  }
+  // 3. Estoque: todas as entradas em uma única gravação. O código de cada uma vem da nota: repetir não lança em dobro.
+  if(linhas.length){
+    const base='nfe:'+(chaveNFe||((fornCNPJ||fornNome||'')+':'+nNF)), lote=[];
+    for(const l of linhas) for(let k=0;k<l.d.alocacoes.length;k++){ const a=l.d.alocacoes[k]; lote.push({idx:l.idx,m:{
+      id:await _uuidDe(base+':'+l.idx+':'+k), item_id:l.itemId, tipo:'entrada', subtipo:'compra', quantidade:a.quantidade, unidade_saida:_undMov(l.und), barracao:a.barracao, data:hoje(),
+      valor_unitario:l.it.vUnCom||null, nota_fiscal:nNF, fornecedor:fornNome, responsavel:usuarioLogado?.nome||null,
+      observacao:`Entrada da NF-e ${nNF}${fornNome?' — '+fornNome:''} (${a.barracao})`, criado_por:usuarioLogado?.nome||null}}); }
     try{
-      let itemId=null;
-      let undFinal=it.uCom||'UN';
-
-      if(acaoNovo){
-        const tipo=document.getElementById(`nfe_tipo_${idx}`)?.value.trim().toUpperCase()||it.xProd.toUpperCase();
-        const mat=document.getElementById(`nfe_mat_${idx}`)?.value.trim().toUpperCase()||null;
-        // Campo de medidas unificado
-        const med1Raw=document.getElementById(`nfe_med1_${idx}`)?.value.trim()||null;
-        const medParts=med1Raw?med1Raw.split(/\s*[×xX]\s*/).map(s=>s.trim()):[];
-        const esp=medParts[0]||null; const med1=medParts[1]||null; const med2=medParts[2]||null;
-        const catNova=document.getElementById(`nfe_cat_${idx}`)?.value||'Matéria Prima';
-        undFinal=document.getElementById(`nfe_und_${idx}`)?.value||it.uCom||'KG';
-        const codigoAuto=gerarProximoCodigo(catNova);
-
-        const novoItem={
-          tipo:'materia_prima', descricao:tipo, tipo_peca:tipo, material:mat,
-          espessura:esp, medida1:med1, medida2:med2, localizacao:distribuicao.alocacoes[0]?.barracao||localizacao,
-          qtd_inicial:0, unidade:undFinal, valor_unitario:it.vUnCom||null,
-          nota_fiscal:nNF, categoria:catNova, codigo:codigoAuto,
-          criado_por:usuarioLogado?.nome||null
-        };
-        const res=await api('POST','estoque_itens',novoItem);
-        itemId=res[0]?.id;
-        // Atualiza array local para sequência de código correta
-        if(itemId) estoqueItens.push({...novoItem, id:itemId});
-      } else if(acaoExist){
-        itemId=document.getElementById(`nfe_itemId_${idx}`)?.value;
-        if(!itemId){showToast(`Item ${idx+1}: selecione um item do estoque`,'err');erros++;continue;}
-        // FIX #4: usar a unidade do item existente, não do XML
-        const itemEstoque=estoqueItens.find(e=>e.id===itemId);
-        if(itemEstoque?.unidade) undFinal=itemEstoque.unidade;
-      }
-
-      if(!itemId){erros++;continue;}
-
-      for(const alocacao of distribuicao.alocacoes){
-        await api('POST','estoque_movimentacoes',{
-          item_id:itemId, tipo:'entrada', subtipo:'compra',
-          quantidade:alocacao.quantidade, unidade_saida:undFinal,
-          barracao:alocacao.barracao,
-          data:hoje(),
-          valor_unitario:it.vUnCom||null,
-          nota_fiscal:nNF, fornecedor:fornNome,
-          responsavel:usuarioLogado?.nome||null,
-          observacao:`Entrada da NF-e ${nNF}${fornNome?' — '+fornNome:''} (${alocacao.barracao})`,
-          criado_por:usuarioLogado?.nome||null
-        });
-      }
-      itensEntrada.push({descricao:it.xProd, qtd:it.qCom, unidade:undFinal, vUn:it.vUnCom, vTotal:it.vProd});
-      ok++;
-    }catch(err){console.error(err);erros++;}
+      const ja=new Set((await api('GET','estoque_movimentacoes',null,`?select=id&id=in.(${lote.map(x=>x.m.id).join(',')})`)).map(x=>x.id)), idxJa=new Set(lote.filter(x=>ja.has(x.m.id)).map(x=>x.idx));
+      if(idxJa.size&&!nd._movOk) uiAlert(`${idxJa.size} item(ns) desta nota já tinham entrado no estoque e não foram lançados de novo. Confira em Movimentações.`);
+      await _gravarMovs(lote.filter(x=>!idxJa.has(x.idx)).map(x=>x.m)); nd._movOk=true;
+    }catch(e){
+      console.error('entrada do XML:',e);
+      uiAlert(e.nada===false?'A conexão caiu durante a entrada e não deu para confirmar o estoque. Toque em Confirmar novamente: o que já entrou não será lançado em dobro.':naoGravou); return;
+    }
+    linhas.forEach(l=>itensEntrada.push({descricao:l.it.xProd, qtd:l.it.qCom, unidade:l.und, vUn:l.it.vUnCom, vTotal:l.it.vProd})); ok=linhas.length;
   }
 
-  // Registra a NF-e sem gerar vencimentos ou Contas a Pagar.
-  if(ok>0){
+  // 4. Registra a NF-e. Só aparece como concluída quando todos os itens definidos entraram.
+  {
     try{
       const nfeObj={
+        id:nd._nfeId,
         numero_nfe:nNF,
         serie:'1',
         dt_emissao:dhEmi.split('T')[0],
@@ -19513,12 +19583,13 @@ async function confirmarImportNFe(){
         chave_nfe:chaveNFe,
         status:'Entrada Realizada',
         tipo_entrada:prontas?'pecas_prontas':'estoque',
-        observacao:`Importado via XML — ${ok} item(s)${prontas?' (peças prontas — sem entrada no estoque)':''}`,
+        observacao:`Importado via XML — ${ok} item(s)${prontas?' (peças prontas — sem entrada no estoque)':''}${ignorados?` · ${ignorados} ignorado(s)`:''}`,
         itens:JSON.stringify(itensEntrada),
         criado_por:usuarioLogado?.nome||null
       };
-      const _nfeSalva=await api('POST','entradas_nfe',nfeObj);
-      const nfeId=_nfeSalva&&_nfeSalva[0]?_nfeSalva[0].id:null;
+      const jaSalva=async()=>(await api('GET','entradas_nfe',null,`?id=eq.${nd._nfeId}&select=id`)).length>0;
+      if(!(nd._tentouNfe&&await jaSalva())){ nd._tentouNfe=true; try{ await api('POST','entradas_nfe',nfeObj); }catch(e){ if(!await jaSalva()) throw e; } }
+      const nfeId=nd._nfeId;
       _nfeNovaId=nfeId;
       showToast(`✅ ${ok} entrada${ok!==1?'s':''} registrada${ok!==1?'s':''}! NF-e adicionada à lista.`);
 
@@ -19538,13 +19609,12 @@ async function confirmarImportNFe(){
       }
     }catch(e){
       console.warn('Erro ao salvar em entradas_nfe / CP:',e);
-      showToast(`✅ ${ok} entradas no estoque. Falha ao registrar NF-e.`,'err');
+      uiAlert((prontas?'Não foi possível registrar a nota.':'Os itens entraram no estoque, mas falta registrar a nota.')+' Toque em Confirmar novamente: o estoque não será lançado em dobro.'); return; // a janela continua aberta
     }
     fecharModal('modalNFe');
     await loadAll();
     if(prontas&&_nfeNovaId) abrirVincularNFe(_nfeNovaId);
   }
-  if(erros>0) showToast(`${erros} item(ns) com erro`,'err');
 }
 
 // ===== SAÍDAS ESTOQUE =====
@@ -22444,16 +22514,17 @@ function renderPedidosCompra(){
   let lista=[...pedidosCompra];
   if(b) lista=lista.filter(p=>(p.numero+''+p.fornecedor_nome+'').toLowerCase().includes(b));
   if(st) lista=lista.filter(p=>p.status===st);
-  if(!lista.length){tbody.innerHTML=`<tr><td colspan="7" style="text-align:center;padding:24px;color:#bdbdbd">Nenhum pedido de compra</td></tr>`;return;}
+  if(!lista.length){tbody.innerHTML=`<tr><td colspan="8" style="text-align:center;padding:24px;color:#bdbdbd">Nenhum pedido de compra</td></tr>`;return;}
   tbody.innerHTML=lista.map(p=>`<tr>
     <td style="padding:7px 10px;font-weight:700;color:#1565c0">Nº ${_pEsc(p.numero||'—')}</td>
     <td style="padding:7px 10px;font-size:12px">${p.data_inclusao?new Date(p.data_inclusao).toLocaleDateString('pt-BR'):'—'}</td>
     <td style="padding:7px 10px;font-weight:600">${_pEsc(p.fornecedor_nome||'—')}</td>
+    <td style="padding:7px 10px;font-size:12px">${_pEsc(p.departamento||'—')}</td>
     <td style="padding:7px 10px;font-size:12px">${_pEsc(p.categoria||'—')}</td>
     <td style="padding:7px 10px;font-weight:700;color:#1565c0">${fmtVal(p.total||0)}</td>
     <td style="padding:7px 10px"><span class="badge badge-blue" style="font-size:11px">${_pEsc(p.status||'—')}</span></td>
     <td style="padding:7px 6px;white-space:nowrap">
-      <button class="btn btn-sm" onclick="showToast('PC em breve!')">✏️</button>
+      <button class="btn btn-sm" title="Abrir pedido de compra" onclick="abrirModalPC('${p.id}')">✏️</button>
       <button class="btn btn-sm danger" onclick="deletarPC('${p.id}')">🗑</button>
     </td>
   </tr>`).join('');
@@ -22479,6 +22550,7 @@ function abrirModalPC(id){
   setV('pc_obs_pc', p?.observacoes);
   pcItensLocal=Array.isArray(p?.itens)?JSON.parse(JSON.stringify(p.itens)):[];
   pcParcelasLocal=Array.isArray(p?.parcelas)?JSON.parse(JSON.stringify(p.parcelas)):[];
+  setV('pcNumParcelas', String(pcParcelasLocal.length||1)); setV('pcPrimVenc', pcParcelasLocal[0]?.vencimento);
   // Populate departamento select with custom ones from DB
   const deptoSel=document.getElementById('pc_depto');
   if(deptoSel){
@@ -22490,6 +22562,7 @@ function abrirModalPC(id){
       }
     });
   }
+  if(deptoSel&&p?.departamento){ if(![...deptoSel.options].some(o=>o.value===p.departamento)) deptoSel.add(new Option(p.departamento,p.departamento)); deptoSel.value=p.departamento; }
   // Populate fornecedor datalist
   const dl=document.getElementById('pc_forn_list');
   if(dl){dl.innerHTML='';fornecedores.forEach(f=>{const o=document.createElement('option');o.value=f.razao_social||'';dl.appendChild(o);});}
@@ -22511,7 +22584,7 @@ function showPCSubTab(sub){
     }
   });
   if(sub==='itens') renderPCItens();
-  if(sub==='pagto') gerarParcelasPC();
+  if(sub==='pagto'){ if(pcParcelasLocal.length){ _ajustarParcelasPC(); _desenharParcelasPC(); } else gerarParcelasPC(); } // parcelas salvas não são refeitas
 }
 
 function addItemPC(item=null){
@@ -22531,7 +22604,7 @@ function renderPCItens(){
       <td style="padding:4px 6px"><input value="${_pEsc(it.descricao||'')}" onchange="pcItensLocal[${i}].descricao=this.value" style="padding:4px 6px;border:1px solid #dce4dc;border-radius:6px;font-size:12px;min-width:180px;width:100%"></td>
       <td style="padding:4px 6px"><input value="${_pEsc(it.ncm||'')}" onchange="pcItensLocal[${i}].ncm=this.value" style="padding:4px 6px;border:1px solid #dce4dc;border-radius:6px;font-size:12px;width:80px"></td>
       <td style="padding:4px 6px"><input type="number" value="${_pEsc(it.qtd||1)}" min="0.001" step="0.001" onchange="pcItensLocal[${i}].qtd=parseFloat(this.value)||0;recalcularTotaisPC()" style="padding:4px 6px;border:1px solid #dce4dc;border-radius:6px;font-size:12px;width:65px"></td>
-      <td style="padding:4px 6px"><select onchange="pcItensLocal[${i}].und=this.value" style="padding:4px 6px;border:1px solid #dce4dc;border-radius:6px;font-size:12px">${['PC','UN','KG','MT','M2','CX'].map(u=>`<option ${it.und===u?'selected':''}>${u}</option>`).join('')}</select></td>
+      <td style="padding:4px 6px"><select onchange="pcItensLocal[${i}].und=this.value" style="padding:4px 6px;border:1px solid #dce4dc;border-radius:6px;font-size:12px">${[...new Set(['PC','UN','KG','MT','M2','CX',it.und||'PC'])].map(u=>`<option ${it.und===u?'selected':''}>${_pEsc(u)}</option>`).join('')}</select></td>
       <td style="padding:4px 6px"><input type="number" value="${_pEsc(it.valor_unit||0)}" min="0" step="0.0001" onchange="pcItensLocal[${i}].valor_unit=parseFloat(this.value)||0;recalcularTotaisPC()" style="padding:4px 6px;border:1px solid #dce4dc;border-radius:6px;font-size:12px;width:90px"></td>
       <td style="padding:4px 6px"><input type="number" value="${_pEsc(it.desconto||0)}" min="0" max="100" step="0.01" onchange="pcItensLocal[${i}].desconto=parseFloat(this.value)||0;recalcularTotaisPC()" style="padding:4px 6px;border:1px solid #dce4dc;border-radius:6px;font-size:12px;width:60px"></td>
       <td style="padding:4px 8px;font-weight:700;color:#0d47a1;font-size:12px;white-space:nowrap">R$ ${tot.toLocaleString('pt-BR',{minimumFractionDigits:2})}</td>
@@ -22557,9 +22630,18 @@ function gerarParcelasPC(){
   pcParcelasLocal=[];
   for(let i=0;i<n;i++){
     let v='';
-    if(pv){const d=new Date(pv+'T12:00');d.setMonth(d.getMonth()+i);v=d.toISOString().split('T')[0];}
-    pcParcelasLocal.push({parcela:i+1,vencimento:v,valor:parseFloat((tot/n).toFixed(2))});
+    if(pv){const d=new Date(pv+'T12:00');d.setMonth(d.getMonth()+i);v=_diaLocal(d);}
+    pcParcelasLocal.push({parcela:i+1,vencimento:v,valor:0});
   }
+  _ajustarParcelasPC(); _desenharParcelasPC();
+}
+// Divide o total entre as parcelas mantendo os vencimentos; a última leva a diferença de centavos
+function _ajustarParcelasPC(){
+  const n=pcParcelasLocal.length; if(!n) return;
+  const c=Math.round(recalcularTotaisPC()*100), b=Math.floor(c/n);
+  pcParcelasLocal.forEach((p,i)=>{ p.valor=(i===n-1?c-b*(n-1):b)/100; });
+}
+function _desenharParcelasPC(){
   const div=document.getElementById('pcParcelasDiv');
   if(div) div.innerHTML=`<table style="width:100%;border-collapse:collapse;font-size:13px">
     <thead><tr style="background:#e8eaf6"><th style="padding:5px 10px;color:#0d47a1;font-size:11px">Parcela</th><th style="padding:5px 10px;color:#0d47a1;font-size:11px">Vencimento</th><th style="padding:5px 10px;color:#0d47a1;font-size:11px">Valor</th></tr></thead>
@@ -22613,7 +22695,7 @@ function gerarPCdeCotacoes(){
 async function salvarPC(){
   const forn=document.getElementById('pc_forn_nome')?.value.trim();
   if(!forn){showToast('Informe o fornecedor','err');return;}
-  const tot=recalcularTotaisPC();
+  const tot=recalcularTotaisPC(), _pc0=editPCId2?pedidosCompra.find(x=>x.id===editPCId2):null; _ajustarParcelasPC();
   const obj={
     numero:parseInt(document.getElementById('pc_numero')?.value)||0,
     status:document.getElementById('pc_status')?.value||'Rascunho',
@@ -22625,18 +22707,15 @@ async function salvarPC(){
     conta_corrente:document.getElementById('pc_conta')?.value.trim()||null,
     observacoes:document.getElementById('pc_obs_pc')?.value.trim()||null,
     itens:pcItensLocal, parcelas:pcParcelasLocal, total:tot,
-    data_inclusao:editPCId2?(pedidosCompra.find(x=>x.id===editPCId2)?.data_inclusao||new Date().toISOString()):new Date().toISOString(),
-    criado_por:usuarioLogado?.nome||null
+    data_inclusao:_pc0?.data_inclusao||new Date().toISOString(),
+    criado_por:_pc0?(_pc0.criado_por||null):(usuarioLogado?.nome||null)
   };
-  // Se Recebido: marcar itens como comprados
-  if(obj.status==='Recebido'){
-    for(const it of pcItensLocal.filter(x=>x.item_id)){
-      await api('PATCH','itens',{comprado:true,dt_compra:_diaLocal()},`?id=eq.${it.item_id}`).catch(()=>{});
-    }
-  }
   try{
     if(editPCId2) await api('PATCH','pedidos_compra',obj,`?id=eq.${editPCId2}`);
     else await api('POST','pedidos_compra',obj);
+    // Recebido: marca os itens como comprados, só depois de o pedido estar salvo
+    let falhou=0; if(obj.status==='Recebido'&&_pc0?.status!=='Recebido') for(const it of pcItensLocal.filter(x=>x.item_id)) await api('PATCH','itens',{comprado:true,dt_compra:_diaLocal()},`?id=eq.${it.item_id}`).catch(e=>{ falhou++; console.error(e); });
+    if(falhou) uiAlert(`O pedido foi salvo, mas ${falhou} item(ns) não foram marcados como comprados. Marque na Lista de Compras.`);
     showToast(editPCId2?'PC atualizado!':'PC criado!');
     fecharModal('modalPC');
     await loadAll();
@@ -22963,6 +23042,8 @@ let editReqId=null, reqItensLocal=[], _reqIds={};
 
 // Baixa de estoque da requisição. O código de cada baixa sai do código da requisição e da posição do item:
 // repetir a aprovação, ou duas pessoas aprovarem juntas, nunca grava a mesma baixa duas vezes. Entram todos os itens ou nenhum.
+// Unidade como o banco aceita: 'PÇ' → 'PC', 'L' → 'LT'; desconhecida fica em branco (a quantidade vale na unidade do item)
+const _undMov=u=>{ u=String(u||'').trim().toUpperCase().replace(/\.+$/,''); u=({'PÇ':'PC','PÇS':'PC','PCS':'PC','PECA':'PC','PEÇA':'PC','PECAS':'PC','PEÇAS':'PC','UND':'UN','UNID':'UN','UNIDADE':'UN','M':'MT','MTS':'MT','METROS':'METRO','M²':'M2','L':'LT','LTS':'LT','LITRO':'LT','KGS':'KG','JOGO':'JG','CJ':'JG','ROLO':'RL','CXA':'CX','BR':'BARRA'})[u]||u; return _UND_MOV.includes(u)?u:null; };
 const _UND_MOV=['KG','PC','UN','MT','M2','LT','VL','TB','GL','FR','RL','CX','PAR','JG','BARRA','METRO']; // unidades aceitas pelo banco
 async function _uuidDe(txt){
   const b=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(txt))).slice(0,16); b[6]=b[6]&15|80; b[8]=b[8]&63|128;
@@ -35530,7 +35611,7 @@ function salvarConfigNFe(){
   async function rpcPub(nome,args){
     const r=await fetch(`${SUPA_URL}/rest/v1/rpc/${nome}`,{method:'POST',headers:{'Content-Type':'application/json','apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY},body:JSON.stringify(args)});
     if(!r.ok)throw new Error(await r.text());
-    return r.json();
+    const t=await r.text(); return t?JSON.parse(t):null; // função sem retorno responde vazio
   }
   const _UUID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -35613,7 +35694,7 @@ function salvarConfigNFe(){
                 <label style="font-size:10px;font-weight:700;color:#546e7a;display:block;margin-bottom:4px;text-transform:uppercase">Und. Faturamento *</label>
                 <select id="undfat_${it.id}" onchange="alterarUndCotacao('${it.id}')"
                   style="width:100%;padding:9px 10px;border:2px solid #a5d6a7;border-radius:8px;font-size:14px;font-weight:600;color:#263238;background:#fff">
-                  ${['PC','KG','METRO','BARRA','UN','CX','M²','PAR','L','TON'].map(u=>`<option ${undPedido===u?'selected':''}>${u}</option>`).join('')}
+                  ${[...new Set(['PC','KG','METRO','BARRA','UN','CX','M²','PAR','L','TON',String(undPedido).toUpperCase().replace(/\s+/g,'')])].map(u=>`<option ${String(undPedido).toUpperCase().replace(/\s+/g,'')===u?'selected':''}>${_pEsc(u)}</option>`).join('')}
                 </select>
               </div>
               <div id="bloco_qtdfat_${it.id}">
@@ -35887,14 +35968,16 @@ function salvarConfigNFe(){
       window.handleArquivoCotacao=async function(file){
         if(!file) return;
         if(file.size>5*1024*1024){ await uiAlert('Arquivo muito grande. Máximo 5MB.'); return; }
+        if(!_ARQ_TIPOS[String(file.name).split('.').pop().toLowerCase()]){ await uiAlert('Envie o orçamento em PDF, PNG, JPG ou DOC.'); return; }
         const reader=new FileReader();
         reader.onload=function(e){
           window._arquivoCotacaoB64=e.target.result;
           window._arquivoCotacaoNome=file.name;
+          window._arquivoCotacao=file; window._arquivoCotacaoUrl=null;
           document.getElementById('dropZoneContent').innerHTML=`
             <div style="font-size:28px;margin-bottom:6px">✅</div>
             <div style="font-size:13px;color:#2e7d32;font-weight:700">${_pEsc(file.name)}</div>
-            <div style="font-size:11px;color:#9e9e9e">${(file.size/1024).toFixed(0)} KB · <span onclick="window._arquivoCotacaoB64=null;window._arquivoCotacaoNome=null;document.getElementById('arquivoCotacao').value='';document.getElementById('dropZoneContent').innerHTML='<div style=font-size:32px>📄</div><div>Arraste ou clique para selecionar</div>'" style="color:#c62828;cursor:pointer;text-decoration:underline">Remover</span></div>`;
+            <div style="font-size:11px;color:#9e9e9e">${(file.size/1024).toFixed(0)} KB · <span onclick="event.preventDefault();window._arquivoCotacaoB64=null;window._arquivoCotacaoNome=null;window._arquivoCotacao=null;window._arquivoCotacaoUrl=null;document.getElementById('arquivoCotacao').value='';document.getElementById('dropZoneContent').innerHTML='<div style=font-size:32px>📄</div><div>Arraste ou clique para selecionar</div>'" style="color:#c62828;cursor:pointer;text-decoration:underline">Remover</span></div>`;
         };
         reader.readAsDataURL(file);
       };
@@ -35905,6 +35988,22 @@ function salvarConfigNFe(){
     }
   }
 
+  const _ARQ_TIPOS={pdf:'application/pdf',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',doc:'application/msword',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'};
+  // Guarda o arquivo antes de enviar os preços. Devolve o endereço; numa nova tentativa não envia de novo.
+  async function _enviarArquivoCotacao(){
+    const f=window._arquivoCotacao; if(!f) return null; if(window._arquivoCotacaoUrl) return window._arquivoCotacaoUrl;
+    const ext=String(f.name).split('.').pop().toLowerCase(), nome=crypto.randomUUID()+'.'+ext;
+    const r=await fetch(`${SUPA_URL}/storage/v1/object/cotacoes/${nome}`,{method:'POST',headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':_ARQ_TIPOS[ext]},body:f});
+    if(!r.ok) throw Object.assign(new Error(await r.text()),{arquivo:true});
+    return window._arquivoCotacaoUrl=`${SUPA_URL}/storage/v1/object/public/cotacoes/${nome}`;
+  }
+  // "7 dias úteis" → 7; "7 a 10 dias" → 10; "2 semanas" → 14. O texto original também vai na observação.
+  function _prazoDias(t){
+    t=String(t||'').toLowerCase(); if(!t.trim()) return null; if(/imediat|pronta/.test(t)) return 0;
+    if(/\d+\s*[\/.]\s*\d+|hora/.test(t)) return null;
+    const n=(t.match(/\d+/g)||[]).map(Number); if(!n.length||n.length>2) return null;
+    const d=Math.max(...n)*(/seman/.test(t)?7:/m[eê]s/.test(t)?30:1); return d<1000?d:null;
+  }
   window.submeterCotacao=async function(emailId, fornNomeEnc, itemIds){
     const forn=decodeURIComponent(fornNomeEnc);
     const erroEl=document.getElementById('fornMsgErro');
@@ -35941,11 +36040,18 @@ function salvarConfigNFe(){
     const btn=document.querySelector('#fornecedorFormBg button[onclick^="submeterCotacao"]');
     if(btn){ btn.disabled=true; btn.textContent='Enviando...'; }
     try{
-      await rpcPub('cotacao_publica_enviar',{
+      let urlArq=null;
+      if(window._arquivoCotacao){ if(btn) btn.textContent='Enviando arquivo...'; try{ urlArq=await _enviarArquivoCotacao(); }catch(e){ e.arquivo=true; throw e; } if(btn) btn.textContent='Enviando...'; }
+      const nBR=v=>String(v).replace('.',','), rs=v=>'R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:4});
+      const gerais=[numProposta?'Proposta: '+numProposta:'',validade?'Validade: '+validade.split('-').reverse().join('/'):'',condPag?'Pagamento: '+condPag:'',condFrete?'Frete: '+condFrete:'',obsGeral?'Geral: '+obsGeral:''];
+      const textoObs=r=>[`Faturamento: ${nBR(r.qtd)} ${r.unidade} × ${rs(r.preco)}`,r.icms?'ICMS '+nBR(r.icms)+'%':'',r.ipi?'IPI '+nBR(r.ipi)+'%':'',r.prazo?'Prazo: '+r.prazo:'',r.origem?'Origem: '+r.origem:'',r.obs?'Obs.: '+r.obs:'',...gerais].filter(Boolean).join(' | ').slice(0,2000);
+      const ids=await rpcPub('cotacao_publica_enviar',{
         p_email_id:(emailId&&_UUID_RE.test(emailId))?emailId:null,
         p_fornecedor:forn,
-        p_cotacoes:resultados.map(r=>({item_id:r.item_id,valor:r.preco,prazo:r.prazo,observacao:r.obs||obsGeral||null,valor_total:r.valor_total}))
+        p_cotacoes:resultados.map(r=>({item_id:r.item_id,valor:r.preco,prazo:_prazoDias(r.prazo),observacao:textoObs(r),valor_total:r.valor_total,peso:r.unidade==='KG'?r.qtd:r.unidade==='TON'?r.qtd*1000:null}))
       });
+      // Liga o arquivo às cotações recém-gravadas
+      let arqOk=!urlArq; for(let k=0;k<2&&!arqOk;k++) try{ await rpcPub('cotacao_publica_arquivo',{p_ids:ids,p_url:urlArq}); arqOk=true; }catch(e){ console.error(e); }
       const totalGeral=resultados.reduce((s,r)=>s+r.valor_total,0);
       document.getElementById('fornFormConteudo').innerHTML=`
         <div style="text-align:center;padding:60px 20px;background:#fff;border-radius:14px;box-shadow:0 2px 12px rgba(0,0,0,0.08)">
@@ -35956,12 +36062,13 @@ function salvarConfigNFe(){
             <div style="font-size:13px;color:#546e7a">Total com IPI</div>
             <div style="font-size:24px;font-weight:700;color:#2e7d32">R$ ${totalGeral.toLocaleString('pt-BR',{minimumFractionDigits:2})}</div>
           </div>
+          ${!arqOk?'<p style="color:#c62828;font-size:13px;margin-top:16px">Os preços foram recebidos, mas o arquivo não pôde ser anexado. Envie-o por e-mail ao comprador.</p>':urlArq?'<p style="color:#2e7d32;font-size:13px;margin-top:16px">📎 Arquivo do orçamento anexado.</p>':''}
           <p style="color:#9e9e9e;font-size:12px;margin-top:20px">Você pode fechar esta página.</p>
         </div>`;
     }catch(err){
       console.error(err);
       erroEl.style.display='block';
-      erroEl.textContent='Erro ao enviar: '+err.message;
+      erroEl.textContent=err.arquivo?'Não foi possível enviar o arquivo anexado. Nada foi gravado ainda. Tente novamente ou remova o arquivo para enviar só os preços.':/JA_RESPONDIDA/.test(err.message)?'Esta cotação já foi recebida. Obrigado!':'Não foi possível enviar a cotação. Verifique a internet e tente novamente.';
       if(btn){ btn.disabled=false; btn.textContent='✅ ENVIAR COTAÇÃO'; }
     }
   };
