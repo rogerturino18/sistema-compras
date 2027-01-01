@@ -3738,6 +3738,7 @@ body.msn-on #btnCentralPendencias{bottom:62px!important}
           onkeydown="if(event.key==='Enter') buscarPorChaveNFe()">
         <button class="btn" onclick="buscarPorChaveNFe()" style="background:#1565c0;color:#fff;border-color:#1565c0;white-space:nowrap">🔍 Buscar NF-e</button>
       </div>
+      <button class="btn" onclick="abrirModalNFe(null)" style="white-space:nowrap">Lançar manualmente</button>
       <button class="btn" onclick="abrirOpcoesNFe()" style="background:#546e7a;color:#fff;border-color:#546e7a;white-space:nowrap">⚙️ Opções NF-e</button>
     </div>
   </div>
@@ -5503,6 +5504,43 @@ body.msn-on #btnCentralPendencias{bottom:62px!important}
 </div>
 </div>
 
+<!-- MODAL NF-e MANUAL / EDITAR -->
+<div class="modal-bg" id="modalNFeManual">
+<div class="modal" style="width:min(760px,calc(100vw - 32px));max-width:760px">
+  <div class="modal-header">
+    <h3 id="modalNFeManualTitulo">Lançar NF-e manual</h3>
+    <div class="modal-header-actions">
+      <button class="modal-header-btn" onclick="minimizarModal('modalNFeManual')">−</button>
+      <button class="modal-header-btn" onclick="fecharModal('modalNFeManual')">✕</button>
+    </div>
+  </div>
+  <div class="modal-body">
+    <div class="form-grid" id="nfmCampos">
+      <div class="form-group"><label>Nº da nota *</label><input id="nfm_numero" inputmode="numeric" autocomplete="off"></div>
+      <div class="form-group"><label>Série</label><input id="nfm_serie" autocomplete="off"></div>
+      <div class="form-group full"><label>Fornecedor</label><input id="nfm_fornecedor" autocomplete="off"></div>
+      <div class="form-group"><label>CNPJ do fornecedor</label><input id="nfm_cnpj" inputmode="numeric" autocomplete="off"></div>
+      <div class="form-group"><label>Valor total (R$) *</label><input id="nfm_valor" inputmode="decimal" placeholder="0,00" autocomplete="off"></div>
+      <div class="form-group"><label>Data de emissão</label><input id="nfm_emissao" type="date"></div>
+      <div class="form-group"><label>Vencimento *</label><input id="nfm_vencimento" type="date"></div>
+      <div class="form-group full"><label>Chave de acesso</label><input id="nfm_chave" inputmode="numeric" placeholder="44 dígitos (opcional)" autocomplete="off"></div>
+      <div class="form-group"><label>Departamento</label><select id="nfm_departamento"></select></div>
+      <div class="form-group"><label>Categoria</label><select id="nfm_categoria"></select></div>
+      <div class="form-group"><label>Pedido de venda</label><select id="nfm_pdv"></select></div>
+      <div class="form-group"><label>Pedido de compra</label><select id="nfm_pc"></select></div>
+      <div class="form-group full"><label>Conta corrente</label><select id="nfm_conta"></select></div>
+      <div class="form-group full"><label>Observação</label><textarea id="nfm_obs" rows="2"></textarea></div>
+    </div>
+    <div id="nfm_itens" style="font-size:12px;color:var(--ds-ink-2);margin-top:10px"></div>
+    <div id="nfm_erro" role="alert" style="font-size:13px;font-weight:600;color:var(--ds-bad);margin-top:8px"></div>
+  </div>
+  <div class="modal-actions">
+    <button class="btn" onclick="fecharModal('modalNFeManual')">Cancelar</button>
+    <button class="btn primary" id="nfm_salvar" onclick="_salvarNFe()">Salvar nota</button>
+  </div>
+</div>
+</div>
+
 <!-- MODAL CLIENTE FISCAL -->
 <div class="modal-bg" id="modalClienteFiscal">
 <div class="modal" style="max-width:560px">
@@ -6244,7 +6282,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-12-31 · build 584';
+const APP_BUILD='2026-12-31 · build 585';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -15211,11 +15249,11 @@ function irParaRevisao(){
   window.revisaoItens=[...materiais];
   const tbody=document.getElementById('tbodyRevisao');
   tbody.innerHTML=materiais.map((m,i)=>`<tr id="rev_row_${i}">
-    <td><input value="${m.desc}" oninput="revisaoItens[${i}].desc=this.value" style="width:100%;padding:4px 6px;border:1px solid var(--border);border-radius:4px;font-size:12px"></td>
-    <td><input value="${m.mat}" oninput="revisaoItens[${i}].mat=this.value" style="width:100%;padding:4px 6px;border:1px solid var(--border);border-radius:4px;font-size:12px"></td>
-    <td><input value="${m.esp}" oninput="revisaoItens[${i}].esp=this.value" style="width:70px;padding:4px 6px;border:1px solid var(--border);border-radius:4px;font-size:12px"></td>
-    <td><input value="${m.m1}" oninput="revisaoItens[${i}].m1=this.value" style="width:70px;padding:4px 6px;border:1px solid var(--border);border-radius:4px;font-size:12px"></td>
-    <td><input value="${m.m2}" oninput="revisaoItens[${i}].m2=this.value" style="width:70px;padding:4px 6px;border:1px solid var(--border);border-radius:4px;font-size:12px"></td>
+    <td><input value="${_stEsc(m.desc)}" oninput="revisaoItens[${i}].desc=this.value" style="width:100%;padding:4px 6px;border:1px solid var(--border);border-radius:4px;font-size:12px"></td>
+    <td><input value="${_stEsc(m.mat)}" oninput="revisaoItens[${i}].mat=this.value" style="width:100%;padding:4px 6px;border:1px solid var(--border);border-radius:4px;font-size:12px"></td>
+    <td><input value="${_stEsc(m.esp)}" oninput="revisaoItens[${i}].esp=this.value" style="width:70px;padding:4px 6px;border:1px solid var(--border);border-radius:4px;font-size:12px"></td>
+    <td><input value="${_stEsc(m.m1)}" oninput="revisaoItens[${i}].m1=this.value" style="width:70px;padding:4px 6px;border:1px solid var(--border);border-radius:4px;font-size:12px"></td>
+    <td><input value="${_stEsc(m.m2)}" oninput="revisaoItens[${i}].m2=this.value" style="width:70px;padding:4px 6px;border:1px solid var(--border);border-radius:4px;font-size:12px"></td>
     <td><input value="${m.qtd}" type="number" min="1" oninput="revisaoItens[${i}].qtd=Number(this.value)" style="width:60px;padding:4px 6px;border:1px solid var(--border);border-radius:4px;font-size:12px"></td>
     <td><select oninput="revisaoItens[${i}].und=this.value" style="padding:4px;border:1px solid var(--border);border-radius:4px;font-size:11px">
       ${['PC','KG','METRO','BARRA','UN','PAR','JG'].map(u=>`<option ${u===m.und?'selected':''}>${u}</option>`).join('')}
@@ -17206,7 +17244,7 @@ function renderListaMaterial(){
 
   // Stats
   const total=itensProjeto.length;
-  const semCot=itensProjeto.filter(i=>!cotacoes.some(c=>c.item_id===i.id)).length;
+  const _comCot=new Set(cotacoes.map(c=>c.item_id)), semCot=itensProjeto.filter(i=>!i.comprado&&!_comCot.has(i.id)).length; // comprado conta só em Comprados
   const comprados=itensProjeto.filter(i=>i.comprado).length;
   const el=document.getElementById('statsLM');
   if(el) el.innerHTML=`
@@ -20056,7 +20094,7 @@ function renderNotasEmitidas(){
         ${n.status==='autorizado'?`<button class="btn btn-sm primary" onclick="baixarDANFE('${n.ref}')">🖨️ DANFE</button>`:''}
         ${n.status==='autorizado'?`<button class="btn btn-sm" onclick="baixarXML('${n.ref}')">📄 XML</button>`:''}
         ${n.status==='processando'?`<button class="btn btn-sm" onclick="consultarNFe('${n.ref}','${n.id}')">🔄</button>`:''}
-        ${n.status==='autorizado'?`<button class="btn btn-sm danger" onclick="cancelarNFe('${n.ref}','${n.id}')">❌</button>`:''}
+        ${n.status==='autorizado'?`<button class="btn btn-sm danger" onclick="cancelarNFe('${n.ref}','${n.id}')" title="Cancelar esta nota">Cancelar</button>`:''}
       </td>
     </tr>`).join('')}</tbody>
   </table></div>`;
@@ -20110,7 +20148,7 @@ async function cancelarNFe(ref,id){
 }
 
 // ===== UTILS =====
-function fmtVal(v){return v!=null&&v!==0?'R$ '+Number(v).toFixed(2):'—';}
+function fmtVal(v){return v!=null&&v!==0?'R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}):'—';}
 function fmtDt(d){if(!d)return '—';try{return new Date(d).toLocaleDateString('pt-BR');}catch{return d.substring(0,10);}}
 // Renderiza SÓ o conteúdo de uma aba (sem rolar a página, sem trocar de tela).
 // Extraído do showTab para poder atualizar os dados de uma aba já aberta —
@@ -34046,7 +34084,7 @@ function exportarDRE(){
 }
 
 // ===== ENTRADA DE NF-e =====
-let editNFeId = null, nfeItensLocal = [], editOrdemId = null;
+let editNFeId = null, editOrdemId = null;
 
 // ── Render list ──────────────────────────────────────────────────────────
 async function recuperarEntradasDoEstoque(){
@@ -34210,7 +34248,7 @@ function buscarNFePorChave(){
   // Abre modal de nova NF-e com a chave preenchida
   abrirModalNFe(null);
   setTimeout(()=>{
-    const el=document.getElementById('nfe_chave');
+    const el=document.getElementById('nfm_chave');
     if(el){
       el.value=chave;
       el.dispatchEvent(new Event('input'));
@@ -34219,165 +34257,54 @@ function buscarNFePorChave(){
   document.getElementById('nfeChaveInput').value='';
 }
 
+// Lançar nota sem XML ou editar uma nota ainda sem entrada. Janela própria: a modalNFe é só da importação do XML.
 function abrirModalNFe(id){
-  editNFeId=id||null;
   const n=id?entradasNFe.find(x=>x.id===id):null;
-  document.getElementById('modalNFeTitulo').textContent=id?'✏️ Editar NF-e':'📥 Lançar NF-e Manual';
-  const s=(el,v)=>{const e=document.getElementById(el);if(e)e.value=v||'';};
-  s('nfe_numero',n?.numero_nfe);
-  s('nfe_serie',n?.serie||'1');
-  s('nfe_dt_emissao',n?.dt_emissao||hoje());
-  s('nfe_fornecedor',n?.fornecedor);
-  s('nfe_cnpj_forn',n?.cnpj_fornecedor);
-  s('nfe_valor_total',n?.valor_total);
-  s('nfe_chave',n?.chave_nfe);
-  s('nfe_departamento',n?.departamento);
-  s('nfe_categoria',n?.categoria||'Matéria Prima');
-  s('nfe_vencimento',n?.vencimento||hoje());
-  s('nfe_parcelas','1');
-  s('nfe_obs',n?.observacao);
-
-  // Populate PDV select
-  const pvSel=document.getElementById('nfe_pdv_id');
-  if(pvSel){
-    pvSel.innerHTML='<option value="">— Nenhum —</option>';
-    [...(pedidosVenda||[])].sort((a,b)=>b.numero-a.numero).forEach(p=>{
-      const o=document.createElement('option');
-      o.value=p.id; o.textContent='PDV '+p.numero+(p.cliente_nome?' — '+p.cliente_nome.substring(0,25):'');
-      if(n?.pdv_id===p.id) o.selected=true;
-      pvSel.appendChild(o);
-    });
-  }
-
-  // Populate PC select
-  const pcSel=document.getElementById('nfe_pc_id');
-  if(pcSel){
-    pcSel.innerHTML='<option value="">— Nenhum —</option>';
-    [...(pedidosCompra||[])].sort((a,b)=>b.numero-a.numero).forEach(p=>{
-      const o=document.createElement('option');
-      o.value=p.id; o.textContent='PC Nº '+p.numero+(p.fornecedor_nome?' — '+p.fornecedor_nome.substring(0,20):'');
-      if(n?.pedido_compra_id===p.id) o.selected=true;
-      pcSel.appendChild(o);
-    });
-  }
-
-  // Populate conta corrente
-  const ccSel=document.getElementById('nfe_conta_corrente');
-  if(ccSel){
-    ccSel.innerHTML='<option value="">Selecionar...</option>';
-    (contasCorrente||[]).forEach(cc=>{
-      const o=document.createElement('option');
-      o.value=cc.nome; o.textContent=cc.nome+(cc.banco?' — '+cc.banco:'');
-      if(n?.conta_corrente===cc.nome) o.selected=true;
-      ccSel.appendChild(o);
-    });
-  }
-
-  // Show itens
-  nfeItensLocal=n?.itens||[];
-  renderItensNFeEntrada();
-
-  // Add departamentos from DB
-  const deptSel=document.getElementById('nfe_departamento');
-  if(deptSel&&departamentos?.length){
-    (departamentos||[]).forEach(d=>{
-      if(!['INDUSTRIA','ADMINISTRATIVO','COMERCIAL','MANUTENCAO','EXPEDICAO'].includes(d.nome)){
-        if(![...deptSel.options].some(o=>o.value===d.nome)){
-          const o=document.createElement('option');o.value=d.nome;o.textContent=d.nome;deptSel.appendChild(o);
-        }
-      }
-    });
-    if(n?.departamento) deptSel.value=n.departamento;
-  }
-
-  document.getElementById('nfe_parcelas_preview').style.display='none';
-  abrirModal('modalNFe');
+  if(id&&!n){ showToast('Nota não encontrada. Atualize a tela.','err'); return; }
+  editNFeId=id||null;
+  const $=k=>document.getElementById('nfm_'+k), s=(k,v)=>{ $(k).value=v??''; };
+  document.getElementById('modalNFeManualTitulo').textContent=id?'Editar NF-e':'Lançar NF-e manual';
+  s('numero',n?.numero_nfe); s('serie',n?n.serie:'1'); s('emissao',n?n.dt_emissao:new Date().toLocaleDateString('sv-SE')); s('fornecedor',n?.fornecedor); s('cnpj',n?.cnpj_fornecedor);
+  s('valor',n?.valor_total!=null?Number(n.valor_total).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}):'');
+  s('chave',n?.chave_nfe); s('vencimento',n?.vencimento); s('obs',n?.observacao);
+  // valor já gravado que não está na lista (registro antigo) continua aparecendo, para não se perder ao salvar
+  const lista=(k,ops,atual)=>{ const l=ops.map(([v,t])=>[String(v),t]); if(atual&&!l.some(([v])=>v===String(atual))) l.push([String(atual),String(atual)]);
+    $(k).innerHTML='<option value="">— Nenhum —</option>'+l.map(([v,t])=>`<option value="${_stEsc(v)}">${_stEsc(t)}</option>`).join(''); $(k).value=atual||''; };
+  lista('departamento',[...new Set(['INDUSTRIA','ADMINISTRATIVO','COMERCIAL','MANUTENCAO','EXPEDICAO',...(departamentos||[]).map(d=>d.nome).filter(Boolean)])].map(d=>[d,d]),n?.departamento);
+  lista('categoria',['Matéria Prima','Serviços','Equipamentos','Manutenção','Utilities','Salários','Outros'].map(c=>[c,c]),n?n.categoria:'Matéria Prima');
+  lista('pdv',[...(pedidosVenda||[])].sort((a,b)=>b.numero-a.numero).map(p=>[p.id,'PDV '+p.numero+(p.cliente_nome?' — '+p.cliente_nome.substring(0,25):'')]),n?.pdv_id);
+  lista('pc',[...(pedidosCompra||[])].sort((a,b)=>b.numero-a.numero).map(p=>[p.id,'PC Nº '+p.numero+(p.fornecedor_nome?' — '+p.fornecedor_nome.substring(0,20):'')]),n?.pedido_compra_id);
+  lista('conta',(contasCorrente||[]).map(c=>[c.nome,c.nome+(c.banco?' — '+c.banco:'')]),n?.conta_corrente);
+  const q=n?_nfeItensNorm(n).length:0; $('itens').textContent=q?`Esta nota tem ${q} ${q===1?'item, que continua':'itens, que continuam'} como ${q===1?'está':'estão'}.`:'Nota sem lista de itens: a entrada não movimenta o estoque.';
+  $('erro').textContent='';
+  abrirModal('modalNFeManual');
 }
 
-function renderItensNFeEntrada(){
-  const el=document.getElementById('nfe_itens_lista');
-  if(!el) return;
-  if(!nfeItensLocal.length){
-    el.innerHTML='<div style="color:#9e9e9e;text-align:center;padding:8px">Nenhum item — importados do XML ou adicionados manualmente</div>';
-    return;
-  }
-  el.innerHTML=`<table style="width:100%;border-collapse:collapse">
-    <tr style="background:#e3f2fd"><th style="padding:4px 8px;text-align:left;font-size:11px">Cód</th><th style="padding:4px 8px;text-align:left;font-size:11px">Descrição</th><th style="padding:4px 8px;text-align:right;font-size:11px">Qtd</th><th style="padding:4px 8px;text-align:right;font-size:11px">Valor Unit.</th><th style="padding:4px 8px;text-align:right;font-size:11px">Total</th></tr>
-    ${nfeItensLocal.map(it=>`<tr style="border-bottom:1px solid #e0e0e0">
-      <td style="padding:4px 8px;font-size:11px">${it.codigo||'—'}</td>
-      <td style="padding:4px 8px;font-size:12px">${_stEsc(it.descricao||'—')}</td>
-      <td style="padding:4px 8px;text-align:right;font-size:11px">${it.qtd||1} ${it.unidade||''}</td>
-      <td style="padding:4px 8px;text-align:right;font-size:11px">${fmtMoeda(it.valor_unitario||0)}</td>
-      <td style="padding:4px 8px;text-align:right;font-size:11px;font-weight:600">${fmtMoeda((it.qtd||1)*(it.valor_unitario||0))}</td>
-    </tr>`).join('')}
-  </table>`;
-}
-
-function previewParcelasNFe(){
-  const n=parseInt(document.getElementById('nfe_parcelas')?.value)||1;
-  const venc=document.getElementById('nfe_vencimento')?.value;
-  const valor=parseFloat(document.getElementById('nfe_valor_total')?.value)||0;
-  const prev=document.getElementById('nfe_parcelas_preview');
-  if(!prev) return;
-  if(n<=1){prev.style.display='none';return;}
-  if(!venc||!valor){prev.style.display='none';return;}
-  const parcelas=gerarParcelas(venc,n,valor);
-  prev.style.display='block';
-  prev.innerHTML='<div style="font-weight:700;color:#1565c0;margin-bottom:6px">Parcelas:</div>'+
-    parcelas.map((p,i)=>`<div style="display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px solid #e3f2fd">
-      <span style="color:#546e7a">${i+1}/${n} — ${new Date(p.vencimento+'T12:00').toLocaleDateString('pt-BR')}</span>
-      <span style="font-weight:600;color:#1565c0">${fmtMoeda(p.valor)}</span>
-    </div>`).join('');
-}
-
-// ── Save draft ───────────────────────────────────────────────────────────
-async function salvarNFeRascunho(){
-  await _salvarNFe('Pendente');
-}
-
-// ── Confirm entry ─────────────────────────────────────────────────────────
-async function confirmarEntradaNFe(){
-  await _salvarNFe('Pendente'); // a entrada é feita depois, na lista: lá cada item é ligado ao estoque
-}
-
-async function _salvarNFe(status){
-  const numero=document.getElementById('nfe_numero')?.value.trim();
-  const valorTotal=parseFloat(document.getElementById('nfe_valor_total')?.value)||0;
-  const vencimento=document.getElementById('nfe_vencimento')?.value;
-  if(!numero||!valorTotal){showToast('Preencha Nº NF-e e Valor Total','err');return;}
-
-  const obj={
-    numero_nfe:numero,
-    serie:document.getElementById('nfe_serie')?.value||'1',
-    dt_emissao:document.getElementById('nfe_dt_emissao')?.value||hoje(),
-    fornecedor:document.getElementById('nfe_fornecedor')?.value.trim()||null,
-    cnpj_fornecedor:document.getElementById('nfe_cnpj_forn')?.value.replace(/\D/g,'')||null,
-    valor_total:valorTotal,
-    chave_nfe:document.getElementById('nfe_chave')?.value.trim()||null,
-    departamento:document.getElementById('nfe_departamento')?.value||null,
-    pdv_id:document.getElementById('nfe_pdv_id')?.value||null,
-    pedido_compra_id:document.getElementById('nfe_pc_id')?.value||null,
-    categoria:document.getElementById('nfe_categoria')?.value||null,
-    vencimento:vencimento||null,
-    conta_corrente:document.getElementById('nfe_conta_corrente')?.value||null,
-    observacao:document.getElementById('nfe_obs')?.value.trim()||null,
-    status,
-    itens:nfeItensLocal.length?JSON.stringify(nfeItensLocal):null,
-    criado_por:usuarioLogado?.nome||null
-  };
-
+let _nfmGravando=false;
+async function _salvarNFe(){
+  if(_nfmGravando) return;
+  const $=k=>document.getElementById('nfm_'+k), t=k=>$(k).value.trim(), falha=(m,k)=>{ $('erro').textContent=m; if(k) $(k).focus(); };
+  $('erro').textContent='';
+  const id=editNFeId, numero=t('numero'), valor=Math.round(_lerValor(t('valor'))*100)/100, chave=t('chave').replace(/\D/g,''), cnpj=t('cnpj').replace(/\D/g,'');
+  if(!numero) return falha('Informe o número da nota.','numero');
+  if(!(valor>0)) return falha('Informe o valor total da nota.','valor');
+  if(!id&&!t('vencimento')) return falha('Informe o vencimento.','vencimento');
+  if(chave&&chave.length!==44) return falha('A chave de acesso deve ter 44 dígitos.','chave');
+  if(chave&&entradasNFe.some(x=>x.id!==id&&x.chave_nfe===chave)) return falha('Já existe uma nota com esta chave de acesso.','chave');
+  const obj={numero_nfe:numero,serie:t('serie')||'1',dt_emissao:t('emissao')||null,fornecedor:t('fornecedor')||null,cnpj_fornecedor:cnpj||null,valor_total:valor,chave_nfe:chave||null,
+    departamento:t('departamento')||null,pdv_id:t('pdv')||null,pedido_compra_id:t('pc')||null,categoria:t('categoria')||null,vencimento:t('vencimento')||null,conta_corrente:t('conta')||null,observacao:t('obs')||null};
+  const btn=$('salvar'); _nfmGravando=true; btn.disabled=true; btn.textContent='Salvando…';
   try{
-    let nfeId=editNFeId;
-    if(editNFeId) await api('PATCH','entradas_nfe',obj,`?id=eq.${editNFeId}`);
-    else{
-      const res=await api('POST','entradas_nfe',obj,'?select=id');
-      nfeId=Array.isArray(res)?res[0]?.id:res?.id;
-    }
-
-    showToast('Nota salva como pendente. Use "Entrada" na lista para lançar o estoque.');
-    fecharModal('modalNFe');
-    await loadAll();
-  }catch(e){showToast('Erro ao salvar NF-e','err');console.error(e);}
+    if(chave){ const r=await api('GET','entradas_nfe',null,`?chave_nfe=eq.${chave}&select=id&limit=2`); if((r||[]).some(x=>x.id!==id)) return falha('Já existe uma nota com esta chave de acesso.','chave'); }
+    if(id){ // itens e situação não mudam aqui; nota que já teve entrada não pode ser alterada
+      const r=await api('PATCH','entradas_nfe',obj,`?id=eq.${id}&or=(status.is.null,status.neq."Entrada Realizada")&select=id`);
+      if(!r.length) return falha('Esta nota já teve a entrada realizada ou foi excluída. Nada foi alterado.');
+    } else await api('POST','entradas_nfe',{...obj,status:'Pendente',itens:null,criado_por:usuarioLogado?.nome||null});
+    fecharModal('modalNFeManual');
+    showToast(id?'Nota atualizada.':'Nota salva como pendente. Use "Entrada" na lista para concluir.');
+  }catch(e){ console.error(e); return falha('Não foi possível salvar. Verifique a conexão e confira a lista antes de tentar de novo.'); }
+  finally{ _nfmGravando=false; btn.disabled=false; btn.textContent='Salvar nota'; }
+  await loadAll();
 }
 
 // ── Process: generate CP + stock movement ─────────────────────────────────
@@ -34792,7 +34719,7 @@ async function buscarPorChaveNFe(){
     setTimeout(()=>{
       abrirModalNFe(null);
       setTimeout(()=>{
-        const chaveEl = document.getElementById('nfe_chave')||document.querySelector('[id*="chave"]');
+        const chaveEl = document.getElementById('nfm_chave');
         if(chaveEl) chaveEl.value = chaveLimpa;
       },300);
     },500);
