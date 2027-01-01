@@ -29,11 +29,13 @@ try{
 <style>.modo-cotacao #loginBg,.modo-cotacao .login-bg,.modo-cotacao #homeScreen,.modo-cotacao #appContent,.modo-cotacao .app-content{display:none!important}
 .sessao-salva #loginBg{display:none!important}
 #slAbrindo{display:none;position:fixed;inset:0;z-index:99990;background:var(--ds-canvas,#eceff2);color:var(--ds-ink-2,#4d5a67);flex-direction:column;align-items:center;justify-content:center;gap:16px;font:500 16px/1.4 system-ui,-apple-system,sans-serif}
-#sl-nova-versao{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99980;width:max-content;max-width:calc(100vw - 24px);background:var(--ds-chrome,#121820);color:#fff;padding:10px 10px 10px 16px;border-radius:10px;box-shadow:var(--ds-e3,0 4px 18px rgba(0,0,0,.35));display:flex;gap:10px;align-items:center;font-size:14px}
+#sl-nova-versao{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:95;width:max-content;max-width:calc(100vw - 24px);background:var(--ds-chrome,#121820);color:#fff;padding:10px 10px 10px 16px;border-radius:10px;box-shadow:var(--ds-e3,0 4px 18px rgba(0,0,0,.35));display:flex;gap:10px;align-items:center;font-size:14px}
 #sl-nova-versao button{border:0;border-radius:6px;min-height:40px;cursor:pointer;font:inherit}
 #sl-nova-versao .sl-nv-ok{background:#fff;color:var(--ds-primary,#1b5e8a);font-weight:600;padding:0 14px}
 #sl-nova-versao .sl-nv-x{background:transparent;color:#fff;min-width:40px}
-@media(max-width:768px){#sl-nova-versao{bottom:104px}}
+/* fica abaixo de qualquer janela (z-index 100 ou mais): nunca cobre um botão de confirmar. No celular é uma faixa no topo, e a tela desce para dar lugar a ela. */
+@media(max-width:768px){#sl-nova-versao{top:var(--v8-hdr,60px);bottom:auto;left:0;right:0;transform:none;width:auto;max-width:none;border-radius:0;padding:6px 6px 6px 14px;font-size:13px;line-height:1.3;z-index:55}#sl-nova-versao span{flex:1;min-width:0}#sl-nova-versao button{min-height:44px}
+html body:has(#sl-nova-versao) .panel.active.active{padding-top:72px!important}body.v8-folha-on #sl-nova-versao{display:none}}
 body:has(.modal-bg.open) #sl-nova-versao{display:none}
 .sessao-salva #slAbrindo{display:flex}.modo-cotacao #slAbrindo{display:none!important}
 #slAbrindo i{width:34px;height:34px;border-radius:50%;border:3px solid var(--ds-line,#d9dee4);border-top-color:var(--ds-primary,#1b5e8a);animation:slAbrindoGira .9s linear infinite}
@@ -3014,6 +3016,8 @@ body.msn-on #btnCentralPendencias{bottom:62px!important}
   /* celular: botão flutuante → lista em folha inferior → conversa em tela cheia */
   #msnDock{inset:0;right:0;left:0;bottom:0;display:block;z-index:300}
   .msn-l.min{position:fixed;left:14px;bottom:calc(60px + env(safe-area-inset-bottom) + 12px);width:54px;height:54px;border-radius:50%;border:0;box-shadow:0 6px 18px rgba(0,0,0,.35);background:linear-gradient(#1a6f8f,#0f5671);overflow:visible;pointer-events:auto}
+  .msn-l.min{transition:transform .2s ease,opacity .2s ease}
+  body.v8-folha-on .msn-l.min,body.msn-recolhe .msn-l.min{transform:translateX(-84px);opacity:0;pointer-events:none}
   .msn-l.min .msn-lh{width:54px;height:54px;padding:0;border-radius:50%;justify-content:center;background:transparent;position:relative}
   .msn-l.min .msn-lh span:first-child{font-size:0}.msn-l.min .msn-lh span:first-child::before{content:"💬";font-size:24px}
   .msn-l.min .msn-lh small,.msn-l.min .msn-lh button{display:none}
@@ -4236,7 +4240,7 @@ body.msn-on #btnCentralPendencias{bottom:62px!important}
           <span style="font-size:13px;font-weight:700;color:#4a148c">Itens da Requisição</span>
           <button style="background:#7b1fa2;color:#fff;border:none;border-radius:6px;padding:6px 14px;font-size:12px;font-weight:600;cursor:pointer" onclick="addItemReq()">+ Adicionar Itens na Requisição</button>
         </div>
-        <div style="overflow-x:auto;border:1px solid #e0e0e0;border-radius:8px">
+        <div class="req-itens" style="overflow-x:auto;border:1px solid #e0e0e0;border-radius:8px">
           <table style="width:100%;border-collapse:collapse;font-size:12px;min-width:760px">
             <thead><tr style="background:#f3e5f5">
               <th style="padding:7px 10px;color:#1565c0;font-size:11px;text-align:left;width:190px">Destino *</th>
@@ -5239,7 +5243,7 @@ body.msn-on #btnCentralPendencias{bottom:62px!important}
   </div>
   <div class="modal-actions" style="padding:0 22px 22px">
     <button class="btn" onclick="fecharModal('modalFinalizarOp')">Cancelar</button>
-    <button class="btn primary" onclick="confirmarFinalizarOp()">✅ Concluir Operação</button>
+    <button class="btn primary" id="btnConfirmarFinalizarOp" onclick="confirmarFinalizarOp()">✅ Concluir Operação</button>
   </div>
 </div>
 </div>
@@ -6282,7 +6286,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2026-12-31 · build 587';
+const APP_BUILD='2027-01-01 · build 588';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -10721,7 +10725,7 @@ function abrirMenuEtapaOrdem(event, ordemId, operacao){
     menu.style.width='fit-content';
     menu.style.minWidth='240px';
     menu.style.maxWidth='340px';
-    menu.innerHTML=`<div class="user-menu-item" onclick="document.getElementById('menuEtapaOrdem').remove();pausarEtapaOrdem('${tempoAtivoQualquer.id}')">⏳ Voltar para Aguardando (cancela "${_pEsc(tempoAtivoQualquer.operacao)}")</div>`;
+    menu.innerHTML=`<div class="user-menu-item" onclick="document.getElementById('menuEtapaOrdem').remove();pausarEtapaOrdem('${tempoAtivoQualquer.id}')">⏳ Voltar para Aguardando (${tempoAtivoQualquer.dt_hr_inicial?'guarda o tempo de':'cancela'} "${_pEsc(tempoAtivoQualquer.operacao)}")</div>`;
     _posicionarMenuEtapa(menu, elClicado);
     const fechar=(e)=>{ if(!menu.contains(e.target)){ menu.remove(); document.removeEventListener('click',fechar); } };
     setTimeout(()=>document.addEventListener('click',fechar),0);
@@ -10780,20 +10784,34 @@ function abrirMenuEtapaOrdem(event, ordemId, operacao){
   setTimeout(()=>document.addEventListener('click',fechar),0);
 }
 
-// Pausar = remove o registro em andamento (não tinha início real registrado ainda,
-// já que dt_hr_inicial só é preenchido ao concluir) — volta a peça para Aguardando.
+// Pausar = guarda o tempo trabalhado até aqui e devolve a peça para Aguardando. O registro nunca é apagado quando já tem
+// horário de início: a janela mostra início e fim para conferir. Sem início não há tempo a guardar, e o registro sai.
 async function pausarEtapaOrdem(tempoId){
+  const t=temposOP.find(x=>x.id===tempoId);
+  if(t&&(t.dt_hr_inicial||Number(t.duracao_minutos)>0)){ abrirFinalizarOp(tempoId,true); return; }
   try{
-    await api('DELETE','tempos_op','',`?id=eq.${tempoId}`);
+    await api('DELETE','tempos_op','',`?id=eq.${tempoId}&dt_hr_inicial=is.null`);
     showToast('Etapa pausada — voltou para Aguardando');
     await loadAll();
   }catch(e){showToast('Não foi possível concluir a operação. Tente novamente.','err');}
+}
+// Fim de uma etapa reaberta: o que havia antes de reabrir (guardado neste aparelho) ou, sem ele, calculado pela duração gravada
+function _fimAntesDeReabrir(t){
+  if(!t?.dt_hr_inicial) return '';
+  const ini=parseLocalDate(tsParaInput(t.dt_hr_inicial)), dur=(Number(t.duracao_minutos)||0)-(Number(t.hora_extra_min)||0);
+  try{ const g=localStorage.getItem('sl_reab_'+t.id)||''; if(g&&parseLocalDate(g)>ini) return g; }catch(e){}
+  if(dur<=0) return '';
+  const fim=n=>new Date(ini.getTime()+n*60000), ate=n=>calcularHorasUteis(ini,fim(n)).minutos; let a=1,b=90*1440;
+  if(ate(b)<dur) return '';
+  while(a<b){ const m=(a+b)>>1; if(ate(m)>=dur) b=m; else a=m+1; }
+  return ate(a)===dur?fmtDatetimeLocal(fim(a)):'';
 }
 
 // Reabrir = limpa o dt_hr_final de uma etapa já concluída, voltando-a para "em andamento"
 async function reabrirEtapaOrdem(tempoId){
   if(!await uiConfirm('Reabrir esta etapa? Ela voltará para "em andamento".')) return;
   try{
+    const _t=temposOP.find(x=>x.id===tempoId); try{ if(_t?.dt_hr_final) localStorage.setItem('sl_reab_'+tempoId,tsParaInput(_t.dt_hr_final)); }catch(e){}
     await api('PATCH','tempos_op',{dt_hr_final:null},`?id=eq.${tempoId}`);
     showToast('Etapa reaberta!');
     await loadAll();
@@ -10868,21 +10886,25 @@ async function confirmarIniciarOp(){
   }catch(e){showToast('Não foi possível concluir a operação. Tente novamente.','err');console.error(e);}
 }
 
-let tempoOpAtualId=null;
+let tempoOpAtualId=null, _opFimOrig=null;
 
-function abrirFinalizarOp(tempoId){
+function abrirFinalizarOp(tempoId,pausa){
   tempoOpAtualId=tempoId;
   const t=temposOP.find(x=>x.id===tempoId);
   const o=ordens.find(x=>x.id===t?.ordem_id);
-  document.getElementById('modalFinalizarOpTitulo').textContent='⏹ Finalizar: '+(t?.operacao||'');
+  document.getElementById('modalFinalizarOpTitulo').textContent=(pausa?'⏸ Pausar: ':'⏹ Finalizar: ')+(t?.operacao||'');
+  const _dur=Number(t?.duracao_minutos)||0, _ext=Number(t?.hora_extra_min)||0, _hm=m=>Math.floor(m/60)+'h'+String(m%60).padStart(2,'0');
   document.getElementById('finalizarOpInfo').innerHTML=`
     <b>Ordem Nº ${_pEsc(o?.numero)}</b> — ${_stEsc(o?.descricao||'—')}<br>
-    <span style="color:var(--gray);font-size:12px">Operador: <b>${_pEsc(t?.operador||'—')}</b> · Operação: <b>${_pEsc(t?.operacao||'—')}</b></span>`;
-  // Preenche com horários úteis padrão de hoje
+    <span style="color:var(--gray);font-size:12px">Operador: <b>${_pEsc(t?.operador||'—')}</b> · Operação: <b>${_pEsc(t?.operacao||'—')}</b></span>${_dur?`<br><span style="font-size:12px">Tempo registrado antes de reabrir: <b>${_hm(_dur)}</b>${_ext?` (inclui ${_hm(_ext)} de hora extra, que será mantida)`:''}</span>`:''}${pausa?'<br><span style="font-size:12px">O tempo abaixo fica guardado e a peça volta para Aguardando. Para continuar depois, registre uma nova passagem.</span>':''}`;
+  const _bt=document.getElementById('btnConfirmarFinalizarOp'); if(_bt) _bt.textContent=pausa?'⏸ Guardar tempo e pausar':'✅ Concluir Operação';
+  // Etapa com início gravado (reaberta): mantém o início e o fim que já existiam. Senão, horário padrão de hoje
   const hoje=new Date();
   const dataStr=fmtDatetimeLocal(hoje).split('T')[0];
-  _setDataHoraDigitada('op_fim_inicio', `${dataStr}T07:00`);
-  _setDataHoraDigitada('op_fim_fim', fmtDatetimeLocal(hoje));
+  const iniReg=tsParaInput(t?.dt_hr_inicial), fimReg=_fimAntesDeReabrir(t);
+  _opFimOrig=iniReg&&fimReg&&_dur?{ini:iniReg,fim:fimReg,dur:_dur}:null; _fdsEstado.op={};
+  _setDataHoraDigitada('op_fim_inicio', iniReg||`${dataStr}T07:00`);
+  _setDataHoraDigitada('op_fim_fim', fimReg||fmtDatetimeLocal(hoje));
   document.getElementById('op_tempo_total').textContent='—';
   document.getElementById('op_tempo_detalhe').textContent='';
   const rtF=document.getElementById('op_fim_retrabalho'); if(rtF) rtF.checked=!!t?.retrabalho;
@@ -11194,8 +11216,11 @@ async function confirmarFinalizarOp(){
   if(!iniVal||!fimVal){showToast('Preencha início e fim','err');return;}
   const ini=parseLocalDate(iniVal), fim=parseLocalDate(fimVal);
   if(fim<=ini){showToast('Fim deve ser após o início','err');return;}
-  await _confirmarSabadosMeio('op',ini,fim);
-  const {minutos}=calcularHorasUteis(ini,fim,_fdsExtras('op'));
+  // Mesmo início e fim de antes de reabrir: vale a duração que já estava gravada (com hora extra e fim de semana)
+  const igual=!!_opFimOrig&&_opFimOrig.ini===iniVal&&_opFimOrig.fim===fimVal&&!Object.keys(_fdsExtras('op')).length;
+  if(!igual) await _confirmarSabadosMeio('op',ini,fim);
+  const minutos=igual?_opFimOrig.dur:calcularHorasUteis(ini,fim,_fdsExtras('op')).minutos+(Number(temposOP.find(x=>x.id===tempoOpAtualId)?.hora_extra_min)||0);
+  const pausou=/Pausar/.test(document.getElementById('modalFinalizarOpTitulo').textContent);
   // Salva como ISO string no horário local (sem converter para UTC)
   const toISO=d=>{
     const pad=n=>String(n).padStart(2,'0');
@@ -11208,7 +11233,8 @@ async function confirmarFinalizarOp(){
       duracao_minutos:minutos,
       retrabalho: !!document.getElementById('op_fim_retrabalho')?.checked
     },`?id=eq.${tempoOpAtualId}`);
-    showToast('Operação concluída! Tempo: '+calcularHorasUteis(ini,fim,_fdsExtras('op')).texto); _fxSafe(()=>slFx.check());
+    try{ localStorage.removeItem('sl_reab_'+tempoOpAtualId); }catch(e){}
+    showToast((pausou?'Etapa pausada. Tempo guardado: ':'Operação concluída! Tempo: ')+Math.floor(minutos/60)+'h'+String(minutos%60).padStart(2,'0')); _fxSafe(()=>slFx.check());
     fecharModal('modalFinalizarOp');
     await loadAll();
   }catch(e){showToast('Não foi possível concluir a operação. Tente novamente.','err');console.error(e);}
@@ -16464,6 +16490,8 @@ async function msnIniciar(){
   _msn.ok=true;
   if(!document.getElementById('msnDock')){ const d=document.createElement('div'); d.id='msnDock'; document.body.appendChild(d); }
   document.body.classList.add('msn-on');
+  // Celular: a bolinha sai da frente ao descer a tela e volta ao subir, para não cobrir botões
+  if(!_msn.rol){ _msn.rol=true; let y0=window.scrollY; window.addEventListener('scroll',()=>{ const y=Math.max(0,window.scrollY); if(Math.abs(y-y0)<12) return; document.body.classList.toggle('msn-recolhe',y>y0&&y>60); y0=y; },{passive:true}); }
   document.addEventListener('click',e=>{ if(_msn.emoji&&!e.target.closest('.msn-emo,.msn-emob')){ _msn.emoji=null; msnRender(); } });
   await msnPing(); await msnLerPres(); await msnPollNl();
   _msn.tPing=setInterval(msnPing,40000);
@@ -18328,6 +18356,7 @@ async function confirmarEstMov(){
     subtipoMov = 'producao';
   }
 
+  if(estMovTipo==='saida'&&!await _confirmaSaldo([{item_id:estMovItemId,qtd,barracao:barracao||null,unidade:und,descricao:item?.tipo_peca||item?.descricao}],'Registrar a saída mesmo assim?')) return;
   const _saldoAntes=_fxSafeVal(()=>_saldoEstoque(estMovItemId));
   try{
     await api('POST','estoque_movimentacoes',{
@@ -18364,12 +18393,12 @@ function _saldoAtualEstoqueItem(item){
 
 // Saldo separado por barracão. O saldo inicial e movimentações antigas (sem
 // barracão gravado) são atribuídos ao barracão atual do item (melhor palpite).
-function saldoBarracoes(item){
+function saldoBarracoes(item,movs){
   const r={b1:0,b2:0};
   if(!item) return r;
   const loc = item.localizacao==='Barracão 2' ? 'b2' : 'b1';
   r[loc] += Number(item.qtd_inicial)||0;
-  _movsDoItem(item.id).forEach(m=>{
+  (movs||_movsDoItem(item.id)).forEach(m=>{
     const delta = (m.tipo==='entrada'?1:-1)*(Number(m.quantidade)||0);
     const bar = m.barracao==='Barracão 2' ? 'b2' : (m.barracao==='Barracão 1' ? 'b1' : loc);
     r[bar]+=delta;
@@ -23202,15 +23231,46 @@ function renderReqItens(){
   tbody.innerHTML=reqItensLocal.map((it,i)=>{
     const saldoColor=it.saldo_atual<=0?'color:#c62828;font-weight:700':'color:#2e7d32';
     return `<tr style="border-bottom:1px solid #f0f4f0">
-      <td style="padding:4px 6px">${_reqSelectDestinoHtml(i,it.destino)}</td>
-      <td style="padding:7px 10px;font-weight:600;font-size:12px">${_stEsc(it.descricao)}<div style="margin-top:4px"><span style="display:inline-block;padding:2px 7px;border-radius:10px;background:${it.barracao==='Barracão 2'?'#f3e5f5':'#e3f2fd'};color:${it.barracao==='Barracão 2'?'#7b1fa2':'#1565c0'};font-size:10px;font-weight:700">${_stEsc(it.barracao||'Barracão não definido')}</span></div></td>
-      <td style="padding:7px 10px;font-size:12px;color:var(--green)">${_pEsc(it.material||'—')}</td>
-      <td style="padding:7px 10px;font-size:12px;${saldoColor}">${_pEsc((it.saldo_atual||0).toLocaleString('pt-BR',{maximumFractionDigits:3}))} ${_pEsc(it.unidade)}</td>
-      <td style="padding:4px 6px">${(()=>{const isInt=['UN','PC','PÇ','PCS','UNID','CX','CJ','CONJ','PAR','ROLO','FOLHA','PECA','PEÇA'].includes((it.unidade||'').toUpperCase());return `<input type="number" value="${_pEsc(it.qtd||1)}" min="${isInt?1:0.001}" step="${isInt?1:0.001}" onchange="reqItensLocal[${i}].qtd=${isInt?'parseInt':'parseFloat'}(this.value)||0;this.value=reqItensLocal[${i}].qtd" style="padding:5px 8px;border:1px solid #ce93d8;border-radius:6px;font-size:13px;width:75px;font-weight:600">`;})()}</td>
-      <td style="padding:7px 10px;font-size:12px">${_pEsc(it.unidade)}</td>
-      <td><button onclick="reqItensLocal.splice(${i},1);renderReqItens()" style="background:#ffebee;border:1px solid #ffcdd2;color:#c62828;border-radius:6px;padding:2px 6px;cursor:pointer">✕</button></td>
+      <td class="ri-dest" style="padding:4px 6px">${_reqSelectDestinoHtml(i,it.destino)}</td>
+      <td class="ri-item" style="padding:7px 10px;font-weight:600;font-size:12px">${_stEsc(it.descricao)}<div style="margin-top:4px"><span style="display:inline-block;padding:2px 7px;border-radius:10px;background:${it.barracao==='Barracão 2'?'#f3e5f5':'#e3f2fd'};color:${it.barracao==='Barracão 2'?'#7b1fa2':'#1565c0'};font-size:10px;font-weight:700">${_stEsc(it.barracao||'Barracão não definido')}</span></div></td>
+      <td class="ri-mat" style="padding:7px 10px;font-size:12px;color:var(--green)">${_pEsc(it.material||'—')}</td>
+      <td class="ri-saldo" style="padding:7px 10px;font-size:12px;${saldoColor}">${_pEsc((it.saldo_atual||0).toLocaleString('pt-BR',{maximumFractionDigits:3}))} ${_pEsc(it.unidade)}</td>
+      <td class="ri-qtd" style="padding:4px 6px">${(()=>{const isInt=['UN','PC','PÇ','PCS','UNID','CX','CJ','CONJ','PAR','ROLO','FOLHA','PECA','PEÇA'].includes((it.unidade||'').toUpperCase());return `<div class="ri-passo"><button type="button" aria-label="Diminuir quantidade" onclick="_reqPasso(${i},-1)">−</button><input id="reqQtd${i}" type="number" inputmode="${isInt?'numeric':'decimal'}" aria-label="Quantidade" value="${_pEsc(it.qtd||1)}" min="${isInt?1:0.001}" step="${isInt?1:0.001}" onchange="reqItensLocal[${i}].qtd=${isInt?'parseInt':'parseFloat'}(this.value)||0;this.value=reqItensLocal[${i}].qtd;_reqAvisoSaldo()" style="padding:5px 8px;border:1px solid #ce93d8;border-radius:6px;font-size:13px;width:75px;font-weight:600"><button type="button" aria-label="Aumentar quantidade" onclick="_reqPasso(${i},1)">+</button></div><div class="ri-falta" id="reqFalta${i}"></div>`;})()}</td>
+      <td class="ri-und" style="padding:7px 10px;font-size:12px">${_pEsc(it.unidade)}</td>
+      <td class="ri-x"><button aria-label="Remover item" onclick="reqItensLocal.splice(${i},1);renderReqItens()" style="background:#ffebee;border:1px solid #ffcdd2;color:#c62828;border-radius:6px;padding:2px 6px;cursor:pointer">✕</button></td>
     </tr>`;
   }).join('');
+  _reqAvisoSaldo();
+}
+function _reqPasso(i,d){
+  const it=reqItensLocal[i], el=document.getElementById('reqQtd'+i); if(!it||!el) return;
+  const min=Number(el.min)||1; it.qtd=Math.max(min,_q3((Number(el.value)||0)+d)); el.value=it.qtd; _reqAvisoSaldo();
+}
+// ── Saldo insuficiente: soma o mesmo item (por barracão) e compara com o saldo atual ──
+// movs: movimentações lidas do servidor na hora; sem elas, usa as que já estão carregadas.
+function _reqFaltas(itens,movs){
+  const g=new Map();
+  (Array.isArray(itens)?itens:[]).forEach((x,i)=>{ const k=x.item_id+'|'+(x.barracao||''), a=g.get(k)||{x,idx:[],pedir:0}; a.pedir=_q3(a.pedir+(Number(x.qtd)||0)); a.idx.push(i); g.set(k,a); });
+  const out=[];
+  g.forEach(a=>{
+    const item=estoqueItens.find(e=>e.id===a.x.item_id); if(!item) return;
+    const s=saldoBarracoes(item,movs&&movs.filter(m=>m.item_id===item.id)), b=a.x.barracao;
+    const saldo=b==='Barracão 2'?s.b2:b==='Barracão 1'?s.b1:_q3(s.b1+s.b2);
+    if(a.pedir>saldo) out.push({idx:a.idx,descricao:a.x.descricao||item.descricao||'—',unidade:a.x.unidade||item.unidade||'',barracao:b||'',saldo,pedir:a.pedir,fica:_q3(saldo-a.pedir)});
+  });
+  return out;
+}
+const _fmtQ=v=>(Number(v)||0).toLocaleString('pt-BR',{maximumFractionDigits:3});
+function _reqAvisoSaldo(){
+  const f=_reqFaltas(reqItensLocal);
+  reqItensLocal.forEach((_,i)=>{ const el=document.getElementById('reqFalta'+i), x=f.find(y=>y.idx.includes(i)); if(el) el.textContent=x?`Saldo ficaria em ${_fmtQ(x.fica)}`:''; });
+}
+// Pergunta antes de deixar o estoque negativo. Lê as movimentações no servidor: outra pessoa pode ter retirado agora.
+async function _confirmaSaldo(itens,acao){
+  let movs=null; const ids=[...new Set((itens||[]).map(x=>x.item_id).filter(Boolean))]; if(!ids.length) return true;
+  try{ movs=await apiAll('estoque_movimentacoes',`?select=id,item_id,tipo,quantidade,barracao&item_id=in.(${ids.join(',')})&order=id`); }catch(e){ console.warn('saldo no servidor:',e); }
+  const f=_reqFaltas(itens,movs); if(!f.length) return true;
+  return !!await uiConfirm(`O estoque ficará negativo:\n\n${f.map(x=>`• ${x.descricao}${x.barracao?' ('+x.barracao+')':''}: tem ${_fmtQ(x.saldo)} ${x.unidade}, sairão ${_fmtQ(x.pedir)}, ficará em ${_fmtQ(x.fica)}`).join('\n')}\n\n${acao}`,{tipo:'aviso'});
 }
 
 function salvarRequisicao(){ return _umaVez('req:salvar',_salvarRequisicao); }
@@ -23223,10 +23283,8 @@ async function _salvarRequisicao(){
       showToast(`Escolha o barracão de retirada: ${it.descricao}`,'err');return;
     }
     if(it.qtd<=0){showToast(`Quantidade inválida: ${it.descricao}`,'err');return;}
-    if(it.qtd>it.saldo_atual&&it.saldo_atual>=0){
-      if(!await uiConfirm(`⚠️ ${it.descricao}: saldo atual ${it.saldo_atual} ${it.unidade}, você quer retirar ${it.qtd}. Continuar mesmo assim?`)) return;
-    }
   }
+  if(!await _confirmaSaldo(reqItensLocal,'Salvar a requisição mesmo assim?')) return;
   // Agrupa os itens por destino: cada destino vira uma requisição (mantém relatórios por PDV/departamento corretos)
   const grupos=new Map();
   reqItensLocal.forEach(it=>{ if(!grupos.has(it.destino)) grupos.set(it.destino,[]); grupos.get(it.destino).push(it); });
@@ -23377,6 +23435,7 @@ async function aprovarRequisicao(id){
 
   document.getElementById('aprovarReqId').value=id;
   document.getElementById('motivoRecusa').value=''; // motivo digitado para outra requisição não passa para esta
+  const _faltas=_reqFaltas(r.itens);
   document.getElementById('aprovarReqInfo').innerHTML=`
     <div style="background:#f3e5f5;border-radius:10px;padding:14px 16px;margin-bottom:12px">
       <div style="font-size:15px;font-weight:700;color:#4a148c;margin-bottom:8px">📋 Requisição Nº ${_pEsc(r.numero)}</div>
@@ -23387,10 +23446,10 @@ async function aprovarRequisicao(id){
       ${r.observacao?`<div style="font-size:12px;color:#546e7a"><b>Motivo:</b> ${_txtLinks(r.observacao)}</div>`:''}
     </div>
     <div style="font-size:13px;font-weight:600;color:#263238;margin-bottom:8px">📦 Materiais a retirar:</div>
-    ${(Array.isArray(r.itens)?r.itens:[]).map(it=>`
-      <div style="display:flex;justify-content:space-between;padding:6px 10px;border-bottom:1px solid #f0f4f0;font-size:13px">
-        <span><b>${_stEsc(it.descricao||'—')}</b> ${it.material?'— '+_stEsc(it.material):''}</span>
-        <span style="font-weight:700;color:#4a148c">${_pEsc(it.qtd)} ${_pEsc(it.unidade||'')}</span>
+    ${(Array.isArray(r.itens)?r.itens:[]).map((it,i)=>`
+      <div style="display:flex;justify-content:space-between;gap:10px;padding:6px 10px;border-bottom:1px solid #f0f4f0;font-size:13px">
+        <span><b>${_stEsc(it.descricao||'—')}</b> ${it.material?'— '+_stEsc(it.material):''}${(x=>x?`<div class="ri-falta">Saldo ${_fmtQ(x.saldo)}${x.barracao?' no '+_pEsc(x.barracao):''}: ficaria em ${_fmtQ(x.fica)}</div>`:'')(_faltas.find(f=>f.idx.includes(i)))}</span>
+        <span style="font-weight:700;color:#4a148c;white-space:nowrap">${_pEsc(it.qtd)} ${_pEsc(it.unidade||'')}</span>
       </div>`).join('')}`;
   abrirModal('modalAprovarReq');
 }
@@ -23409,14 +23468,17 @@ async function _confirmarAprovacao(){
   }
   const chave=l=>(Array.isArray(l)?l:[]).map(i=>[i.item_id,Number(i.qtd),i.barracao||'']).join(';');
   if(chave(a.itens)!==chave(r.itens)){ Object.assign(r,a); aprovarRequisicao(id); showToast('Esta requisição foi alterada por outra pessoa. Confira os materiais e aprove novamente.','err',7000); return; }
-  // 2. Baixa o estoque: todos os itens ou nenhum, sem repetir
+  // 2. Avisa se o saldo não cobre (só quando a baixa ainda não foi feita)
+  let jaBaixou=0; try{ jaBaixou=await _movsGravadas(await _reqMovIds(a)); }catch(e){}
+  if(!jaBaixou&&!await _confirmaSaldo(a.itens,`Aprovar a requisição Nº ${a.numero} mesmo assim?`)) return;
+  // 3. Baixa o estoque: todos os itens ou nenhum, sem repetir
   try{ await _reqBaixarEstoque(a); }
   catch(e){
     console.error(e);
     showToast(e.parcial?'Parte dos itens desta requisição já foi baixada. Confira em Movimentações antes de aprovar.':e.nada?'Não foi possível baixar o estoque. Nada foi gravado e a requisição continua aguardando. Tente novamente.':'A conexão caiu durante a baixa. Quando a internet voltar, toque em Aprovar novamente: o material não será baixado em dobro.','err',9000);
     return;
   }
-  // 3. Marca como atendida
+  // 4. Marca como atendida
   let ok=null; try{ ok=(await api('PATCH','requisicoes_material',{status:'Atendida',aprovado_por:usuarioLogado?.nome,aprovado_em:new Date().toISOString()},`?id=eq.${id}&status=neq.Cancelada`)).length>0; }catch(e){ console.error(e); }
   if(ok===null){ showToast('O estoque foi baixado, mas falta registrar a aprovação. Toque em Aprovar novamente: o material não será baixado em dobro.','err',9000); return; }
   fecharModal('modalAprovarReq');
@@ -40812,6 +40874,31 @@ html body .mos-prazo[style],html body #tab41 [style*="color:#f9a825"],html body 
 /* endereço de internet abreviado; palavra comprida sem espaço quebra dentro da própria coluna */
 html body .lnk-curto{color:var(--ds-primary);text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
 html body .panel td,html body .panel td>div{overflow-wrap:break-word}
+
+/* requisição: aviso de saldo e botões de quantidade (no celular cada item vira um cartão, sem arrastar para o lado) */
+.ri-falta{color:var(--ds-bad,#c62828);font-size:12px;font-weight:600;margin-top:3px}.ri-falta:empty{display:none}
+.ri-passo button{display:none}
+@media(max-width:768px){
+html body #modalReq .req-itens{border:0!important;overflow:visible!important}
+html body #modalReq .req-itens table{min-width:0!important;display:block}
+html body #modalReq .req-itens thead{display:none}
+html body #modalReq .req-itens tbody{display:block}
+html body #modalReq .req-itens tr{display:grid;height:auto!important;grid-template-columns:minmax(0,1fr) auto 44px;gap:8px 10px;align-items:center;padding:12px;margin-bottom:10px;border:1px solid var(--ds-line)!important;border-radius:10px;background:var(--ds-surface,#fff)}
+html body #modalReq .req-itens td{display:block;padding:0!important;border:0!important;min-width:0;width:auto!important;height:auto!important;max-height:none!important;overflow:visible!important;background:none!important;white-space:normal!important}
+html body #modalReq .req-itens td[colspan]{grid-column:1/-1;padding:8px 0!important}
+html body #modalReq .req-itens .ri-item{order:1;grid-column:1/3;font-size:15px!important;overflow-wrap:anywhere}
+html body #modalReq .req-itens .ri-x{order:2;align-self:start}
+html body #modalReq .req-itens .ri-x button{width:44px;height:44px;font-size:16px}
+html body #modalReq .req-itens .ri-saldo{order:3;font-size:14px!important}html body #modalReq .req-itens .ri-saldo::before{content:"Saldo: ";color:var(--ds-ink-2);font-weight:400}
+html body #modalReq .req-itens .ri-qtd{order:4;grid-column:2/4}
+html body #modalReq .req-itens .ri-mat{order:5;grid-column:1/-1;font-size:13px!important}html body #modalReq .req-itens .ri-mat::before{content:"Material: ";color:var(--ds-ink-2)}
+html body #modalReq .req-itens .ri-dest{order:6;grid-column:1/-1}html body #modalReq .req-itens .ri-dest::before{content:"Destino";display:block;font-size:12px;color:var(--ds-ink-2);margin-bottom:4px}
+html body #modalReq .req-itens .ri-dest select{min-height:44px;font-size:16px!important}
+html body #modalReq .req-itens .ri-und{display:none}
+.ri-passo{display:flex;align-items:center;gap:6px}
+.ri-passo button{display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--ds-line);border-radius:8px;background:var(--ds-surface,#fff);color:var(--ds-ink);font-size:22px;line-height:1}
+html body #modalReq .ri-passo input{width:76px!important;height:44px;text-align:center;font-size:17px!important}
+}
 
 </style>
 <script id="v8-acabamento-js">
