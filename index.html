@@ -11518,11 +11518,17 @@ function _ordemSomaPecas(ordem, antes){
   const l=[...montagensRecebidas,...itensDesenhoRecebido].filter(x=>x.ordem_id===ordem.id);
   return l.length>1 && Math.abs(l.reduce((t,x)=>t+Number((antes&&antes[x.id])??x.quantidade??1),0)-Number(ordem.quantidade||1))<1e-6;
 }
+// Lê no banco a ordem e todos os pontos da estrutura ligados a ela
+async function _pontosDaOrdem(ordemId){
+  const [o,m,i]=await Promise.all([api('GET','ordens_producao',null,'?select=id,quantidade&id=eq.'+ordemId),api('GET','montagens_recebidas',null,'?select=id,quantidade&ordem_id=eq.'+ordemId),api('GET','itens_desenho_recebido',null,'?select=id,quantidade&ordem_id=eq.'+ordemId)]);
+  const l=[...m,...i]; return {atual:Number(o?.[0]?.quantidade)||1,n:l.length,soma:l.reduce((t,x)=>t+(Number(x.quantidade)||1),0)};
+}
 async function sincronizarQuantidadeOPVinculada(no, novaQuantidade, quantidadeAnterior){
   if(!no?.ordem_id || Number(quantidadeAnterior||1)===Number(novaQuantidade||1)) return false;
   const ordem = ordens.find(o=>o.id===no.ordem_id);
   if(!ordem) return false;
-  const nova = _ordemSomaPecas(ordem,{[no.id]:Number(quantidadeAnterior||1)}) ? Number(ordem.quantidade)+(Number(novaQuantidade)||1)-Number(quantidadeAnterior||1) : Number(novaQuantidade)||1;
+  const pt = await _pontosDaOrdem(ordem.id), q1 = Number(novaQuantidade)||1;
+  const nova = pt.n>1 && Math.abs(pt.soma-q1+Number(quantidadeAnterior||1)-pt.atual)<1e-6 ? pt.soma : q1;
   // Sincronização instantânea nos dois sentidos: a quantidade da peça e a da OP
   // andam sempre juntas. Só avisamos (sem bloquear) quando a OP já tem tempo de
   // máquina apontado, para o usuário rever o que já foi produzido.
@@ -11539,18 +11545,27 @@ async function sincronizarQuantidadeOPVinculada(no, novaQuantidade, quantidadeAn
 // Antes desta rotina, ela preservava o vínculo com a OP, mas esquecia de levar
 // a nova quantidade junto. Este lote aplica a mesma proteção da edição rápida:
 // só atualiza ordens ainda sem produção iniciada.
-async function sincronizarQuantidadesOPDaEstrutura(alteracoes){
+async function sincronizarQuantidadesOPDaEstrutura(alteracoes, antes, depois){
+  const somadas=new Map();
+  // ordem que era a soma dos seus pontos continua sendo, inclusive quando um ponto sai da estrutura
+  for(const id of new Set((antes||[]).map(n=>n.ordem_id).filter(Boolean))){
+    const de=l=>l.filter(n=>n.ordem_id===id), so=l=>l.reduce((t,n)=>t+(Number(n.quantidade)||1),0), a=de(antes); if(a.length<2) continue;
+    const [o]=await api('GET','ordens_producao',null,'?select=id,quantidade&id=eq.'+id); if(!o||Math.abs(so(a)-(Number(o.quantidade)||1))>1e-6) continue;
+    const s=so(de(depois)); if(s>0) somadas.set(id,s);
+  }
+  alteracoes=(alteracoes||[]).filter(a=>!somadas.has(a.ordem_id));
+  somadas.forEach((s,id)=>{ if(Number(ordens.find(x=>x.id===id)?.quantidade||1)!==s) alteracoes.push({ordem_id:id,novaQuantidade:s,soma:true}); });
   const porOrdem = new Map();
   (alteracoes||[]).forEach(a=>{
-    if(a?.ordem_id && Number(a.quantidadeAnterior||1)!==Number(a.novaQuantidade||1)){
-      const ja=porOrdem.get(a.ordem_id); porOrdem.set(a.ordem_id, {...a, dif:(ja?ja.dif:0)+(Number(a.novaQuantidade)||1)-Number(a.quantidadeAnterior||1)});
+    if(a?.ordem_id && (a.soma || Number(a.quantidadeAnterior||1)!==Number(a.novaQuantidade||1))){
+      porOrdem.set(a.ordem_id, a);
     }
   });
   let atualizadas=0, preservadas=0;
   for(const alteracao of porOrdem.values()){
     const ordem = ordens.find(o=>o.id===alteracao.ordem_id);
     if(!ordem) continue;
-    const nova = _ordemSomaPecas(ordem) ? Number(ordem.quantidade)+alteracao.dif : Number(alteracao.novaQuantidade)||1;
+    const nova = Number(alteracao.novaQuantidade)||1;
     const possuiApontamentos = temposOP.some(t=>t.ordem_id===ordem.id && t.operacao && t.operacao!=='REPROCESSAR');
     await api('PATCH','ordens_producao',{quantidade:nova},`?id=eq.${ordem.id}`);
     ordem.quantidade=nova;
@@ -12010,7 +12025,7 @@ function abrirModalDesenhoRecebido(desenhoId){
     document.getElementById('des_nome_equip').value = d?.nome_equipamento||'';
     document.getElementById('des_numero_geral').value = d?.numero_geral||'';
     document.getElementById('des_obs').value = d?.observacao||'';
-    _nosTemp = _coletarArvoreDoEquipamento(desenhoId);
+    _nosTemp = _coletarArvoreDoEquipamento(desenhoId); _idsAoAbrirEstr = new Set(_nosTemp.map(n=>String(n.id)));
     _codigosBaselineEstrutura = _contarCodigosNos(_nosTemp);
   } else {
     _codigosBaselineEstrutura = {};
@@ -12032,6 +12047,7 @@ function abrirModalDesenhoRecebido(desenhoId){
 // EM PARALELO desta função — cada uma recria a árvore inteira de forma independente,
 // sem saber da outra, duplicando tudo (essa foi uma causa real de duplicação).
 let _salvandoDesenhoRecebido = false;
+let _idsAoAbrirEstr = new Set(), _altQtdPend = {}; // peças conhecidas pela janela aberta; quantidades de ordem ainda não atualizadas por queda no salvamento
 // Força a sincronização do PDV agora — pra equipamentos cujo PDV já foi
 // trocado ANTES de eu ter feito isso acontecer automaticamente ao salvar.
 // Não depende de "mudou nesse salvamento": pega o pdv_id atual do
@@ -12084,7 +12100,7 @@ async function salvarDesenhoRecebido(){
 
   const editId = document.getElementById('modalDesenhoRecebido').dataset.editId;
   let assumiuLock = false;
-  let alteracoesQuantidadeOP = [];
+  let alteracoesQuantidadeOP = [], arvoreAntes = [], todosAntes = [];
   const cabecalho = {
     pdv_id: pdvId,
     data_recebimento: data,
@@ -12095,7 +12111,7 @@ async function salvarDesenhoRecebido(){
   };
 
   try{
-    let desenhoId = editId; const idsAntigos = new Set(), mesmoId = n => idsAntigos.has(String(n.id)) ? {id:n.id} : {};
+    let desenhoId = editId; const idsAntigos = new Set(), mesmoId = n => idsAntigos.has(String(n.id)) || (editId && !String(n.id).startsWith('tmp_')) ? {id:n.id} : {};
     if(editId){
       // Lock de edição concorrente: tenta MARCAR o lock numa ÚNICA instrução
       // condicional (PATCH com WHERE incluindo a condição do lock) — não um
@@ -12173,11 +12189,14 @@ async function salvarDesenhoRecebido(){
       itensDesenhoRecebido = itensFrescos;
       // Vínculos já feitos (ordem_id, item_compra_id) são preservados porque vieram
       // junto nos nós carregados em _coletarArvoreDoEquipamento.
-      const arvoreAntiga = _coletarArvoreDoEquipamento(editId);
+      const arvoreAntiga = _coletarArvoreDoEquipamento(editId); arvoreAntes = arvoreAntiga;
+      const entraram = arvoreAntiga.filter(n=>!_idsAoAbrirEstr.has(String(n.id)));
+      if(entraram.length && !await uiConfirm('Enquanto esta janela estava aberta, '+(entraram.length===1?'entrou 1 item':'entraram '+entraram.length+' itens')+' nesta estrutura que não '+(entraram.length===1?'aparece':'aparecem')+' aqui. Salvar agora remove '+(entraram.length===1?'esse item':'esses itens')+'.\n\nPara manter, cancele, feche e abra a estrutura de novo.',{okTxt:'Salvar mesmo assim',cancelTxt:'Cancelar'})) return;
       // _nosTemp mantém os ids originais enquanto esta janela está sendo editada.
       // Comparamos a árvore salva com o estado atual ANTES de apagar e recriar os
       // nós, assim sabemos exatamente qual O.P. precisa receber a nova quantidade.
       const antigosPorId = new Map(arvoreAntiga.map(no=>[String(no.id),no]));
+      todosAntes = [...montagensRecebidas,...itensDesenhoRecebido];
       arvoreAntiga.forEach(no=>idsAntigos.add(String(no.id)));
       alteracoesQuantidadeOP = _nosTemp.map(no=>{
         const antigo = antigosPorId.get(String(no.id));
@@ -12190,6 +12209,8 @@ async function salvarDesenhoRecebido(){
           novoMaterial: no.material
         } : null;
       }).filter(Boolean);
+      for(const v of _altQtdPend[editId]||[]){ const a=alteracoesQuantidadeOP.find(x=>x.ordem_id===v.ordem_id); if(a) a.quantidadeAnterior=v.quantidadeAnterior; else { const no=_nosTemp.find(n=>n.ordem_id===v.ordem_id); if(no) alteracoesQuantidadeOP.push({...v,novaQuantidade:no.quantidade}); } }
+      _altQtdPend[editId]=alteracoesQuantidadeOP.filter(a=>Number(a.quantidadeAnterior||1)!==Number(a.novaQuantidade||1));
       try{ await _lixSnapshot(editId,'salvar'); }catch(e){ console.warn('cópia de segurança do salvamento falhou',e); }
       const gruposAntiga = _agruparPorProfundidade(arvoreAntiga);
       for(const p of Object.keys(gruposAntiga).map(Number).sort((a,b)=>b-a)){
@@ -12273,7 +12294,7 @@ async function salvarDesenhoRecebido(){
             quantidade: Number(n.quantidade)||1,
             ordem_id: n.ordem_id||null
           });
-          mapaIds[n.id] = res?.[0]?.id;
+          mapaIds[n.id] = res?.[0]?.id; _idsAoAbrirEstr.add(String(mapaIds[n.id]));
         } else {
           const res = await api('POST','itens_desenho_recebido',{
             ...mesmoId(n),
@@ -12297,14 +12318,14 @@ async function salvarDesenhoRecebido(){
             compra_nfe_id: n.compra_nfe_id||null,
             compra_nfs: Array.isArray(n.compra_nfs)?n.compra_nfs:[]
           });
-          mapaIds[n.id] = res?.[0]?.id;
+          mapaIds[n.id] = res?.[0]?.id; _idsAoAbrirEstr.add(String(mapaIds[n.id]));
         }
       }));
       if(proximaLeva.length) progresso = true;
       restantes = restantes.filter(n=>mapaIds[n.id]===undefined);
     }
 
-    await sincronizarQuantidadesOPDaEstrutura(alteracoesQuantidadeOP);
+    { const saiu=new Set(arvoreAntes.map(n=>String(n.id))); await sincronizarQuantidadesOPDaEstrutura(alteracoesQuantidadeOP, todosAntes, [...todosAntes.filter(n=>!saiu.has(String(n.id))),..._nosTemp]); } delete _altQtdPend[editId];
     { let _nd=0; for(const a of alteracoesQuantidadeOP){ try{ if(await sincronizarDesenhoOPVinculada(a.ordem_id,a.novoDesenho,{nome:a.novoNome,material:a.novoMaterial})) _nd++; }catch(e){ console.warn('[desenho OP]',e); } } if(_nd) showToast(`Dados atualizados também em ${_nd} O.P.`); }
 
     // A árvore foi apagada e recriada com ids novos: mantém o usuário no mesmo nível
@@ -12623,7 +12644,8 @@ function _detCalc(){
     if(!com&&temMP) continue; // o material dela já está detalhado nos filhos
     const lido=com?(tp==='materia_prima'?_detLer(nome,n.desenho_peca||n.material||'',n.material||''):null):_detLer(mont?'':nome,n.material||'',n.material||'');
     if(mont&&!lido) continue;
-    const rec=com?Number(n.qtd_comprada)||0:0; let feito=com?(rec>=(Number(n.quantidade)||1)||(!rec&&!!n.compra_nf_numero)):(pronto(n)||Number(n.qtd_comprada)>0), mult=1; for(let p=por[n.parent_id],k=0;p&&k<30;p=por[p.parent_id],k++){ if(pronto(p)) feito=true; mult*=Number(p.quantidade)||1; }
+    const rec=com?Number(n.qtd_comprada)||0:0; let feito=com?!rec&&!!n.compra_nf_numero:(pronto(n)||Number(n.qtd_comprada)>0), mult=1; for(let p=por[n.parent_id],k=0;p&&k<30;p=por[p.parent_id],k++){ if(pronto(p)) feito=true; mult*=Number(p.quantidade)||1; }
+    if(rec&&rec>=(Number(n.quantidade)||1)*(_det.mult?mult:1)) feito=true;
     if(feito){ r.prontos++; continue; }
     const lig=com?n.item_compra_id:n.material_compra_id; if(naCompra(lig)||(tp==='materia_prima'&&naCompra(por[n.parent_id]?.material_compra_id))){ r.naLista++; continue; }
     const q=Math.max(0,(Number(n.quantidade)||1)*(_det.mult?mult:1)-rec), pai=por[n.parent_id];
@@ -14169,8 +14191,6 @@ let _salvandoOrdem = false;
 async function sincronizarQuantidadeEstruturaVinculada(ordemId, novaQuantidade){
   const nova = Number(novaQuantidade)||1;
   let mudou=false;
-  const oSoma=ordens.find(o=>o.id===ordemId);
-  if(oSoma && _ordemSomaPecas(oSoma)){ uiAlert('Esta ordem atende a mesma peça em mais de um ponto da estrutura. Ajuste na Estrutura de Equipamentos a quantidade do ponto que mudou.'); return false; }
   const item = (itensDesenhoRecebido||[]).find(i=>i.ordem_id===ordemId);
   if(item && Number(item.quantidade||1)!==nova){
     await api('PATCH','itens_desenho_recebido',{quantidade:nova},`?id=eq.${item.id}`).catch(()=>{});
@@ -14381,6 +14401,7 @@ async function salvarOrdem(){
       return;
     }
   }
+  if(editOrdemId){ const oa=ordens.find(o=>o.id===editOrdemId); if(oa && Number(oa.quantidade||1)!==obj.quantidade && _ordemSomaPecas(oa)){ uiAlert('Esta ordem atende a mesma peça em mais de um ponto da estrutura. Para mudar a quantidade, ajuste na Estrutura de Equipamentos o ponto que mudou: a ordem acompanha.'); return; } }
   await _prosseguirSalvarOrdem(obj, contexto);
 }
 
@@ -41419,11 +41440,11 @@ function junta(fr,lacunaSuspeita){
     if(m)m.p.push(f); else linhas.push({y:f.y,h:f.altura,p:[f]}); }
   const seg=[];
   for(const l of linhas){ l.p.sort((a,b)=>a.x-b.x); let s=null;
-    for(const f of l.p){ if(!f.str.trim()){ if(s)s.esp=true; continue; } const ini=f.str.length-f.str.trimStart().length, tot=f.str.length, x0=f.x+f.largura*ini/tot, x1=f.x+f.largura*f.str.trimEnd().length/tot, t=f.str.trim();
+    for(const f of l.p){ if(!f.str.trim()){ if(s){s.esp=true; if(f.largura>.42*l.h&&f.x-s.fim<.2*l.h)s.vao=true; } continue; } const ini=f.str.length-f.str.trimStart().length, tot=f.str.length, x0=f.x+f.largura*ini/tot, x1=f.x+f.largura*f.str.trimEnd().length/tot, t=f.str.trim();
       const g=s?x0-s.x1:0; 
       const dois=s&&s.ult>1&&t.length>1; // dois textos inteiros vizinhos: vao menor ja separa (colunas encostadas)
-      if(s&&g<(dois?.35:.75)*l.h&&g>-.6*l.h){ let sep=g>.14*l.h?' ':''; const esp=s.esp||/^\s/.test(f.str); if(esp&&g>.02*l.h)sep=' '; if(lacunaSuspeita&&!esp&&g>.42*l.h){sep='\uFFFD';} s.t+=sep+t; s.x1=Math.max(s.x1,x1); s.n++;s.ult=t.length;s.esp=/\s$/.test(f.str); }
-      else { s={t,x0,x1,y:l.y,h:l.h,n:1,ult:t.length,esp:/\s$/.test(f.str)}; seg.push(s); } } }
+      if(s&&g<(dois?.35:.75)*l.h&&g>-.6*l.h){ let sep=g>.14*l.h?' ':''; const esp=s.esp||/^\s/.test(f.str); if(esp&&g>.02*l.h)sep=' '; if(lacunaSuspeita&&(s.vao||f.x-s.fim>.42*l.h)){sep='\uFFFD';} s.t+=sep+t; s.x1=Math.max(s.x1,x1); s.n++;s.ult=t.length;s.esp=/\s$/.test(f.str);s.fim=f.x+f.largura;s.vao=false; }
+      else { s={t,x0,x1,y:l.y,h:l.h,n:1,ult:t.length,esp:/\s$/.test(f.str),fim:f.x+f.largura}; seg.push(s); } } }
   seg.forEach(s=>{s.t=s.t.replace(/\s+/g,' ');s.N=norm(s.t);s.cx=(s.x0+s.x1)/2;});
   return seg;
 }
@@ -41590,13 +41611,13 @@ function separaLetras(caminhos,ang,H0){
   // altura da letra: a altura mais comum entre riscos com muitas pontas
   const hs=S.filter(s=>s.ps.length>=6&&s.y1-s.y0<.03*A&&s.y1-s.y0>.002*A&&s.y0<P.y0+.45*A).map(s=>s.y1-s.y0).sort((a,b)=>a-b); if(hs.length<5)return {linhas:[],alturas:[]};
   const votos=[]; for(const h of hs){ if(votos.some(v=>Math.abs(v.h-h)<.07*h))continue; votos.push({h,v:hs.filter(k=>Math.abs(k-h)<.05*h).length}); } votos.sort((a,b)=>b.v-a.v);
-  const alturas=[]; for(const{h,v}of votos.slice(0,4))if(v>=3)for(const k of [h,1.5*h])if(!alturas.some(a=>Math.abs(a-k)<.07*k))alturas.push(k);
+  const alturas=[]; for(const{h,v}of votos.slice(0,4))if(v>=3)for(const k of [h,1.5*h])if(k>.55*votos[0].h&&k<2.2*votos[0].h&&!alturas.some(a=>Math.abs(a-k)<.07*k))alturas.push(k);
   if(!H0)return {linhas:[],alturas};
   const reto=s=>{const w=s.x1-s.x0,h=s.y1-s.y0;return (w<.05*H0||h<.05*H0);};
   const Hz=S.filter(s=>s.y1-s.y0<.1*H0&&s.x1-s.x0>1.9*H0), Vt=S.filter(s=>s.x1-s.x0<.1*H0&&s.y1-s.y0>1.55*H0);
   // ate onde a tabela sobe: riscos horizontais longos, um perto do outro
   const ys=Hz.filter(s=>s.x1-s.x0>12*H0).map(s=>s.y0).sort((a,b)=>a-b); let topo=ys.length?ys[0]:P.y0; for(const y of ys){ if(y-topo>5*H0&&topo>P.y0+.1*A)break; topo=Math.max(topo,y); } topo=Math.max(topo+1.5*H0,P.y0+.3*A);
-  const L=S.filter(s=>s.y1<topo&&!Hz.includes(s)&&!Vt.includes(s)&&s.x1-s.x0<2.2*H0&&s.y1-s.y0<2.2*H0&&(s.x1-s.x0>.02*H0||s.y1-s.y0>.02*H0));
+  const L=S.filter(s=>s.y1<topo&&!Hz.includes(s)&&!Vt.includes(s)&&s.x1-s.x0<2.2*H0&&s.y1-s.y0<2.2*H0);
   // junta riscos que se cruzam na horizontal dentro da mesma altura -> letra
   const semente=s=>s.y1-s.y0>.72*H0&&s.y1-s.y0<1.75*H0;
   const grandes=L.filter(semente).sort((a,b)=>b.y0-a.y0), faixas=[];
@@ -41614,7 +41635,7 @@ const amostra=(ps,passo)=>{const o=[];for(const q of ps)for(let i=1;i<q.length;i
 function longe(am,ps,teto){ let m=0; for(const p of am){ let d=1e9; for(const q of ps)for(let i=1;i<q.length;i++){ const ax=q[i-1][0],ay=q[i-1][1],bx=q[i][0]-ax,by=q[i][1]-ay,l=bx*bx+by*by; let t=l?((p[0]-ax)*bx+(p[1]-ay)*by)/l:0; t=t<0?0:t>1?1:t; const ex=p[0]-ax-t*bx,ey=p[1]-ay-t*by,e=ex*ex+ey*ey; if(e<d)d=e; } if(d>m){m=d; if(m>teto*teto)return teto;} } return Math.sqrt(m); }
 // Compara letra (normalizada: esquerda=0, linha de base=0, altura de maiuscula=1) com a forma do dicionario.
 // TOL: maior afastamento aceito (fracao da altura da letra). MED: afastamento medio aceito. A 2a letra candidata tem de ficar bem mais longe.
-const TOL=.055, TETO=.16, MAXD=.07, MED=.03;
+const TOL=.055, TETO=.16, MAXD=.055, MED=.022;
 function mede(am,ps){ let s=0,m=0; for(const p of am){ let d=1e9; for(const q of ps)for(let i=1;i<q.length;i++){ const ax=q[i-1][0],ay=q[i-1][1],bx=q[i][0]-ax,by=q[i][1]-ay,l=bx*bx+by*by; let t=l?((p[0]-ax)*bx+(p[1]-ay)*by)/l:0; t=t<0?0:t>1?1:t; const ex=p[0]-ax-t*bx,ey=p[1]-ay-t*by,e=ex*ex+ey*ey; if(e<d)d=e; } s+=d; if(d>m)m=d; } return [Math.sqrt(s/am.length),Math.sqrt(m)]; }
 function exata(g,d,r){ const dp=d.p.map(q=>q.map(p=>[p[0]*r,p[1]])); let best=null; for(const dx of [-.02,0,.02])for(const dy of [-.015,0,.015]){ const e=dp.map(q=>q.map(p=>[p[0]+dx,p[1]+dy])), a=mede(g.am,e), b=mede(amostra(e,.06),g.p); const v=[Math.max(a[0],b[0]),Math.max(a[1],b[1])]; if(!best||v[0]<best[0])best=v; } return best; }
 function prepara(dic){ return dic.map(d=>{const b=caixa(d.p);return {c:d.c,p:d.p,w:b.x1,y0:b.y0,y1:b.y1,am:amostra(d.p,.08)};}); }
@@ -41624,7 +41645,7 @@ function par(g,d){ // diferenca sem contar a largura + razao de largura
   const gp=g.p.map(q=>q.map(p=>[p[0]/e,p[1]])); const r=Math.max(longe(amostra(gp,.08),d.p,TETO),longe(d.am,gp,TETO)); return r>=TETO?null:{c:d.c,r,wd:d.w,wg:g.w,d}; }
 function leLinha(l,dic,razoes){ // razoes: larguras de letra ja vistas com certeza na folha
   const n=l.g.length, alts=l.g.map(g=>[g.y0,g.y1-g.y0]).filter(a=>a[1]>.5*Math.max(...l.g.map(g=>g.y1-g.y0))); const cand=[]; for(const a of alts)if(!cand.some(c=>Math.abs(c[0]-a[0])<.025*a[1]&&Math.abs(c[1]-a[1])<.025*a[1]))cand.push(a);
-  let melhor=null; for(const[y0,H]of cand.slice(0,8)){ const gs=[]; const ps=l.g.map(g=>{const k={p:g.ps.map(q=>q.map(p=>[(p[0]-g.x0)/H,(p[1]-y0)/H])),w:(g.x1-g.x0)/H,y0:(g.y0-y0)/H,y1:(g.y1-y0)/H}; gs.push(k); return dic.map(d=>par(k,d)).filter(Boolean);}); 
+  let melhor=null; for(const[y0,H]of cand.slice(0,5)){ if(melhor&&melhor.oks===n)break; const gs=[]; const ps=l.g.map(g=>{const k={p:g.ps.map(q=>q.map(p=>[(p[0]-g.x0)/H,(p[1]-y0)/H])),w:(g.x1-g.x0)/H,y0:(g.y0-y0)/H,y1:(g.y1-y0)/H}; gs.push(k); return dic.map(d=>par(k,d)).filter(Boolean);}); 
     // largura r: a mesma para a linha inteira
     const rs=[]; for(let r=.6;r<1.45;r+=.01){ let s=0,ok=0; for(const c of ps){ let b=TETO; for(const k of c){const v=Math.max(k.r,Math.abs(k.wg-r*k.wd)); if(v<b)b=v;} s+=b; if(b<=TOL)ok++; } rs.push({r,s,ok}); }
     const top=Math.min(...rs.map(k=>k.s)); const oks=Math.max(...rs.filter(k=>k.s<top+.02).map(k=>k.ok)); if(!melhor||oks>melhor.oks||(oks===melhor.oks&&top<melhor.top))melhor={y0,H,ps,gs,rs,top,oks}; }
@@ -41632,17 +41653,17 @@ function leLinha(l,dic,razoes){ // razoes: larguras de letra ja vistas com certe
   // linha curta nao mede bem a propria largura: usa a das linhas longas de mesma altura, se todas concordam (so se couber na faixa desta linha)
   if(razoes){ const q=razoes.filter(q=>Math.abs(q.H-melhor.H)<.045*melhor.H).map(q=>q.r*q.H).sort((a,b)=>a-b); if(q.length>=2){ const a=q[q.length>>2]/melhor.H,b=q[(q.length*3)>>2]/melhor.H; if(b-a<.04){ const b2=boas.filter(k=>k.r>=a-.0061&&k.r<=b+.0061); if(b2.length)boas=b2; } } }
   const rr=[...new Set([boas[0].r,boas[boas.length>>1].r,boas[boas.length-1].r])]; melhor.gs.forEach(g=>{g.am=amostra(g.p,.06);});
-  const txt=melhor.ps.map((c,i)=>{ const S=new Set(); for(const r of rr){ const porC={}; for(const k of c){ if(Math.abs(k.wg-r*k.wd)>TETO)continue; const v=exata(melhor.gs[i],k.d,r); if(!porC[k.c]||v[0]<porC[k.c][0])porC[k.c]=v; }
-      const o=Object.entries(porC).sort((a,b)=>a[1][0]-b[1][0]); if(!o.length||o[0][1][0]>MED||o[0][1][1]>MAXD||(o[1]&&o[1][1][0]<Math.max(1.7*o[0][1][0],o[0][1][0]+.012)))S.add('\uFFFD'); else S.add(o[0][0]); } return S.size===1?[...S][0]:'\uFFFD'; });
+  const txt=melhor.ps.map((c,i)=>{ const S=new Set(); for(const r of rr){ const porC={}, ap=k=>Math.max(k.r,Math.abs(k.wg-r*k.wd)), mn=Math.min(...c.map(ap)); for(const k of c){ if(ap(k)>TETO||ap(k)>mn+.08)continue; const v=exata(melhor.gs[i],k.d,r); if(!porC[k.c]||v[0]<porC[k.c][0])porC[k.c]=v; }
+      const o=Object.entries(porC).sort((a,b)=>a[1][0]-b[1][0]); if(!o.length||o[0][1][0]>MED||o[0][1][1]>MAXD||(o[1]&&o[1][1][0]<Math.max(1.5*o[0][1][0],o[0][1][0]+.01)))S.add('\uFFFD'); else S.add(o[0][0]); } return S.size===1?[...S][0]:'\uFFFD'; });
   const certas=txt.filter(c=>c!=='\uFFFD').length, m=livre.reduce((a,b)=>a+b,0)/livre.length;
   // razao bem medida: linha com varias letras largas ja identificadas
-  const rw=melhor.ps.flatMap((c,i)=>txt[i]==='\uFFFD'?[]:c.filter(k=>k.c===txt[i]&&k.wd>.5&&Math.abs(k.wg/k.wd-m)<.12).sort((a,b)=>a.r-b.r).slice(0,1).map(k=>k.wg/k.wd)).sort((a,b)=>a-b);
-  return {txt,y0:melhor.y0,H:melhor.H,r:rw.length?rw[rw.length>>1]:m,firme:rw.length>=3&&certas>=.6*n,certas}; }
+  let sg=0,sd=0,nl=0; melhor.ps.forEach((c,i)=>{ const k=txt[i]==='\uFFFD'?null:c.filter(k=>k.c===txt[i]&&k.wd>.5).sort((a,b)=>a.r-b.r)[0]; if(k){sg+=k.wg;sd+=k.wd;nl++;} });
+  return {txt,y0:melhor.y0,H:melhor.H,r:nl?sg/sd:m,firme:nl>=4&&certas>=.6*n,certas,rr}; }
 // I e l tem o MESMO traco nessa fonte: so decide pela palavra; na duvida, letra ilegivel
 const PAL_L=/^.(ado|ados|inha|inhas|aminad|ateral|argura|ongo|onga|uva|iso|isa|eve)/, PAL_I=/^.(nferior|nterno|nterna|nox|tem|sometric|nicial)/;
 function resolveI(t){ return t.split(' ').map(w=>{ if(!w.includes('\u0001'))return w; const o=w.replace(/[^A-Za-zÀ-ÿ]/g,''), mi=/[a-zà-ÿ]/.test(o), ma=/[A-ZÀ-Þ]/.test(o); return [...w].map((c,i)=>{ if(c!=='\u0001')return c; if(ma&&!mi)return'I'; const ant=w[i-1],dep=w[i+1]; if(/[a-zà-ÿ]/.test(ant||'')||(/[A-ZÀ-Þ]/.test(ant||'')&&/[a-zà-ÿ]/.test(dep||'')))return'l'; if(i===0&&PAL_L.test(w))return'l'; if(i===0&&PAL_I.test(w))return'I'; return'\uFFFD'; }).join(''); }).join(' '); }
 
-function fragmentosDosTracos(caminhos,op){
+function letrasDosTracos(caminhos,op){
   op=op||{}; const ang=(((op.ang||0)%360)+360)%360, dic=prepara(op.dicionario||DIC), alturas=separaLetras(caminhos,ang).alturas; let A=[],R=[],nota=-1;
   for(const H0 of alturas){ const A1=separaLetras(caminhos,ang,H0).linhas.filter(l=>l.g.length&&l.g.length<200); let R1=A1.map(l=>leLinha(l,dic)); const razoes=R1.filter(r=>r&&r.firme).map(r=>({r:r.r,H:r.H}));
     R1=R1.map((r,i)=>r&&r.txt.includes('\uFFFD')&&razoes.length?leLinha(A1[i],dic,razoes):r); const n=R1.reduce((s,r)=>s+(r&&r.txt.length>1&&r.certas>=.6*r.txt.length?r.certas:0),0); if(n>nota){nota=n;A=A1;R=R1;} }
@@ -41652,7 +41673,15 @@ function fragmentosDosTracos(caminhos,op){
     const p=desgira[ang]([g[0].x0,r.y0]); out.push({str:t,x:p[0],y:p[1],largura:g[g.length-1].x1-g[0].x0,altura:r.H*1.35,ang:ang>180?ang-360:ang,fonte:'tracos',origem:'tracos'}); });
   return out; }
 
-/*DIC*/const DIC=[{"c":"0","p":[[[0.267,1],[0.133,0.946],[0.053,0.811],[0,0.568],[0,0.432],[0.053,0.189],[0.133,0.054],[0.267,0],[0.373,0],[0.507,0.054],[0.587,0.189],[0.64,0.432],[0.64,0.568],[0.587,0.811],[0.507,0.946],[0.373,1],[0.267,1],[0.267,1]]]},{"c":"1","p":[[[0,0.806],[0.106,0.861],[0.238,1],[0.238,0]]]},{"c":"2","p":[[[0.054,0.761],[0.054,0.803],[0.094,0.901],[0.135,0.958],[0.229,1],[0.418,1],[0.499,0.958],[0.552,0.901],[0.593,0.803],[0.593,0.718],[0.552,0.62],[0.458,0.479],[0,0],[0.633,0]]]},{"c":"3","p":[[[0.094,1],[0.593,1],[0.323,0.614],[0.458,0.614],[0.552,0.571],[0.593,0.529],[0.647,0.386],[0.647,0.286],[0.593,0.143],[0.499,0.043],[0.364,0],[0.229,0],[0.094,0.043],[0.054,0.086],[0,0.186]]]},{"c":"4","p":[[[0.475,1],[0,0.324],[0.686,0.324]],[[0.475,1],[0.475,0]]]},{"c":"5","p":[[[0.56,1],[0.08,1],[0.027,0.568],[0.08,0.622],[0.213,0.676],[0.373,0.676],[0.507,0.622],[0.587,0.514],[0.64,0.378],[0.64,0.297],[0.587,0.162],[0.507,0.054],[0.373,0],[0.213,0],[0.08,0.054],[0.027,0.108],[0,0.189]]]},{"c":"6","p":[[[0.546,0.859],[0.505,0.944],[0.369,1],[0.273,1],[0.137,0.944],[0.041,0.803],[0,0.563],[0,0.324],[0.041,0.141],[0.137,0.042],[0.273,0],[0.328,0],[0.464,0.042],[0.546,0.141],[0.601,0.282],[0.601,0.324],[0.546,0.479],[0.464,0.563],[0.328,0.62],[0.273,0.62],[0.137,0.563],[0.041,0.479],[0,0.324]]]},{"c":"7","p":[[[0.192,0],[0.631,1],[0,1]]]},{"c":"8","p":[[[0.24,1],[0.107,0.972],[0.053,0.861],[0.053,0.778],[0.107,0.667],[0.187,0.639],[0.373,0.583],[0.533,0.528],[0.613,0.444],[0.667,0.333],[0.667,0.194],[0.613,0.111],[0.56,0.056],[0.427,0],[0.24,0],[0.107,0.056],[0.053,0.111],[0,0.194],[0,0.333],[0.053,0.444],[0.16,0.528],[0.293,0.583],[0.48,0.639],[0.56,0.667],[0.613,0.778],[0.613,0.861],[0.56,0.972],[0.427,1],[0.24,1],[0.24,1]]]},{"c":"9","p":[[[0.613,0.676],[0.56,0.514],[0.453,0.432],[0.32,0.378],[0.267,0.378],[0.133,0.432],[0.053,0.514],[0,0.676],[0,0.703],[0.053,0.865],[0.133,0.946],[0.267,1],[0.32,1],[0.453,0.946],[0.56,0.865],[0.613,0.676],[0.613,0.432],[0.56,0.189],[0.453,0.054],[0.32,0],[0.24,0],[0.107,0.054],[0.053,0.162]]]},{"c":"B","p":[[[0,0],[0,1],[0.411,1],[0.575,0.972],[0.602,0.917],[0.657,0.806],[0.657,0.722],[0.602,0.611],[0.575,0.583],[0.411,0.528],[0,0.528]],[[0.411,0.528],[0.575,0.472],[0.602,0.417],[0.657,0.333],[0.657,0.194],[0.602,0.083],[0.575,0.056],[0.411,0],[0,0]]]},{"c":"A","p":[[[0,0],[0.383,1],[0.767,0]],[[0.137,0.333],[0.63,0.333]]]},{"c":"R","p":[[[0,0],[0,1],[0.438,1],[0.575,0.972],[0.63,0.917],[0.685,0.806],[0.685,0.722],[0.63,0.611],[0.575,0.583],[0.438,0.528],[0,0.528]],[[0.356,0.528],[0.685,0]]]},{"c":"E","p":[[[0,0],[0,1],[0.6,1]],[[0,0.517],[0.367,0.517]],[[0,0],[0.6,0]]]},{"c":"D","p":[[[0,0],[0,1],[0.334,1],[0.473,0.957],[0.571,0.857],[0.612,0.771],[0.668,0.614],[0.668,0.386],[0.612,0.229],[0.571,0.143],[0.473,0.043],[0.334,0],[0,0]]]},{"c":"D","p":[[[0,0],[0,1],[0.317,1],[0.443,0.967],[0.538,0.867],[0.57,0.767],[0.602,0.633],[0.602,0.4],[0.57,0.233],[0.538,0.167],[0.443,0.067],[0.317,0],[0,0],[0,0]]]},{"c":"O","p":[[[0.29,1],[0.187,0.949],[0.102,0.864],[0.051,0.763],[0,0.627],[0,0.39],[0.051,0.237],[0.102,0.136],[0.187,0.051],[0.29,0],[0.477,0],[0.579,0.051],[0.664,0.136],[0.716,0.237],[0.767,0.39],[0.767,0.627],[0.716,0.763],[0.664,0.864],[0.579,0.949],[0.477,1],[0.29,1]]]},{"c":"N","p":[[[0,0],[0,1],[0.657,0],[0.657,1]]]},{"c":"S","p":[[[0.657,0.838],[0.575,0.946],[0.411,1],[0.246,1],[0.082,0.946],[0,0.838],[0,0.757],[0.055,0.676],[0.082,0.622],[0.192,0.568],[0.465,0.486],[0.575,0.432],[0.602,0.378],[0.657,0.297],[0.657,0.135],[0.575,0.054],[0.411,0],[0.246,0],[0.082,0.054],[0,0.135]]]},{"c":"T","p":[[[0,1],[0.657,1]],[[0.329,1],[0.329,0]]]},{"c":"M","p":[[[0,0],[0,1],[0.388,0],[0.741,1],[0.741,0]]]},{"c":"-","p":[[[0,0.417],[0.849,0.417]]]},{"c":",","p":[[[0.083,0.054],[0.028,0],[0,0.054],[0.028,0.108],[0.083,0.054],[0.083,-0.054],[0.028,-0.135],[0,-0.189]]]},{"c":"C","p":[[[0.712,0.778],[0.657,0.861],[0.575,0.972],[0.465,1],[0.274,1],[0.192,0.972],[0.11,0.861],[0.055,0.778],[0,0.639],[0,0.389],[0.055,0.25],[0.11,0.139],[0.192,0.056],[0.274,0],[0.465,0],[0.575,0.056],[0.657,0.139],[0.712,0.25]]]},{"c":"H","p":[[[0,1],[0,0]],[[0,0.528],[0.657,0.528]],[[0.657,1],[0.657,0]]]},{"c":"P","p":[[[0,0],[0,1],[0.411,1],[0.548,0.972],[0.602,0.917],[0.657,0.833],[0.657,0.667],[0.602,0.583],[0.548,0.528],[0.411,0.472],[0,0.472]]]},{"c":"Ç","p":[[[0.724,0.766],[0.681,0.851],[0.575,0.957],[0.49,1],[0.298,1],[0.192,0.957],[0.106,0.851],[0.043,0.766],[0,0.617],[0,0.383],[0.043,0.234],[0.106,0.149],[0.192,0.043],[0.298,0],[0.49,0],[0.575,0.043],[0.681,0.149],[0.724,0.234]],[[0.298,-0.298],[0.341,-0.34],[0.49,-0.34],[0.532,-0.298],[0.532,-0.191],[0.49,-0.149],[0.383,-0.149],[0.383,0]]]},{"c":".","p":[[[0.028,0.086],[0,0.029],[0.028,0],[0.085,0.029],[0.028,0.086],[0.028,0.086]]]},{"c":"#","p":[[[0,0.278],[0.64,0.278]],[[0.373,1.194],[0.053,-0.333]],[[0.053,0.583],[0.693,0.583]],[[0.64,1.194],[0.32,-0.333]]]},{"c":"/","p":[[[0.852,1.2],[0,-0.343]]]},{"c":"’","p":[[[0.079,1.139],[0.026,1.111],[0,1.139],[0.026,1.194],[0.079,1.139],[0.079,1.056],[0.026,0.944],[0,0.917]]]},{"c":"x","p":[[[0,0.667],[0.507,0]],[[0.507,0.667],[0,0]]]},{"c":"Q","p":[[[0.276,1],[0.195,0.949],[0.097,0.864],[0.049,0.763],[0,0.627],[0,0.39],[0.049,0.237],[0.097,0.153],[0.195,0.051],[0.276,0],[0.471,0],[0.552,0.051],[0.65,0.153],[0.698,0.237],[0.731,0.39],[0.731,0.627],[0.698,0.763],[0.65,0.864],[0.552,0.949],[0.471,1],[0.276,1]],[[0.422,0.186],[0.698,-0.085]]]},{"c":"U","p":[[[0,1],[0,0.297],[0.055,0.135],[0.137,0.054],[0.274,0],[0.383,0],[0.52,0.054],[0.63,0.135],[0.657,0.297],[0.657,1]]]},{"c":"\u0001","p":[[[0,1],[0,0]]]},{"c":"Ã","p":[[[0,0],[0.382,1],[0.763,0]],[[0.136,1.056],[0.191,1.167]],[[0.136,0.333],[0.6,0.333]],[[0.3,1.139],[0.273,1.167],[0.245,1.167],[0.218,1.167],[0.191,1.139]],[[0.327,1.167],[0.354,1.111]],[[0.382,1.111],[0.409,1.083],[0.436,1.083],[0.463,1.083],[0.491,1.111]],[[0.491,1.111],[0.545,1.194]]]},{"c":"Ã","p":[[[0,0],[0.367,1],[0.767,0]],[[0.133,1.069],[0.2,1.172]],[[0.133,0.345],[0.6,0.345]],[[0.3,1.138],[0.267,1.172],[0.233,1.138]],[[0.333,1.172],[0.367,1.103]],[[0.4,1.138],[0.433,1.103],[0.467,1.138]],[[0.5,1.103],[0.533,1.207]]]},{"c":"L","p":[[[0,1],[0,0],[0.575,0]]]},{"c":"Â","p":[[[0,0],[0.369,1],[0.767,0]],[[0.142,0.314],[0.625,0.314]],[[0.17,1.086],[0.369,1.2],[0.568,1.086]]]},{"c":"Ø","p":[[[0.274,1],[0.192,0.943],[0.082,0.857],[0.055,0.771],[0,0.629],[0,0.371],[0.055,0.229],[0.082,0.143],[0.192,0.029],[0.274,0],[0.467,0],[0.549,0.029],[0.659,0.143],[0.686,0.229],[0.741,0.371],[0.741,0.629],[0.686,0.771],[0.659,0.857],[0.549,0.943],[0.467,1],[0.274,1],[0.274,1]],[[0,0],[0.741,1]]]},{"c":"Õ","p":[[[0.267,1],[0.2,0.966],[0.1,0.862],[0.033,0.759],[0,0.621],[0,0.379],[0.033,0.241],[0.1,0.138],[0.2,0.034],[0.267,0],[0.467,0],[0.567,0.034],[0.667,0.138],[0.7,0.241],[0.733,0.379],[0.733,0.621],[0.7,0.759],[0.667,0.862],[0.567,0.966],[0.467,1],[0.267,1],[0.267,1]],[[0.133,1.069],[0.2,1.172]],[[0.3,1.138],[0.267,1.172],[0.233,1.138]],[[0.333,1.172],[0.367,1.103]],[[0.4,1.138],[0.433,1.103],[0.467,1.138]],[[0.5,1.103],[0.533,1.207]]]},{"c":"K","p":[[[0,1],[0,0]],[[0.667,1],[0,0.333]],[[0.233,0.567],[0.667,0]]]},{"c":"G","p":[[[0.7,0.763],[0.65,0.864],[0.55,0.949],[0.467,1],[0.283,1],[0.183,0.949],[0.083,0.864],[0.05,0.763],[0,0.627],[0,0.39],[0.05,0.237],[0.083,0.153],[0.183,0.051],[0.283,0],[0.467,0],[0.55,0.051],[0.65,0.153],[0.7,0.237],[0.7,0.39],[0.467,0.39]]]},{"c":"F","p":[[[0,0],[0,1],[0.612,1]],[[0,0.528],[0.367,0.528]]]},{"c":"a","p":[[[0.571,0.528],[0.476,0.625],[0.381,0.667],[0.245,0.667],[0.15,0.625],[0.054,0.528],[0,0.389],[0,0.292],[0.054,0.139],[0.15,0.042],[0.245,0],[0.381,0],[0.476,0.042],[0.571,0.139]],[[0.571,0.667],[0.571,0]]]},{"c":"b","p":[[[0,1],[0,0]],[[0,0.528],[0.082,0.625],[0.177,0.667],[0.327,0.667],[0.422,0.625],[0.517,0.528],[0.558,0.389],[0.558,0.292],[0.517,0.139],[0.422,0.042],[0.327,0],[0.177,0],[0.082,0.042],[0,0.139]]]},{"c":"r","p":[[[0,0.667],[0,0]],[[0,0.389],[0.054,0.528],[0.15,0.625],[0.231,0.667],[0.381,0.667]]]},{"c":"i","p":[[[0,0.958],[0.041,0.917],[0.095,0.958],[0.041,1],[0,0.958]],[[0.041,0.625],[0.041,0]]]},{"c":"c","p":[[[0.571,0.528],[0.476,0.625],[0.381,0.667],[0.245,0.667],[0.15,0.625],[0.054,0.528],[0,0.389],[0,0.292],[0.054,0.139],[0.15,0.042],[0.245,0],[0.381,0],[0.476,0.042],[0.571,0.139]]]},{"c":"e","p":[[[0,0.389],[0.558,0.389],[0.558,0.472],[0.517,0.569],[0.463,0.625],[0.367,0.667],[0.231,0.667],[0.136,0.625],[0.041,0.528],[0,0.389],[0,0.292],[0.041,0.139],[0.136,0.042],[0.231,0],[0.367,0],[0.463,0.042],[0.558,0.139]]]},{"c":"m","p":[[[0,0.662],[0,0]],[[0,0.479],[0.136,0.62],[0.218,0.662],[0.367,0.662],[0.449,0.62],[0.503,0.479],[0.503,0]],[[0.503,0.479],[0.639,0.62],[0.735,0.662],[0.871,0.662],[0.952,0.62],[1.007,0.479],[1.007,0]]]},{"c":"t","p":[[[0,0.667],[0.327,0.667]],[[0.136,1],[0.136,0.194],[0.19,0.042],[0.286,0],[0.381,0]]]},{"c":"d","p":[[[0.558,0.528],[0.463,0.625],[0.367,0.667],[0.231,0.667],[0.136,0.625],[0.041,0.528],[0,0.389],[0,0.292],[0.041,0.139],[0.136,0.042],[0.231,0],[0.367,0],[0.463,0.042],[0.558,0.139]],[[0.558,1],[0.558,0]]]},{"c":"s","p":[[[0.517,0.528],[0.476,0.625],[0.34,0.667],[0.19,0.667],[0.054,0.625],[0,0.528],[0.054,0.431],[0.15,0.389],[0.381,0.333],[0.476,0.292],[0.517,0.194],[0.517,0.139],[0.476,0.042],[0.34,0],[0.19,0],[0.054,0.042],[0,0.139]]]},{"c":"f","p":[[[0,0.658],[0.327,0.658]],[[0.381,1],[0.286,1],[0.19,0.945],[0.136,0.808],[0.136,0]]]},{"c":"n","p":[[[0,0.658],[0,0]],[[0,0.479],[0.136,0.616],[0.231,0.658],[0.367,0.658],[0.463,0.616],[0.517,0.479],[0.517,0]]]},{"c":"h","p":[[[0,1],[0,0]],[[0,0.479],[0.15,0.616],[0.245,0.658],[0.381,0.658],[0.476,0.616],[0.517,0.479],[0.517,0]]]},{"c":"o","p":[[[0.245,0.658],[0.15,0.616],[0.054,0.521],[0,0.384],[0,0.288],[0.054,0.137],[0.15,0.055],[0.245,0],[0.381,0],[0.476,0.055],[0.571,0.137],[0.612,0.288],[0.612,0.384],[0.571,0.521],[0.476,0.616],[0.381,0.658],[0.245,0.658]]]},{"c":"ç","p":[[[0.572,0.521],[0.474,0.62],[0.377,0.662],[0.237,0.662],[0.139,0.62],[0.056,0.521],[0,0.38],[0,0.282],[0.056,0.141],[0.139,0.042],[0.237,0],[0.377,0],[0.474,0.042],[0.572,0.141]],[[0.195,-0.282],[0.237,-0.338],[0.377,-0.338],[0.432,-0.282],[0.432,-0.183],[0.377,-0.141],[0.279,-0.141],[0.279,0]]]},{"c":"°","p":[[[0.145,1],[0.103,1],[0.062,0.979],[0.021,0.957],[0,0.894],[0,0.851],[0.021,0.766],[0.062,0.745],[0.103,0.723],[0.145,0.723],[0.186,0.745],[0.207,0.766],[0.248,0.851],[0.248,0.894],[0.207,0.957],[0.186,0.979],[0.145,1],[0.145,1]],[[0,0.681],[0.248,0.681]]]},{"c":"X","p":[[[0,1],[0.681,0]],[[0.681,1],[0,0]]]},{"c":"V","p":[[[0,1],[0.369,0],[0.766,1]]]},{"c":"É","p":[[[0.624,0.914],[0,0.914],[0,0],[0.624,0]],[[0,0.486],[0.397,0.486]],[[0.085,1],[0.539,1.2]]]}];/*FIMDIC*/
+// letras em pe e, com op.inclinadas, tambem as inclinadas 15 graus (titulo e numero em alguns modelos)
+function fragmentosDosTracos(caminhos,op){
+  const F=letrasDosTracos(caminhos,op); if(!op||!op.inclinadas)return F;
+  const k=(((op.ang||0)%360)+360)%360, tg=Math.tan(Math.PI/12), G=gira[k], D=desgira[k], anda=s=>p=>{const q=G(p);return D([q[0]+s*tg*q[1],q[1]]);};
+  const I=letrasDosTracos(caminhos.map(c=>({pts:c.pts.map(anda(-1))})),op).filter(f=>{const n=f.str.replace(/ /g,'').length,b=f.str.replace(/[ \uFFFD]/g,'').length;return n>=4&&b>=.6*n;}).map(f=>{const p=anda(1)([f.x,f.y]);return {...f,x:p[0],y:p[1]};});
+  const ruim=f=>{const n=f.str.replace(/ /g,'').length;return f.str.replace(/[ \uFFFD]/g,'').length<.6*n;}, perto=(a,b)=>{const p=G([a.x,a.y]),q=G([b.x,b.y]);return Math.abs(p[1]-q[1])<.6*b.altura&&p[0]<q[0]+b.largura&&q[0]<p[0]+a.largura;};
+  const novas=I.filter(i=>!F.some(f=>!ruim(f)&&perto(f,i))); return F.filter(f=>!(ruim(f)&&novas.some(i=>perto(f,i)))).concat(novas); }
+
+/*DIC*/const DIC=[{"c":"0","p":[[[0.274,1],[0.137,0.944],[0.055,0.806],[0,0.556],[0,0.417],[0.055,0.194],[0.137,0.056],[0.274,0],[0.357,0],[0.521,0.056],[0.604,0.194],[0.659,0.417],[0.659,0.556],[0.604,0.806],[0.521,0.944],[0.357,1],[0.274,1],[0.274,1]]]},{"c":"1","p":[[[0,0.806],[0.106,0.861],[0.238,1],[0.238,0]]]},{"c":"2","p":[[[0.054,0.761],[0.054,0.803],[0.094,0.901],[0.135,0.958],[0.229,1],[0.418,1],[0.499,0.958],[0.552,0.901],[0.593,0.803],[0.593,0.718],[0.552,0.62],[0.458,0.479],[0,0],[0.633,0]]]},{"c":"3","p":[[[0.094,1],[0.593,1],[0.323,0.614],[0.458,0.614],[0.552,0.571],[0.593,0.529],[0.647,0.386],[0.647,0.286],[0.593,0.143],[0.499,0.043],[0.364,0],[0.229,0],[0.094,0.043],[0.054,0.086],[0,0.186]]]},{"c":"4","p":[[[0.475,1],[0,0.324],[0.686,0.324]],[[0.475,1],[0.475,0]]]},{"c":"5","p":[[[0.56,1],[0.08,1],[0.027,0.568],[0.08,0.622],[0.213,0.676],[0.373,0.676],[0.507,0.622],[0.587,0.514],[0.64,0.378],[0.64,0.297],[0.587,0.162],[0.507,0.054],[0.373,0],[0.213,0],[0.08,0.054],[0.027,0.108],[0,0.189]]]},{"c":"6","p":[[[0.546,0.859],[0.505,0.944],[0.369,1],[0.273,1],[0.137,0.944],[0.041,0.803],[0,0.563],[0,0.324],[0.041,0.141],[0.137,0.042],[0.273,0],[0.328,0],[0.464,0.042],[0.546,0.141],[0.601,0.282],[0.601,0.324],[0.546,0.479],[0.464,0.563],[0.328,0.62],[0.273,0.62],[0.137,0.563],[0.041,0.479],[0,0.324]]]},{"c":"7","p":[[[0.192,0],[0.631,1],[0,1]]]},{"c":"8","p":[[[0.228,1],[0.085,0.954],[0.037,0.862],[0.05,0.769],[0.081,0.677],[0.177,0.631],[0.377,0.569],[0.512,0.523],[0.603,0.431],[0.655,0.338],[0.643,0.2],[0.601,0.092],[0.557,0.046],[0.415,0],[0.236,0],[0.101,0.046],[0.045,0.092],[0.008,0.2],[0,0.338],[0.047,0.431],[0.135,0.523],[0.277,0.569],[0.455,0.631],[0.558,0.677],[0.605,0.769],[0.593,0.862],[0.561,0.954],[0.426,1],[0.228,1],[0.228,1]]]},{"c":"9","p":[[[0.613,0.676],[0.56,0.514],[0.453,0.432],[0.32,0.378],[0.267,0.378],[0.133,0.432],[0.053,0.514],[0,0.676],[0,0.703],[0.053,0.865],[0.133,0.946],[0.267,1],[0.32,1],[0.453,0.946],[0.56,0.865],[0.613,0.676],[0.613,0.432],[0.56,0.189],[0.453,0.054],[0.32,0],[0.24,0],[0.107,0.054],[0.053,0.162]]]},{"c":"B","p":[[[0,0],[0,1],[0.411,1],[0.575,0.972],[0.602,0.917],[0.657,0.806],[0.657,0.722],[0.602,0.611],[0.575,0.583],[0.411,0.528],[0,0.528]],[[0.411,0.528],[0.575,0.472],[0.602,0.417],[0.657,0.333],[0.657,0.194],[0.602,0.083],[0.575,0.056],[0.411,0],[0,0]]]},{"c":"A","p":[[[0,0],[0.356,1],[0.739,0]],[[0.137,0.333],[0.602,0.333]]]},{"c":"R","p":[[[0,0],[0,1],[0.438,1],[0.575,0.972],[0.63,0.917],[0.685,0.806],[0.685,0.722],[0.63,0.611],[0.575,0.583],[0.438,0.528],[0,0.528]],[[0.356,0.528],[0.685,0]]]},{"c":"E","p":[[[0,0],[0,1],[0.602,1]],[[0,0.528],[0.383,0.528]],[[0,0],[0.602,0]]]},{"c":"E","p":[[[0,0],[0,1],[0.602,1]],[[0,0.5],[0.348,0.5]],[[0,0],[0.602,0]]]},{"c":"D","p":[[[0,0],[0,1],[0.334,1],[0.473,0.957],[0.571,0.857],[0.612,0.771],[0.668,0.614],[0.668,0.386],[0.612,0.229],[0.571,0.143],[0.473,0.043],[0.334,0],[0,0]]]},{"c":"D","p":[[[0,0],[0,1],[0.317,1],[0.443,0.967],[0.538,0.867],[0.57,0.767],[0.602,0.633],[0.602,0.4],[0.57,0.233],[0.538,0.167],[0.443,0.067],[0.317,0],[0,0],[0,0]]]},{"c":"O","p":[[[0.29,1],[0.187,0.949],[0.102,0.864],[0.051,0.763],[0,0.627],[0,0.39],[0.051,0.237],[0.102,0.136],[0.187,0.051],[0.29,0],[0.477,0],[0.579,0.051],[0.664,0.136],[0.716,0.237],[0.767,0.39],[0.767,0.627],[0.716,0.763],[0.664,0.864],[0.579,0.949],[0.477,1],[0.29,1]]]},{"c":"N","p":[[[0,0],[0,1],[0.657,0],[0.657,1]]]},{"c":"S","p":[[[0.657,0.838],[0.575,0.946],[0.411,1],[0.246,1],[0.082,0.946],[0,0.838],[0,0.757],[0.055,0.676],[0.082,0.622],[0.192,0.568],[0.465,0.486],[0.575,0.432],[0.602,0.378],[0.657,0.297],[0.657,0.135],[0.575,0.054],[0.411,0],[0.246,0],[0.082,0.054],[0,0.135]]]},{"c":"T","p":[[[0,1],[0.657,1]],[[0.329,1],[0.329,0]]]},{"c":"M","p":[[[0,0],[0,1],[0.388,0],[0.741,1],[0.741,0]]]},{"c":"-","p":[[[0,0.417],[0.849,0.417]]]},{"c":",","p":[[[0.083,0.054],[0.028,0],[0,0.054],[0.028,0.108],[0.083,0.054],[0.083,-0.054],[0.028,-0.135],[0,-0.189]]]},{"c":"C","p":[[[0.712,0.778],[0.657,0.861],[0.575,0.972],[0.465,1],[0.274,1],[0.192,0.972],[0.11,0.861],[0.055,0.778],[0,0.639],[0,0.389],[0.055,0.25],[0.11,0.139],[0.192,0.056],[0.274,0],[0.465,0],[0.575,0.056],[0.657,0.139],[0.712,0.25]]]},{"c":"H","p":[[[0,1],[0,0]],[[0,0.528],[0.657,0.528]],[[0.657,1],[0.657,0]]]},{"c":"P","p":[[[0,0],[0,1],[0.411,1],[0.548,0.972],[0.602,0.917],[0.657,0.833],[0.657,0.667],[0.602,0.583],[0.548,0.528],[0.411,0.472],[0,0.472]]]},{"c":"Ç","p":[[[0.724,0.766],[0.681,0.851],[0.575,0.957],[0.49,1],[0.298,1],[0.192,0.957],[0.106,0.851],[0.043,0.766],[0,0.617],[0,0.383],[0.043,0.234],[0.106,0.149],[0.192,0.043],[0.298,0],[0.49,0],[0.575,0.043],[0.681,0.149],[0.724,0.234]],[[0.298,-0.298],[0.341,-0.34],[0.49,-0.34],[0.532,-0.298],[0.532,-0.191],[0.49,-0.149],[0.383,-0.149],[0.383,0]]]},{"c":".","p":[[[0.028,0.086],[0,0.029],[0.028,0],[0.085,0.029],[0.028,0.086],[0.028,0.086]]]},{"c":"#","p":[[[0,0.278],[0.64,0.278]],[[0.373,1.194],[0.053,-0.333]],[[0.053,0.583],[0.693,0.583]],[[0.64,1.194],[0.32,-0.333]]]},{"c":"/","p":[[[0.852,1.2],[0,-0.343]]]},{"c":"’","p":[[[0.079,1.139],[0.026,1.111],[0,1.139],[0.026,1.194],[0.079,1.139],[0.079,1.056],[0.026,0.944],[0,0.917]]]},{"c":"x","p":[[[0,0.667],[0.507,0]],[[0.507,0.667],[0,0]]]},{"c":"Q","p":[[[0.276,1],[0.195,0.949],[0.097,0.864],[0.049,0.763],[0,0.627],[0,0.39],[0.049,0.237],[0.097,0.153],[0.195,0.051],[0.276,0],[0.471,0],[0.552,0.051],[0.65,0.153],[0.698,0.237],[0.731,0.39],[0.731,0.627],[0.698,0.763],[0.65,0.864],[0.552,0.949],[0.471,1],[0.276,1]],[[0.422,0.186],[0.698,-0.085]]]},{"c":"U","p":[[[0,1],[0,0.297],[0.055,0.135],[0.137,0.054],[0.274,0],[0.383,0],[0.52,0.054],[0.63,0.135],[0.657,0.297],[0.657,1]]]},{"c":"\u0001","p":[[[0,1],[0,0]]]},{"c":"Ã","p":[[[0,0],[0.382,1],[0.763,0]],[[0.136,1.056],[0.191,1.167]],[[0.136,0.333],[0.6,0.333]],[[0.3,1.139],[0.273,1.167],[0.245,1.167],[0.218,1.167],[0.191,1.139]],[[0.327,1.167],[0.354,1.111]],[[0.382,1.111],[0.409,1.083],[0.436,1.083],[0.463,1.083],[0.491,1.111]],[[0.491,1.111],[0.545,1.194]]]},{"c":"Ã","p":[[[0,0],[0.367,1],[0.767,0]],[[0.133,1.069],[0.2,1.172]],[[0.133,0.345],[0.6,0.345]],[[0.3,1.138],[0.267,1.172],[0.233,1.138]],[[0.333,1.172],[0.367,1.103]],[[0.4,1.138],[0.433,1.103],[0.467,1.138]],[[0.5,1.103],[0.533,1.207]]]},{"c":"L","p":[[[0,1],[0,0],[0.575,0]]]},{"c":"Â","p":[[[0,0],[0.369,1],[0.767,0]],[[0.142,0.314],[0.625,0.314]],[[0.17,1.086],[0.369,1.2],[0.568,1.086]]]},{"c":"Ø","p":[[[0.274,1],[0.192,0.943],[0.082,0.857],[0.055,0.771],[0,0.629],[0,0.371],[0.055,0.229],[0.082,0.143],[0.192,0.029],[0.274,0],[0.467,0],[0.549,0.029],[0.659,0.143],[0.686,0.229],[0.741,0.371],[0.741,0.629],[0.686,0.771],[0.659,0.857],[0.549,0.943],[0.467,1],[0.274,1],[0.274,1]],[[0,0],[0.741,1]]]},{"c":"Õ","p":[[[0.267,1],[0.2,0.966],[0.1,0.862],[0.033,0.759],[0,0.621],[0,0.379],[0.033,0.241],[0.1,0.138],[0.2,0.034],[0.267,0],[0.467,0],[0.567,0.034],[0.667,0.138],[0.7,0.241],[0.733,0.379],[0.733,0.621],[0.7,0.759],[0.667,0.862],[0.567,0.966],[0.467,1],[0.267,1],[0.267,1]],[[0.133,1.069],[0.2,1.172]],[[0.3,1.138],[0.267,1.172],[0.233,1.138]],[[0.333,1.172],[0.367,1.103]],[[0.4,1.138],[0.433,1.103],[0.467,1.138]],[[0.5,1.103],[0.533,1.207]]]},{"c":"K","p":[[[0,1],[0,0]],[[0.667,1],[0,0.333]],[[0.233,0.567],[0.667,0]]]},{"c":"G","p":[[[0.7,0.763],[0.65,0.864],[0.55,0.949],[0.467,1],[0.283,1],[0.183,0.949],[0.083,0.864],[0.05,0.763],[0,0.627],[0,0.39],[0.05,0.237],[0.083,0.153],[0.183,0.051],[0.283,0],[0.467,0],[0.55,0.051],[0.65,0.153],[0.7,0.237],[0.7,0.39],[0.467,0.39]]]},{"c":"F","p":[[[0,0],[0,1],[0.612,1]],[[0,0.528],[0.367,0.528]]]},{"c":"a","p":[[[0.571,0.528],[0.476,0.625],[0.381,0.667],[0.245,0.667],[0.15,0.625],[0.054,0.528],[0,0.389],[0,0.292],[0.054,0.139],[0.15,0.042],[0.245,0],[0.381,0],[0.476,0.042],[0.571,0.139]],[[0.571,0.667],[0.571,0]]]},{"c":"b","p":[[[0,1],[0,0]],[[0,0.528],[0.082,0.625],[0.177,0.667],[0.327,0.667],[0.422,0.625],[0.517,0.528],[0.558,0.389],[0.558,0.292],[0.517,0.139],[0.422,0.042],[0.327,0],[0.177,0],[0.082,0.042],[0,0.139]]]},{"c":"r","p":[[[0,0.667],[0,0]],[[0,0.389],[0.054,0.528],[0.15,0.625],[0.231,0.667],[0.381,0.667]]]},{"c":"i","p":[[[0,0.958],[0.041,0.917],[0.095,0.958],[0.041,1],[0,0.958]],[[0.041,0.625],[0.041,0]]]},{"c":"c","p":[[[0.571,0.528],[0.476,0.625],[0.381,0.667],[0.245,0.667],[0.15,0.625],[0.054,0.528],[0,0.389],[0,0.292],[0.054,0.139],[0.15,0.042],[0.245,0],[0.381,0],[0.476,0.042],[0.571,0.139]]]},{"c":"e","p":[[[0,0.389],[0.558,0.389],[0.558,0.472],[0.517,0.569],[0.463,0.625],[0.367,0.667],[0.231,0.667],[0.136,0.625],[0.041,0.528],[0,0.389],[0,0.292],[0.041,0.139],[0.136,0.042],[0.231,0],[0.367,0],[0.463,0.042],[0.558,0.139]]]},{"c":"m","p":[[[0,0.662],[0,0]],[[0,0.479],[0.136,0.62],[0.218,0.662],[0.367,0.662],[0.449,0.62],[0.503,0.479],[0.503,0]],[[0.503,0.479],[0.639,0.62],[0.735,0.662],[0.871,0.662],[0.952,0.62],[1.007,0.479],[1.007,0]]]},{"c":"t","p":[[[0,0.667],[0.327,0.667]],[[0.136,1],[0.136,0.194],[0.19,0.042],[0.286,0],[0.381,0]]]},{"c":"d","p":[[[0.558,0.528],[0.463,0.625],[0.367,0.667],[0.231,0.667],[0.136,0.625],[0.041,0.528],[0,0.389],[0,0.292],[0.041,0.139],[0.136,0.042],[0.231,0],[0.367,0],[0.463,0.042],[0.558,0.139]],[[0.558,1],[0.558,0]]]},{"c":"s","p":[[[0.517,0.528],[0.476,0.625],[0.34,0.667],[0.19,0.667],[0.054,0.625],[0,0.528],[0.054,0.431],[0.15,0.389],[0.381,0.333],[0.476,0.292],[0.517,0.194],[0.517,0.139],[0.476,0.042],[0.34,0],[0.19,0],[0.054,0.042],[0,0.139]]]},{"c":"f","p":[[[0,0.658],[0.327,0.658]],[[0.381,1],[0.286,1],[0.19,0.945],[0.136,0.808],[0.136,0]]]},{"c":"n","p":[[[0,0.658],[0,0]],[[0,0.479],[0.136,0.616],[0.231,0.658],[0.367,0.658],[0.463,0.616],[0.517,0.479],[0.517,0]]]},{"c":"h","p":[[[0,1],[0,0]],[[0,0.479],[0.15,0.616],[0.245,0.658],[0.381,0.658],[0.476,0.616],[0.517,0.479],[0.517,0]]]},{"c":"o","p":[[[0.245,0.658],[0.15,0.616],[0.054,0.521],[0,0.384],[0,0.288],[0.054,0.137],[0.15,0.055],[0.245,0],[0.381,0],[0.476,0.055],[0.571,0.137],[0.612,0.288],[0.612,0.384],[0.571,0.521],[0.476,0.616],[0.381,0.658],[0.245,0.658]]]},{"c":"ç","p":[[[0.572,0.521],[0.474,0.62],[0.377,0.662],[0.237,0.662],[0.139,0.62],[0.056,0.521],[0,0.38],[0,0.282],[0.056,0.141],[0.139,0.042],[0.237,0],[0.377,0],[0.474,0.042],[0.572,0.141]],[[0.195,-0.282],[0.237,-0.338],[0.377,-0.338],[0.432,-0.282],[0.432,-0.183],[0.377,-0.141],[0.279,-0.141],[0.279,0]]]},{"c":"°","p":[[[0.145,1],[0.103,1],[0.062,0.979],[0.021,0.957],[0,0.894],[0,0.851],[0.021,0.766],[0.062,0.745],[0.103,0.723],[0.145,0.723],[0.186,0.745],[0.207,0.766],[0.248,0.851],[0.248,0.894],[0.207,0.957],[0.186,0.979],[0.145,1],[0.145,1]],[[0,0.681],[0.248,0.681]]]},{"c":"X","p":[[[0,1],[0.681,0]],[[0.681,1],[0,0]]]},{"c":"V","p":[[[0,1],[0.369,0],[0.766,1]]]},{"c":"É","p":[[[0.624,0.914],[0,0.914],[0,0],[0.624,0]],[[0,0.486],[0.397,0.486]],[[0.085,1],[0.539,1.2]]]},{"c":"J","p":[[[0.487,1],[0.487,0.238],[0.438,0.095],[0.389,0.048],[0.292,0],[0.195,0],[0.097,0.048],[0.049,0.095],[0,0.238],[0,0.333]]]},{"c":"v","p":[[[0,0.66],[0.274,0],[0.57,0.66]]]},{"c":"u","p":[[[0,0.66],[0,0.191],[0.042,0.043],[0.127,0],[0.274,0],[0.38,0.043],[0.507,0.191]],[[0.507,0.66],[0.507,0]]]},{"c":"Ê","p":[[[0.63,1],[0,1],[0,0],[0.63,0]],[[0,0.529],[0.39,0.529]],[[0.09,1.088],[0.3,1.176],[0.33,1.176],[0.54,1.088]]]},{"c":":","p":[[[0.046,0.08],[0,0.04],[0.048,0],[0.094,0.04],[0.046,0.08],[0.046,0.08]],[[0.051,0.66],[0.004,0.62],[0.038,0.56],[0.08,0.62],[0.051,0.66],[0.051,0.66]]]}];/*FIMDIC*/
 /*PAG*/
 // ---------- 6. comentarios que o AutoCAD deixa no PDF com o texto das letras SHX ----------
 function fragmentosDasAnotacoes(anns,ang){
@@ -41674,17 +41703,20 @@ async function lerPagina(page,op){
   const fa=semRepetir(texto,fragmentosDasAnotacoes(anns,ang)); let base=texto;
   if(fa.length){ base=texto.concat(fa); const r2=lerDesenho(base,op); if(r2.lista==='lida'){ const o=junta2(r,r2,'comentarios'); o.avisos.push('a lista veio dos comentários que o AutoCAD deixa no PDF'); return o; } }
   let OPS=op.OPS||(typeof window!=='undefined'&&window.pdfjsLib&&window.pdfjsLib.OPS); if(!OPS)return r;
-  const ft=semRepetir(base,fragmentosDosTracos(caminhosDoPdfJs(await page.getOperatorList(),OPS),{ang})); if(!ft.length)return r;
+  const ft=semRepetir(base,fragmentosDosTracos(caminhosDoPdfJs(await page.getOperatorList(),OPS),{ang,inclinadas:!r.numero,dicionario:op.dicionario})); if(!ft.length)return r;
   const r3=lerDesenho(base.concat(ft),op); const ganhou=r3.lista==='lida'&&r.lista!=='lida', num=!r.numero&&r3.numero; if(!ganhou&&!num)return r;
   const o=junta2(r,r3,ganhou||num?'tracos':'texto'); if(ganhou)o.avisos.push('a lista foi lida pelo desenho das letras (traços): conferir com a folha antes de gravar'); return o; }
 /*FIMTRACOS*/
 const api={lerPagina,lerDesenho,fragmentosDoPdfJs,fragmentosDasAnotacoes,caminhosDoPdfJs,fragmentosDosTracos,_:{separaLetras,prepara,leLinha,caixa,par}}; if(typeof module!=='undefined'&&module.exports)module.exports=api; else raiz.LeitorDesenho=api;
 })(typeof window!=='undefined'?window:globalThis);
 // ---------- Leitura do desenho em PDF: lê a lista de peças, confere as dúvidas e monta a estrutura ----------
-let _ld=null;
+let _ld=null, _ldAberto=null; // _ldAberto: gravação começada e ainda não concluída
+const _ldDes=d=>{ const n=_normDesenho(d); return /\d{2}/.test(n)?n:''; }; // "S/N" e parecidos não identificam uma peça
+const _ldAnexo=u=>u.length*.75;
 const _LD_T={fabricar:'Fabricar',comercial:'Comprar',materia_prima:'Matéria-prima'}, _LD_DE={'fabricar':'fabricar','comprar':'comercial','matéria-prima':'materia_prima'};
 const _LD_INFO=/^(peso não lido|este modelo de folha|acentos do PDF|material do carimbo|revisão|o arquivo foi anexado)/i; // só informação: não pede conferência
 function ldAbrir(eq){
+  if(_ldAberto){ _ld=_ldAberto; _modalDin('modalLd',{titulo:'<h3 style="margin:0;font-size:16px">Ler desenhos em PDF — '+_pEsc(_ld.nome||'Equipamento')+'</h3>',corpo:'<div id="ldCorpo"></div>'},920); ldRender(); return; }
   const d=eq?desenhosRecebidos.find(x=>x.id===eq):null; if(eq&&!d) return;
   _ld={eq:eq||null,base:crypto.randomUUID(),folhas:[],lendo:0,avisos:[],pdv:d?.pdv_id||'',nome:d?.nome_equipamento||'',ordens:'todas',plano:null,enviando:false,prog:''};
   _modalDin('modalLd',{titulo:'<h3 style="margin:0;font-size:16px">Ler desenhos em PDF'+(d?' — '+_pEsc(d.nome_equipamento||'Equipamento'):'')+'</h3>',corpo:'<div id="ldCorpo"></div>'},920); ldRender();
@@ -41703,56 +41735,67 @@ async function _ldLerArquivo(L,a){
   if(!/\.pdf$/i.test(a.name)&&a.type!=='application/pdf'){ L.avisos.push(a.name+': somente arquivos PDF podem ser lidos.'); return; }
   const url=await new Promise((ok,er)=>{ const r=new FileReader(); r.onload=()=>ok('data:application/pdf;base64,'+String(r.result).split(',')[1]); r.onerror=er; r.readAsDataURL(a); });
   const pdf=await window.pdfjsLib.getDocument({data:new Uint8Array(await a.arrayBuffer())}).promise; let ult=null;
-  try{ for(let n=1;n<=Math.min(pdf.numPages,40);n++){
+  if(pdf.numPages>60) L.avisos.push(a.name+': o arquivo tem '+pdf.numPages+' páginas e só as 60 primeiras foram lidas. Separe o restante em outro arquivo.');
+  try{ for(let n=1;n<=Math.min(pdf.numPages,60);n++){
     const pg=await pdf.getPage(n), D=window.LeitorDesenho, r=D.lerPagina?await D.lerPagina(pg):D.lerDesenho(D.fragmentosDoPdfJs((await pg.getTextContent()).items));
     const linhas=(r.itens||[]).map(i=>({item:i.item,q:i.qtd,nome:(i.denominacao||'').replace(/\s+[-–]$/,''),med:i.medida||'',mat:i.material||'',des:i.desenho||'',tipo:_LD_DE[i.tipo]||'',duv:i.duvida||'',ok:!i.duvida}));
-    if(ult&&(!r.numero||r.numero===ult.num)){ // continuação do mesmo desenho
+    if(ult&&(r.numero?_normDesenho(r.numero)===_normDesenho(ult.num):linhas.length)){ // continuação do mesmo desenho
       if(linhas.length){ ult.linhas.push(...linhas); ult.duv.push('A lista continua na página '+n+' do arquivo: conferir'); ult.ok=false; } continue; }
     const lida=r.lista==='lida', duv=[...new Set((r.avisos||[]).filter(t=>!_LD_INFO.test(t)&&!/^nenhuma lista em texto/.test(t)))];
     if(!lida&&!duv.some(t=>/lista/.test(t))) duv.push('nenhuma lista de peças foi lida nesta folha. Veja o desenho: se houver lista, inclua as linhas; se for uma peça única, está certo');
-    const f={k:'f'+Math.random().toString(36).slice(2,9),arq:a.name,url,tam:a.size,num:r.numero||'',nome:r.nome||'',mat:r.material||'',rev:r.revisao||'',peso:r.peso,equip:r.equipamento||'',pai:r.desenhoMontagem||'',linhas,duv,ok:!duv.length&&!!r.numero&&!!r.nome,q:1,qOk:false};
+    const f={k:'f'+Math.random().toString(36).slice(2,9),arq:a.name+(pdf.numPages>1?' (página '+n+')':''),url:pdf.numPages>1||a.size>2e6?await _ldPagina(pg):url,num:r.numero||'',nome:r.nome||'',mat:r.material||'',rev:r.revisao||'',peso:r.peso,equip:r.equipamento||'',pai:r.desenhoMontagem||'',linhas,duv,ok:!duv.length&&!!r.numero&&!!r.nome,q:1,qOk:false};
     const ja=f.num&&L.folhas.find(x=>_normDesenho(x.num)===_normDesenho(f.num));
-    if(ja){ const nova=String(f.rev).localeCompare(String(ja.rev),'pt-BR',{numeric:true})>0; L.avisos.push('O desenho '+f.num+' foi enviado mais de uma vez: '+(nova?'ficou a revisão '+f.rev:'ficou a que já estava na lista')+'.'); if(!nova) continue; L.folhas[L.folhas.indexOf(ja)]=f; }
+    if(ja){ const nova=String(f.rev).localeCompare(String(ja.rev),'pt-BR',{numeric:true})>0; L.avisos.push('O desenho '+f.num+' foi enviado mais de uma vez: '+(nova?'ficou a revisão '+f.rev:'ficou a que já estava na lista')+'.'); if(!nova){ ult=f; continue; } L.folhas[L.folhas.indexOf(ja)]=f; }
     else L.folhas.push(f);
     ult=f; if(!L.nome&&f.equip) L.nome=f.equip;
   } }finally{ try{ pdf.destroy(); }catch(e){} }
 }
-const _ldFolha=n=>{ const d=_normDesenho(n); return d?_ld.folhas.find(f=>_normDesenho(f.num)===d):null; };
-const _ldUsos=f=>_ld.folhas.flatMap(p=>p===f?[]:p.linhas.filter(l=>l.tipo==='fabricar'&&l.des&&_normDesenho(l.des)===_normDesenho(f.num)).map(l=>({p,l})));
+// Arquivo com várias folhas ou muito grande: guarda a imagem só daquela folha, e não o arquivo inteiro em cada ordem
+async function _ldPagina(pg){
+  const v0=pg.getViewport({scale:1}), v=pg.getViewport({scale:2200/Math.max(v0.width,v0.height)}), c=document.createElement('canvas'); c.width=Math.round(v.width); c.height=Math.round(v.height);
+  const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height); await pg.render({canvasContext:g,viewport:v}).promise; const u=c.toDataURL('image/jpeg',.82); c.width=c.height=0; return u;
+}
+const _ldFolha=n=>{ const d=_ldDes(n); return d?_ld.folhas.find(f=>_ldDes(f.num)===d):null; };
+const _ldRepete=f=>!!_ldDes(f.num)&&_ld.folhas.some(x=>x!==f&&_ldDes(x.num)===_ldDes(f.num));
+const _ldPropria=(f,x)=>x.tipo==='fabricar'&&!!_ldDes(x.des)&&_ldDes(x.des)===_ldDes(f.num);
+const _ldUsos=f=>_ld.folhas.flatMap(p=>p===f?[]:p.linhas.filter(l=>l.tipo==='fabricar'&&_ldDes(l.des)&&_ldDes(l.des)===_ldDes(f.num)).map(l=>({p,l})));
 // Monta a árvore: quantidade do desenho é por conjunto; a gravada é o total da máquina
 function _ldPlano(){
-  const nos=[], r={nos,raizes:[],ja:[],dif:[],semPdf:[]}, ex=_ld.eq?_coletarArvoreDoEquipamento(_ld.eq):[], desDe=n=>n.tipo==='montagem'?n.numero_desenho:n.item_tipo==='fabricar'?n.desenho_peca:'', filhos=id=>ex.filter(n=>n.parent_id===id);
+  const nos=[], r={nos,raizes:[],ja:[],dif:[],semPdf:[],outro:[],circulo:[]}, gasto=new Set(), ex=_ld.eq?_coletarArvoreDoEquipamento(_ld.eq):[], desDe=n=>n.tipo==='montagem'?n.numero_desenho:n.item_tipo==='fabricar'?n.desenho_peca:'', filhos=id=>ex.filter(n=>n.parent_id===id);
   const poe=(f,q,pai,cam,e,l)=>{ // folha f dentro de pai
     let id=e?.id, t=e?(e.tipo==='montagem'?'m':'i'):null; const nome=f.nome||l?.nome||f.num, chave=cam.join('>');
     if(!e){ const m=f.linhas.length>0; t=m?'m':'i'; id='n'+nos.length; nos.push({id,t,pai,cam:chave,f,tipo:m?'montagem':'fabricar',nome,des:f.num,mat:f.linhas.length?'':[l?.med,f.mat||l?.mat].filter(Boolean).join(' - '),q,item:l?.item||null,por:l?.q}); }
     const eu={id,t,ex:!!e}, fe=e?filhos(e.id):[];
-    for(const x of f.linhas){
-      if(!x.tipo) continue; const tot=(x.q||0)*q, sub=x.tipo==='fabricar'&&x.des&&_normDesenho(x.des)!==_normDesenho(f.num)?_ldFolha(x.des):null, nm=x.nome+(x.tipo==='comercial'&&x.med?' '+x.med:'');
-      const igual=fe.find(n=>x.tipo==='fabricar'&&x.des?_normDesenho(desDe(n))===_normDesenho(x.des):n.item_tipo===x.tipo&&_ldChave(n.denominacao,x.tipo==='materia_prima'?n.desenho_peca:'')===_ldChave(nm,x.tipo==='materia_prima'?x.med:''));
-      if(igual){ r.ja.push(nm||x.des); if((Number(igual.quantidade)||1)!==tot) r.dif.push((nm||x.des)+': '+_fmtQ(Number(igual.quantidade)||1)+' no cadastro e '+_fmtQ(tot)+' pelo desenho'); }
-      if(sub&&!cam.includes(_normDesenho(sub.num))){ poe(sub,igual?Number(igual.quantidade)||1:tot,eu,[...cam,x.item+':'+_normDesenho(sub.num),_normDesenho(sub.num)],igual,x); continue; }
+    for(const [ix,x] of f.linhas.entries()){
+      if(!x.tipo) continue; const tot=(x.q||0)*q, sub=x.tipo==='fabricar'&&!_ldPropria(f,x)?_ldFolha(x.des):null, nm=x.nome+(x.tipo==='comercial'&&x.med?' '+x.med:'');
+      const igual=fe.find(n=>!gasto.has(f.k+n.id)&&(x.tipo==='fabricar'&&_ldDes(x.des)?_ldDes(desDe(n))===_ldDes(x.des):n.item_tipo===x.tipo&&_ldChave(n.denominacao,x.tipo==='materia_prima'?n.desenho_peca:'')===_ldChave(nm,x.tipo==='materia_prima'?x.med:'')));
+      if(igual){ gasto.add(f.k+igual.id); r.ja.push(nm||x.des); if((Number(igual.quantidade)||1)!==tot) r.dif.push((nm||x.des)+': '+_fmtQ(Number(igual.quantidade)||1)+' no cadastro e '+_fmtQ(tot)+' pelo desenho'); }
+      if(!igual&&x.tipo==='fabricar'&&_ldDes(x.des)&&!_ldPropria(f,x)){ // já existe em outro ponto da máquina: perguntar
+        const la=ex.filter(n=>_ldDes(desDe(n))===_ldDes(x.des)); if(la.length){ if(x.outro==='mesma'){ r.ja.push(nm||x.des); continue; } if(!x.outro) r.outro.push({f,x,i:ix,la}); } }
+      if(sub&&cam.includes(_ldDes(sub.num))){ if(!r.circulo.includes(sub)) r.circulo.push(sub); continue; }
+      if(sub){ poe(sub,igual?Number(igual.quantidade)||1:tot,eu,[...cam,ix+':'+sub.k,_ldDes(sub.num)],igual,x); continue; }
       if(igual) continue;
-      if(x.tipo==='fabricar'&&x.des&&!sub) r.semPdf.push(x.des);
-      nos.push({id:'n'+nos.length,t:'i',pai:eu,cam:chave+'>'+x.item+':'+f.linhas.indexOf(x),f:null,tipo:x.tipo,nome:nm||x.des,des:x.tipo==='materia_prima'?x.med:x.tipo==='fabricar'?x.des:'',mat:x.tipo==='fabricar'?[x.med,x.mat].filter(Boolean).join(' - '):x.mat,q:tot,item:x.item,por:x.q});
+      if(x.tipo==='fabricar'&&x.des&&!_ldPropria(f,x)) r.semPdf.push(x.des);
+      nos.push({id:'n'+nos.length,t:'i',pai:eu,cam:chave+'>'+ix,f:null,tipo:x.tipo,nome:nm||x.des,des:x.tipo==='materia_prima'?x.med:x.tipo==='fabricar'?x.des:'',mat:x.tipo==='fabricar'?[x.med,x.mat].filter(Boolean).join(' - '):x.mat,q:tot,item:x.item,por:x.q});
     }
   };
   for(const f of _ld.folhas){ if(_ldUsos(f).length) continue;
-    const n=_normDesenho(f.num), la=ex.filter(e=>n&&_normDesenho(desDe(e))===n);
+    const n=_ldDes(f.num), la=ex.filter(e=>n&&_ldDes(desDe(e))===n);
     if(la.length){ r.raizes.push({f,la}); la.forEach(e=>poe(f,Number(e.quantidade)||1,null,[e.id,n],e)); continue; }
-    const pf=f.pai?_ldFolha(f.pai):null, pe=f.pai?ex.find(e=>_normDesenho(desDe(e))===_normDesenho(f.pai)):null;
+    const pf=f.pai?_ldFolha(f.pai):null, pe=_ldDes(f.pai)?ex.find(e=>_ldDes(desDe(e))===_ldDes(f.pai)):null;
     r.raizes.push({f,em:pe?(pe.nome_montagem||pe.denominacao):null,falta:pf&&pf!==f?pf.num:null});
-    poe(f,f.q||1,pe?{id:pe.id,t:pe.tipo==='montagem'?'m':'i',ex:true}:null,['raiz',n||f.k]);
+    poe(f,f.q||1,pe?{id:pe.id,t:pe.tipo==='montagem'?'m':'i',ex:true}:null,['raiz:'+f.k,n]);
   }
   // folhas que só aparecem em círculo não entram na árvore
-  const usadas=new Set([...nos.map(x=>x.f?.k),...r.raizes.map(x=>x.f.k)]); r.circulo=_ld.folhas.filter(f=>!usadas.has(f.k)&&!_ldUsos(f).some(u=>usadas.has(u.p.k)));
+  const usadas=new Set([...nos.map(x=>x.f?.k),...r.raizes.map(x=>x.f.k)]); _ld.folhas.filter(f=>!usadas.has(f.k)&&!_ldUsos(f).some(u=>usadas.has(u.p.k))&&!r.circulo.includes(f)).forEach(f=>r.circulo.push(f));
   return r;
 }
 function _ldPend(P){ // tudo que precisa do olho de uma pessoa antes de gravar
   const l=[]; for(const f of _ld.folhas){
-    if(!f.num||!f.nome||!f.ok) l.push({f,tipo:'folha'});
-    f.linhas.forEach((x,i)=>{ if(!x.ok||!x.tipo||!x.q||!(x.nome||x.des)) l.push({f,x,i,tipo:'linha'}); });
+    if(!f.num||!f.nome||!f.ok||_ldRepete(f)) l.push({f,tipo:'folha'});
+    f.linhas.forEach((x,i)=>{ if(!x.ok||_ldPropria(f,x)||!x.tipo||!x.q||!(x.nome||x.des)) l.push({f,x,i,tipo:'linha'}); });
     const z=P.raizes.find(r=>r.f===f); if(z&&!z.la&&!f.qOk) l.push({f,tipo:'qtd',z});
-  } return l;
+  } P.outro.forEach(o=>{ if(!l.some(z=>z.x===o.x)) l.push({...o,tipo:'outro'}); }); return l;
 }
 const _ldBt=(f,fn,t,c)=>`<button class="btn ${c||''}" onclick="${fn}">${t}</button>`;
 function _ldCampos(f,x,i){
@@ -41761,8 +41804,8 @@ function _ldCampos(f,x,i){
 }
 function ldRender(){
   const el=document.getElementById('ldCorpo'); if(!el||!_ld) return; const L=_ld, ab=new Set([...el.querySelectorAll('details[open]')].map(x=>x.dataset.k));
-  if(L.plano){ el.innerHTML=`<div class="ld-env" role="status"><b>${L.enviando?'Gravando a estrutura':'O envio não foi concluído'}</b><p>${_pEsc(L.prog)}</p>${L.enviando?'':'<button class="btn primary" onclick="ldEnviar()">Continuar o envio</button>'}</div>`; return; }
-  const novo=!L.eq, P=L.folhas.length?_ldPlano():null, pend=P?_ldPend(P):[], mb=L.folhas.filter((f,i)=>L.folhas.findIndex(z=>z.url===f.url)===i).reduce((a,f)=>a+f.tam,0)/1048576;
+  if(L.plano){ el.innerHTML=`<div class="ld-env" role="status"><b>${L.enviando?'Gravando a estrutura':'O envio não foi concluído'}</b><p>${_pEsc(L.prog)}</p>${L.enviando?'':'<div class="ld-b" style="justify-content:center"><button class="btn" onclick="ldEncerra()">Encerrar</button><button class="btn primary" onclick="ldEnviar()">Continuar o envio</button></div>'}</div>`; return; }
+  const novo=!L.eq, P=L.folhas.length?_ldPlano():null, pend=P?_ldPend(P):[], rep=novo&&L.pdv?desenhosRecebidos.find(d=>d.pdv_id===L.pdv&&_oN(d.nome_equipamento||'').trim()===_oN(L.nome).trim()):null;
   let h=L.avisos.map(a=>`<div class="ld-av">${_pEsc(a)}</div>`).join('');
   h+=`<label class="ld-up${L.folhas.length?' min':''}"><input type="file" accept="application/pdf,.pdf" multiple onchange="ldArquivos(this)"${L.lendo?' disabled':''}><b>${L.lendo?'Lendo '+L.lendo+(L.lendo===1?' arquivo':' arquivos'):L.folhas.length?'Adicionar mais desenhos':'Escolher os desenhos em PDF'}</b>${L.folhas.length?'':'<span>Envie a montagem e os desenhos das peças de uma vez. O sistema lê a lista de cada folha e liga uma à outra.</span>'}</label>`;
   if(P){
@@ -41771,8 +41814,9 @@ function ldRender(){
     h+=`<div class="ld-tot">${tot.map(([t,r])=>`<div class="${t}"><b>${cont(t)}</b><span>${r}</span></div>`).join('')}</div>`;
     if(pend.length) h+=`<section class="ld-pend"><h4>Conferir <span>${pend.length}</span></h4>${pend.map(z=>{ const f=z.f, ver=_ldBt(f,`ldVer('${f.k}')`,'Ver desenho'); 
       if(z.tipo==='qtd') return `<div class="ld-p"><div class="t"><b>${_pEsc(f.nome||f.num||f.arq)}</b><small>${_pEsc(f.num)}</small></div><p>Quantos conjuntos destes a máquina leva${z.z.em?' em '+_pEsc(z.z.em):''}?${z.z.falta?' O desenho indica a montagem '+_pEsc(z.z.falta)+', mas não aparece na lista dela.':''}</p><div class="ld-b"><input class="ld-q" type="number" min="1" step="1" inputmode="numeric" aria-label="Quantidade de conjuntos" value="${f.q}" onchange="ldEd('${f.k}',null,'q',this.value)">${_ldBt(f,`ldOk('${f.k}',null,'q')`,'Confirmar','primary')}${ver}</div></div>`;
-      if(z.tipo==='folha') return `<div class="ld-p"><div class="t"><b>${_pEsc(f.nome||f.arq)}</b><small>${_pEsc(f.num||'sem número')}</small></div>${f.duv.map(d=>`<p>${_pEsc(d[0].toUpperCase()+d.slice(1))}.</p>`).join('')}<div class="ld-c"><label><span>Nº do desenho</span><input value="${_pEsc(f.num)}" onchange="ldEd('${f.k}',null,'num',this.value)"></label><label class="g"><span>Nome</span><input value="${_pEsc(f.nome)}" onchange="ldEd('${f.k}',null,'nome',this.value)"></label><label><span>Material</span><input value="${_pEsc(f.mat)}" onchange="ldEd('${f.k}',null,'mat',this.value)"></label></div><div class="ld-b">${_ldBt(f,`ldOk('${f.k}',null)`,'Está certo','primary')}${ver}${_ldBt(f,`ldLinha('${f.k}')`,'Incluir linha')}</div></div>`;
-      return `<div class="ld-p"><div class="t"><b>${_pEsc(z.x.nome||'Linha '+z.x.item)}</b><small>Item ${_pEsc(z.x.item)} de ${_pEsc(f.nome||f.num)}</small></div>${z.x.duv?`<p>${_pEsc(z.x.duv[0].toUpperCase()+z.x.duv.slice(1))}.</p>`:''}${_ldCampos(f,z.x,z.i)}<div class="ld-b">${_ldBt(f,`ldOk('${f.k}',${z.i})`,'Está certo','primary')}${ver}${_ldBt(f,`ldTira('${f.k}',${z.i})`,'Excluir linha')}</div></div>`; }).join('')}</section>`;
+      if(z.tipo==='outro') return `<div class="ld-p"><div class="t"><b>${_pEsc(z.x.nome||z.x.des)}</b><small>${_pEsc(z.x.des)} · Item ${_pEsc(z.x.item)} de ${_pEsc(f.nome||f.num)}</small></div><p>Esta peça já está em outro ponto desta máquina, com quantidade ${_fmtQ(z.la.reduce((t,n)=>t+(Number(n.quantidade)||1),0))}. É a mesma ou é adicional?</p><div class="ld-b">${_ldBt(f,`ldOutro('${f.k}',${z.i},'mesma')`,'É a mesma: não incluir')}${_ldBt(f,`ldOutro('${f.k}',${z.i},'adicional')`,'É adicional: incluir')}${ver}</div></div>`;
+      if(z.tipo==='folha') return `<div class="ld-p"><div class="t"><b>${_pEsc(f.nome||f.arq)}</b><small>${_pEsc(f.num||'sem número')}</small></div>${(_ldRepete(f)?['outro desenho desta leitura tem o mesmo número: corrija o número ou retire um deles',...f.duv]:f.duv).map(d=>`<p>${_pEsc(d[0].toUpperCase()+d.slice(1))}.</p>`).join('')}<div class="ld-c"><label><span>Nº do desenho</span><input value="${_pEsc(f.num)}" onchange="ldEd('${f.k}',null,'num',this.value)"></label><label class="g"><span>Nome</span><input value="${_pEsc(f.nome)}" onchange="ldEd('${f.k}',null,'nome',this.value)"></label><label><span>Material</span><input value="${_pEsc(f.mat)}" onchange="ldEd('${f.k}',null,'mat',this.value)"></label></div><div class="ld-b">${_ldBt(f,`ldOk('${f.k}',null)`,'Está certo','primary')}${ver}${_ldBt(f,`ldLinha('${f.k}')`,'Incluir linha')}${_ldBt(f,`ldTira('${f.k}',null)`,'Retirar desenho')}</div></div>`;
+      return `<div class="ld-p"><div class="t"><b>${_pEsc(z.x.nome||'Linha '+z.x.item)}</b><small>Item ${_pEsc(z.x.item)} de ${_pEsc(f.nome||f.num)}</small></div>${_ldPropria(f,z.x)?'<p>O número do desenho desta linha é o da própria folha. Escolha outro destino ou corrija o número.</p>':''}${z.x.duv?`<p>${_pEsc(z.x.duv[0].toUpperCase()+z.x.duv.slice(1))}.</p>`:''}${_ldCampos(f,z.x,z.i)}<div class="ld-b">${_ldBt(f,`ldOk('${f.k}',${z.i})`,'Está certo','primary')}${ver}${_ldBt(f,`ldTira('${f.k}',${z.i})`,'Excluir linha')}</div></div>`; }).join('')}</section>`;
     const porPai={}; P.nos.forEach(n=>{ const k=n.pai?n.pai.id:''; (porPai[k]=porPai[k]||[]).push(n); });
     const no=(n,nv)=>{ const fs=porPai[n.id]||[], f=n.f; return `<li class="${n.tipo}"><div class="n"><i></i><div><b>${_pEsc(n.nome)}</b><small>${[n.des,n.mat].filter(Boolean).map(_pEsc).join(' · ')}</small></div><span class="q">${n.por&&n.por!==n.q?`<small>${_fmtQ(n.por)} por conjunto</small>`:''}<b>${_fmtQ(n.q)}</b></span></div>${fs.length?`<ul>${fs.map(x=>no(x,nv+1)).join('')}</ul>`:''}</li>`; };
     const topo=[...(porPai['']||[]),...Object.keys(porPai).filter(k=>k&&!/^n\d+$/.test(k)).flatMap(k=>porPai[k])];
@@ -41780,9 +41824,10 @@ function ldRender(){
     const inf=[]; if(P.ja.length) inf.push(['Já cadastrados: '+P.ja.length+'. Não serão repetidos.',P.ja]); if(P.dif.length) inf.push(['Quantidade diferente do cadastro: '+P.dif.length+'. O cadastro não será alterado.',P.dif,1]); const sp=[...new Set(P.semPdf)]; if(sp.length) inf.push(['Peças sem o desenho enviado: '+sp.length,sp]);
     h+=inf.map(([t,l,a],i)=>`<details class="ld-inf${a?' al':''}" data-k="i${i}"${ab.has('i'+i)?' open':''}><summary>${t}</summary>${l.map(x=>`<div>${_pEsc(x)}</div>`).join('')}</details>`).join('');
     if(P.circulo.length) h+=`<div class="ld-av">Os desenhos ${_pEsc(P.circulo.map(f=>f.num).join(', '))} citam um ao outro e ficaram fora. Corrija o número do desenho nas linhas.</div>`;
-    h+=`<details class="ld-fol" data-k="fol"${ab.has('fol')?' open':''}><summary>Desenhos lidos: ${L.folhas.length}</summary>${L.folhas.map(f=>`<details data-k="${f.k}"${ab.has(f.k)?' open':''}><summary><b>${_pEsc(f.num||f.arq)}</b> ${_pEsc(f.nome)}${f.rev?' · Rev. '+_pEsc(f.rev):''} · ${f.linhas.length?f.linhas.length+(f.linhas.length===1?' linha':' linhas'):'sem lista'}</summary><div class="ld-b">${_ldBt(f,`ldVer('${f.k}')`,'Ver desenho')}${_ldBt(f,`ldLinha('${f.k}')`,'Incluir linha')}${_ldBt(f,`ldTira('${f.k}',null)`,'Retirar desenho')}</div>${f.linhas.map((x,i)=>`<div class="ld-ln">${_ldCampos(f,x,i)}${_ldBt(f,`ldTira('${f.k}',${i})`,'Excluir linha')}</div>`).join('')}</details>`).join('')}</details>`;
-    const ord=_ldOrdens(P,L.ordens).length, pode=!pend.length&&!L.lendo&&!P.circulo.length&&P.nos.length&&(!novo||(L.pdv&&L.nome));
-    h+=`<div class="ld-pe"><label><span>Ordens de produção</span><select onchange="_ld.ordens=this.value;ldRender()"><option value="todas">Abrir para peças e montagens</option><option value="pecas"${L.ordens==='pecas'?' selected':''}>Abrir só para as peças</option><option value="nao"${L.ordens==='nao'?' selected':''}>Não abrir agora</option></select><small>${L.ordens==='nao'?'Sem a ordem, o PDF não fica guardado no sistema.':ord+(ord===1?' ordem':' ordens')+' com o desenho anexado · '+_fmtQ(Math.round(mb*10)/10)+' MB'}</small></label><button class="btn primary" ${pode?'':'disabled'} onclick="ldEnviar()">${pend.length?'Falta conferir '+pend.length:novo&&!L.pdv?'Selecione o pedido':novo&&!L.nome?'Informe o equipamento':!P.nos.length?'Nada novo para gravar':'Criar estrutura'}</button></div>`;
+    h+=`<details class="ld-fol" data-k="fol"${ab.has('fol')?' open':''}><summary>Desenhos lidos: ${L.folhas.length}</summary>${L.folhas.map(f=>`<details data-k="${f.k}"${ab.has(f.k)?' open':''}><summary><b>${_pEsc(f.num||f.arq)}</b> ${_pEsc(f.nome)}${f.rev?' · Rev. '+_pEsc(f.rev):''} · ${f.linhas.length?f.linhas.length+(f.linhas.length===1?' linha':' linhas'):'sem lista'}</summary><div class="ld-b">${_ldBt(f,`ldVer('${f.k}')`,'Ver desenho')}${_ldBt(f,`ldLinha('${f.k}')`,'Incluir linha')}${_ldBt(f,`ldTira('${f.k}',null)`,'Retirar desenho')}</div>${P.raizes.some(r=>r.f===f&&!r.la)?`<div class="ld-c"><label><span>Conjuntos na máquina</span><input type="number" min="1" step="1" inputmode="numeric" value="${f.q}" onchange="ldEd('${f.k}',null,'q',this.value)"></label></div>`:''}${f.linhas.map((x,i)=>`<div class="ld-ln">${_ldCampos(f,x,i)}${_ldBt(f,`ldTira('${f.k}',${i})`,'Excluir linha')}</div>`).join('')}</details>`).join('')}</details>`;
+    if(rep) h+=`<div class="ld-av">Este pedido já tem o equipamento ${_pEsc(rep.nome_equipamento||'')}. Complete a estrutura dele ou informe outro nome.<div class="ld-b"><button class="btn" onclick="_ld.eq='${_pEsc(rep.id)}';ldRender()">Completar o existente</button></div></div>`;
+    const lo=_ldOrdens(P,L.ordens), ord=lo.length, mb=lo.reduce((t,o)=>t+(o.f?_ldAnexo(o.f.url):0),0)/1048576, pode=!rep&&!pend.length&&!L.lendo&&!P.circulo.length&&P.nos.length&&(!novo||(L.pdv&&L.nome));
+    h+=`<div class="ld-pe"><label><span>Ordens de produção</span><select onchange="_ld.ordens=this.value;ldRender()"><option value="todas">Abrir para peças e montagens</option><option value="pecas"${L.ordens==='pecas'?' selected':''}>Abrir só para as peças</option><option value="nao"${L.ordens==='nao'?' selected':''}>Não abrir agora</option></select><small>${L.ordens==='nao'?'Sem a ordem, o PDF não fica guardado no sistema.':ord+(ord===1?' ordem':' ordens')+' com o desenho anexado · '+_fmtQ(Math.round(mb*10)/10)+' MB'}</small></label><button class="btn primary" ${pode?'':'disabled'} onclick="ldEnviar()">${pend.length?'Falta conferir '+pend.length:novo&&!L.pdv?'Selecione o pedido':novo&&!L.nome?'Informe o equipamento':rep?'Equipamento já existe':!P.nos.length?'Nada novo para gravar':'Criar estrutura'}</button></div>`;
   }
   const sc=el.closest('.modal'), y=sc?.scrollTop, at=el.contains(document.activeElement)?document.activeElement:null, ch=at&&(at.getAttribute('onchange')||at.getAttribute('onclick'));
   el.innerHTML=h; if(sc) sc.scrollTop=y;
@@ -41791,6 +41836,7 @@ function ldRender(){
 // Ao sair de um campo clicando em um botão, espera o clique terminar antes de redesenhar (senão o clique se perde)
 let _ldDedo=false; document.addEventListener('pointerdown',()=>{ _ldDedo=true; },true); for(const ev of ['pointerup','pointercancel']) document.addEventListener(ev,()=>{ _ldDedo=false; },true);
 function _ldDepois(){ if(_ldDedo) document.addEventListener('pointerup',()=>setTimeout(ldRender,0),{once:true}); else setTimeout(ldRender,0); }
+function ldOutro(k,i,v){ const x=_ld.folhas.find(z=>z.k===k)?.linhas[i]; if(x){ x.outro=v; ldRender(); } }
 function ldEd(k,i,c,v){
   const f=_ld.folhas.find(x=>x.k===k); if(!f) return; v=String(v).trim();
   if(i===null){ if(c==='q'){ f.q=Math.max(1,Math.round(_ldNum(v)||1)); } else f[c]=v; if(c==='num') f.qOk=false; }
@@ -41800,31 +41846,39 @@ function ldEd(k,i,c,v){
 function ldOk(k,i,q){
   const f=_ld.folhas.find(x=>x.k===k); if(!f) return;
   if(q) f.qOk=true;
-  else if(i===null){ if(!f.num||!f.nome){ showToast('Informe o número e o nome do desenho.','err'); return; } f.ok=true; }
-  else { const x=f.linhas[i]; if(!x.tipo||!x.q||!(x.nome||x.des)){ showToast('Informe o destino, a quantidade e o nome.','err'); return; } x.ok=true; }
+  else if(i===null){ if(/\uFFFD/.test(f.num+f.nome+f.mat)){ showToast('Há letra que não foi lida (\uFFFD). Corrija antes de confirmar.','err'); return; } if(_ldRepete(f)){ showToast('Outro desenho desta leitura tem o mesmo número.','err'); return; } if(!f.num||!f.nome){ showToast('Informe o número e o nome do desenho.','err'); return; } f.ok=true; }
+  else { const x=f.linhas[i]; if(/\uFFFD/.test(x.nome+x.med+x.mat+x.des)){ showToast('Há letra que não foi lida (\uFFFD). Corrija antes de confirmar.','err'); return; } if(_ldPropria(f,x)){ showToast('O número do desenho desta linha é o da própria folha.','err'); return; } if(!x.tipo||!x.q||!(x.nome||x.des)){ showToast('Informe o destino, a quantidade e o nome.','err'); return; } x.ok=true; }
   ldRender();
 }
 function ldLinha(k){ const f=_ld.folhas.find(x=>x.k===k); if(!f) return; f.linhas.push({item:String(Math.max(0,...f.linhas.map(l=>parseInt(l.item)||0))+1),q:1,nome:'',med:'',mat:'',des:'',tipo:'',duv:'',ok:false}); ldRender(); }
 async function ldTira(k,i){ const f=_ld.folhas.find(x=>x.k===k); if(!f||!await uiConfirm(i===null?'Retirar o desenho '+(f.num||f.arq)+' desta leitura?':'Excluir esta linha da leitura?')) return; if(i===null) _ld.folhas=_ld.folhas.filter(x=>x!==f); else f.linhas.splice(i,1); ldRender(); }
-function ldVer(k){ const f=_ld.folhas.find(x=>x.k===k); if(f) _abrirPdfBase64(f.url); }
+function ldVer(k){ const f=_ld.folhas.find(x=>x.k===k); if(f) _ehPdfBase64(f.url)?_abrirPdfBase64(f.url):_abrirImagemTelaCheia(f.url); }
 // Uma ordem por desenho: a mesma peça em mais de um ponto da máquina vira uma ordem com a soma
 function _ldOrdens(P,modo){
   if(modo==='nao') return []; const temMat=new Set(P.nos.filter(n=>n.tipo!=='materia_prima').map(n=>n.pai?.id)), m=new Map();
-  P.nos.forEach(n=>{ if(n.tipo!=='fabricar'&&!(n.tipo==='montagem'&&(modo==='todas'||!temMat.has(n.id)))) return; const k=_normDesenho(n.des)||n.id, g=m.get(k); if(g){ g.q+=n.q; g.nos.push(n); g.f=g.f||n.f; } else m.set(k,{k,nome:n.nome,des:n.des,mat:n.mat,q:n.q,f:n.f,nos:[n]}); });
+  P.nos.forEach(n=>{ if(n.tipo!=='fabricar'&&!(n.tipo==='montagem'&&(modo==='todas'||!temMat.has(n.id)))) return; const k=_ldDes(n.des)||n.id, g=m.get(k); if(g){ g.q+=n.q; g.nos.push(n); g.f=g.f||n.f; } else m.set(k,{k,nome:n.nome,des:n.des,mat:n.mat,q:n.q,f:n.f,nos:[n]}); });
   return [...m.values()];
 }
+async function ldEncerra(){ if(!await uiConfirm('Encerrar este envio? O que já foi gravado continua na estrutura, e as peças sem ordem ficam marcadas no mapa.',{okTxt:'Encerrar',cancelTxt:'Voltar'})) return; _ldAberto=null; _ld=null; fecharModal('modalLd'); await loadAll(); }
 function ldEnviar(){ return _umaVez('ld:enviar',async()=>{
   const L=_ld; if(!L) return; const passo=t=>{ L.prog=t; if(_ld===L) ldRender(); };
   if(!L.plano){
-    const P=_ldPlano(); if(_ldPend(P).length||!P.nos.length) return; const os=_ldOrdens(P,L.ordens);
+    let P=_ldPlano(); if(_ldPend(P).length||!P.nos.length) return; const os=_ldOrdens(P,L.ordens), marca=p=>JSON.stringify([p.nos.map(n=>[n.cam,n.q,n.pai?.id]),p.dif,p.outro.length]), antes=marca(P);
     if(!await uiConfirm('Gravar '+P.nos.length+(P.nos.length===1?' item':' itens')+' na estrutura'+(os.length?' e abrir '+os.length+(os.length===1?' ordem':' ordens')+' de produção':'')+'?',{tipo:'pergunta',okTxt:'Gravar',cancelTxt:'Revisar'})) return;
     const eq=L.eq||await _uuidDe('ld:'+L.base); for(const n of P.nos) n.uid=await _uuidDe('ld:'+L.base+':'+n.cam); for(const o of os) o.uid=await _uuidDe('ld:'+L.base+':op:'+o.k);
-    L.plano={eq,nos:P.nos,os,puladas:null};
+    if(new Set(P.nos.map(n=>n.uid)).size<P.nos.length){ uiAlert('Há linhas repetidas que não puderam ser separadas. Confira os desenhos lidos.'); return; }
+    if(L.eq){ // outra pessoa pode ter mudado a estrutura: confere no banco antes de gravar
+      try{ const [m,i]=await Promise.all([apiAll('montagens_recebidas','?order=id.asc'),apiAll('itens_desenho_recebido','?order=item_numero.asc,id.asc')]); montagensRecebidas=m; itensDesenhoRecebido=i; }catch(e){ uiAlert('Não foi possível conferir a estrutura atual. Verifique a internet e tente novamente.'); return; }
+      if(marca(_ldPlano())!==antes){ ldRender(); uiAlert('A estrutura desta máquina mudou enquanto os desenhos eram conferidos. A leitura foi atualizada: confira e grave novamente.'); return; }
+    }
+    L.plano={eq,nos:P.nos,os,puladas:null}; _ldAberto=L;
   }
   const pl=L.plano, por=new Map(pl.nos.map(n=>[n.id,n])), fat=(a,n)=>Array.from({length:Math.ceil(a.length/n)},(_,i)=>a.slice(i*n,i*n+n)); L.enviando=true;
-  const grava=async(t,l)=>{ for(const b of fat(l,80)){ const ja=new Set((await api('GET',t,null,'?select=id&id=in.('+b.map(x=>x.id).join(',')+')')).map(x=>x.id)), nv=b.filter(x=>!ja.has(x.id)); if(nv.length) await api('POST',t,nv); } };
+  let trava=false; const solta=async()=>{ if(trava){ trava=false; await api('PATCH','desenhos_recebidos',{bloqueado_em:null,bloqueado_por:null},'?id=eq.'+L.eq+'&select=id').catch(()=>{}); } };
+  const grava=async(t,l)=>{ for(const b of fat(l,80)){ const ja=new Set((await api('GET',t,null,'?select=id&id=in.('+b.map(x=>x.id).join(',')+')')).map(x=>x.id)), nv=b.filter(x=>!ja.has(x.id)); if(nv.length) await api('POST',t,nv,'?select=id'); } };
   try{
-    passo('Estrutura: '+pl.nos.length+' itens');
+    passo('Estrutura: '+pl.nos.length+(pl.nos.length===1?' item':' itens'));
+    if(L.eq){ const r=await api('PATCH','desenhos_recebidos',{bloqueado_em:new Date().toISOString(),bloqueado_por:usuarioLogado?.nome||null},'?id=eq.'+L.eq+'&or=(bloqueado_em.is.null,bloqueado_em.lt.'+encodeURIComponent(new Date(Date.now()-12e4).toISOString())+')&select=id'); if(!r.length){ L.enviando=false; passo('Outra pessoa está salvando este equipamento agora. Aguarde um momento e toque em Continuar.'); return; } trava=true; }
     if(!L.eq) await grava('desenhos_recebidos',[{id:pl.eq,pdv_id:L.pdv,data_recebimento:_diaLocal(),nome_equipamento:L.nome,criado_por:usuarioLogado?.nome||null}]);
     let falta=pl.nos.slice(); const feito=new Set();
     while(falta.length){ // nível por nível: o de cima precisa existir antes
@@ -41833,6 +41887,7 @@ function ldEnviar(){ return _umaVez('ld:enviar',async()=>{
         grava('itens_desenho_recebido',lev.filter(n=>n.t==='i').map(n=>({id:n.uid,desenho_id:n.pai?null:pl.eq,montagem_id:pm(n),item_pai_id:pi(n),item_numero:n.item,denominacao:n.nome||null,desenho_peca:n.des||null,material:n.mat||null,quantidade:n.q,tipo:n.tipo})))]);
       lev.forEach(n=>feito.add(n.id)); falta=falta.filter(n=>!feito.has(n.id));
     }
+    await solta();
     const pdv=L.eq?desenhosRecebidos.find(d=>d.id===L.eq)?.pdv_id||null:L.pdv;
     // peça que já tem ordem neste pedido não ganha outra
     if(!pl.puladas){ const at=pdv?await apiAll('ordens_producao','?select=id,numero,desenho&pdv_id=eq.'+pdv+'&excluida_em=is.null&order=id.asc'):[], nossas=new Set(pl.os.map(o=>o.uid)); pl.puladas=pl.os.filter(o=>_normDesenho(o.des)).map(o=>({o,x:at.find(z=>!nossas.has(z.id)&&_normDesenho(z.desenho)===_normDesenho(o.des))})).filter(z=>z.x); }
@@ -41840,9 +41895,11 @@ function ldEnviar(){ return _umaVez('ld:enviar',async()=>{
     for(const o of os){ passo('Ordens de produção: '+(++i)+' de '+os.length);
       await grava('ordens_producao',[{id:o.uid,pdv_id:pdv,descricao:o.nome,desenho:o.des||null,material:o.mat||null,quantidade:o.q,dt_abertura:_diaLocal(),foto_desenho:o.f?.url||null,criado_por:usuarioLogado?.nome||null}]);
       for(const [t,tb] of [['m','montagens_recebidas'],['i','itens_desenho_recebido']]){ const ids=o.nos.filter(n=>n.t===t).map(n=>n.uid); if(ids.length) await api('PATCH',tb,{ordem_id:o.uid},'?id=in.('+ids.join(',')+')&select=id'); } }
-    L.enviando=false; fecharModal('modalLd'); _ld=null; await loadAll(); if(desenhosRecebidos.some(d=>d.id===pl.eq)) _abrirDetalheEquipamento(pl.eq);
+    L.enviando=false; _ldAberto=null; if(_ld===L){ fecharModal('modalLd'); _ld=null; } await loadAll(); if(desenhosRecebidos.some(d=>d.id===pl.eq)) _abrirDetalheEquipamento(pl.eq);
     const pu=pl.puladas.map(z=>(z.o.des)+': ordem Nº '+z.x.numero); if(pu.length) uiAlert('Estrutura gravada. Estas peças já tinham ordem neste pedido e não ganharam outra:\n\n'+pu.join('\n')); else showToast('Estrutura gravada'+(os.length?' com '+os.length+(os.length===1?' ordem':' ordens')+' de produção':''));
-  }catch(e){ console.error('gravação da leitura:',e); L.enviando=false; passo('Verifique a internet e toque em Continuar. O que já foi gravado não será repetido. Se fechar esta janela, as peças sem ordem ficam marcadas no mapa.'); }
+  }catch(e){ console.error('gravação da leitura:',e); await solta(); L.enviando=false; const rede=/Failed to fetch|NetworkError|aborted|Load failed/i.test(String(e&&e.message||e));
+    passo((rede?'A internet caiu no meio do envio. Toque em Continuar.':'O banco não aceitou parte do envio. Toque em Continuar; se repetir, encerre e confira a estrutura.')+' O que já foi gravado não será repetido.');
+    if(!document.getElementById('modalLd')?.classList.contains('open')) uiAlert('O envio dos desenhos não foi concluído. Toque em Ler desenhos em PDF para continuar.'); await loadAll(); }
 }); }
 
 </script>
