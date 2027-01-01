@@ -6292,7 +6292,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2027-01-01 · build 589';
+const APP_BUILD='2027-01-01 · build 590';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -12423,6 +12423,147 @@ function orgRender(manterRolagem){
   if(_org.auto) orgAjustar(); else { const o=el.querySelector('.org'); if(o) o.style.zoom=_org.zoom; if(rol){ el.scrollLeft=rol[0]; el.scrollTop=rol[1]; } }
 }
 
+// ---------- Detalhamento: tudo o que a máquina precisa comprar, somado a partir da estrutura ----------
+const _DET_GR={chapa:'Chapas',barra:'Barras e cantoneiras',tubo:'Tubos',fix:'Parafusos, porcas e arruelas',rol:'Rolamentos e mancais',mot:'Motores e redutores',com:'Outros itens comprados',conf:'Medida para conferir'};
+const _DET_ACO=/((?:SAE|ASTM|AISI|DIN|NBR)[ -]?[A-Z]?\d{2,5}(?:\/\d{4})?(?:[A-Z]\b)?(?:-[A-Z\d]\b)?|\bA36\b|\bST[- ]?52\b|\bTD ?52\b|VMEC[\w-]*|A-134-AP|INOX(?: ?\d{3}L?)?|TECNIL|NYLON|BRONZE|LATÃO|ALUM[IÍ]NIO|(?:FOFO|FERRO FUNDIDO|AÇO FUNDIDO)(?: (?:NODULAR|CINZENTO))?)/gi;
+// Uma medida: 1.1/2" · 3/8 · 2" · 33,7 · Ø170 · #3 · MSG 14 (1,9)
+function _detMed(t){
+  t=String(t||'').trim(); const hash=/#/.test(t), dia=/[Ø⌀∅]/.test(t), p=t.match(/MSG.*\((\d+(?:[.,]\d+)?)\)/i); if(p) return {mm:+p[1].replace(',','.'),dia:false,rot:p[1]+' mm'};
+  const ok=o=>({...o,hash}); const x=t.replace(/[Ø⌀∅#]|mm|Comp\.?/gi,'').replace(/[”″]|''/g,'"').trim(); let m;
+  if(m=x.match(/^(?:(\d+)[. ]+)?(\d+)\/(\d+)\s*"?$/)){ if(!+m[3]) return null; return ok({mm:((+m[1]||0)+m[2]/m[3])*25.4,dia,rot:(m[1]?m[1]+'.':'')+m[2]+'/'+m[3]+'"'}); }
+  if(m=x.match(/^(\d+)\s*"$/)) return ok({mm:m[1]*25.4,dia,rot:m[1]+'"'});
+  if(m=x.match(/^(\d+(?:[.,]\d+)?)$/)){ const v=+m[1].replace(',','.'); return v>0?ok({mm:v,dia,rot:String(v).replace('.',',')+' mm'}):null; }
+  return null;
+}
+// Lê "CHAPA" + "1/2\" x 76 x 250" e devolve família, bitola, comprimento ou área de corte. null = não dá para calcular com segurança.
+function _detLer(nome,medida,material){
+  const tudo=(nome+' '+medida).toUpperCase(), achados=(material+' '+medida).match(_DET_ACO)||[], aco=(achados[0]||(/\d.*x/i.test(material)?'':material)||'').toUpperCase().replace(/\s+/g,' ').trim().replace(/^ST[- ]?52$/,'ST-52').replace(/(A\d+)B$/,'$1-B');
+  const sch=(tudo.match(/SCH\.? ?\d+/)||[''])[0].replace(/SCH\.? ?/,'SCH ');
+  let t=String(medida||'').replace(_DET_ACO,' ').replace(/SCH\.? ?\d+/gi,' ').replace(/\bou \([^)]*\)/i,' ');
+  const i=t.search(/MSG|[Ø⌀∅#\d]/i); if(i<0) return null; const cab=t.slice(0,i).toUpperCase(); t=t.slice(i).replace(/[\s-]*(LAMINADO|TREFILADO)?[\s-]*$/i,'');
+  const d=t.split(/\s*[xX×]\s*/).map(_detMed); if(d.length<2||d.some(x=>!x)) return null;
+  const dias=d.filter(x=>x.dia), ret=d.filter(x=>!x.dia);
+  const fdo=/FUNDID|FOFO/i.test(material), qual=n=>/CANTONEIRA/.test(n)?'cant':/ROSCAD/.test(n)?'x':/TUBO|\bTM\b/.test(n)?'tubo':/CHATA|\bCHT|RETANGULAR/.test(n)?'chata':/QUADRADA/.test(n)?'quad':/REDONDA|TARUGO/.test(n)?'red':/CHAPA|\bCH\b|PLACA/.test(n)?'chapa':/BARRA/.test(n)&&d[0].dia?'red':null;
+  let fam=qual(cab)||qual(nome.toUpperCase())||(/^#/.test(t)?'chapa':null); // vale primeiro o que está escrito no material, depois o nome da peça
+  if(!fam&&!fdo&&d.length===2&&d[0].dia&&!d[1].dia&&/SAE|AISI/.test(aco)&&/^(AÇO|EIXO|PINO.*|BUCHA)?\s*$/.test(cab)) fam='red';
+  if(fdo&&fam!=='red'&&fam!=='chapa') return null;
+  const r=(gr,fm,sec,o)=>({gr,fam:fm,sec,aco,...o}), PI4=Math.PI/4;
+  if(fam==='chapa'){
+    const h=ret.findIndex(x=>x.hash); if(h>0) ret.unshift(ret.splice(h,1)[0]); if(!ret.length||ret[0].mm>115||(h<0&&ret.length===3&&ret[0].mm>Math.min(ret[1].mm,ret[2].mm))) return null; const e=ret[0]; let a,b;
+    if(ret.length===3){ a=ret[1].mm; b=ret[2].mm; } else if(ret.length===1&&dias.length){ a=b=Math.max(...dias.map(x=>x.mm)); } else return null;
+    if(Math.min(a,b)<1) return null;
+    return r('chapa','Chapa',[e],{rot:'CHAPA '+e.rot,area:a*b/1e6,vol:a*b*e.mm});
+  }
+  if(fam==='red'){ if(d.length!==2||d[0].mm<5) return null; return r('barra','Redonda',[d[0]],{rot:'BARRA REDONDA Ø'+d[0].rot,comp:d[1].mm,vol:PI4*d[0].mm**2*d[1].mm}); }
+  if(fam==='quad'){ const q=d.length===3&&Math.abs(d[0].mm-d[1].mm)<.5?[d[0],d[2]]:d; if(q.length!==2) return null; return r('barra','Quadrada',[q[0]],{rot:'BARRA QUADRADA '+q[0].rot,comp:q[1].mm,vol:q[0].mm**2*q[1].mm}); }
+  if(fam==='chata'){ if(d.length!==3) return null; const c=[d[0],d[1]].sort((a,b)=>a.mm-b.mm); return r('barra','Chata',c,{rot:'BARRA CHATA '+c.map(x=>x.rot).join(' x '),comp:d[2].mm,vol:c[0].mm*c[1].mm*d[2].mm}); }
+  if(fam==='cant'){ if(d.length!==4&&(d.length!==3||Math.abs(d[2].mm-d[1].mm)<.5)) return null; const L=d[d.length-1], c=d.slice(0,-1).sort((a,b)=>a.mm-b.mm), e=c[0], a=c[1], b=c[2]||c[1]; return r('barra','Cantoneira',c,{rot:'CANTONEIRA '+[e,a,b].map(x=>x.rot).join(' x '),comp:L.mm,vol:(a.mm+b.mm-e.mm)*e.mm*L.mm}); }
+  if(fam==='tubo'){
+    const ext=d[0]; if(d.length===2){ return r('tubo','Tubo',[ext],{rot:'TUBO Ø'+ext.rot+(sch?' '+sch:''),sch,comp:d[1].mm,vol:0}); } // parede não informada: sem peso
+    if(d.length!==3) return null;
+    let int,L; if(dias.length===2&&d[1].dia){ int=d[1]; L=d[2]; } else if(d[2].mm<ext.mm*.2&&d[1].mm>ext.mm){ L=d[1]; int={mm:ext.mm-2*d[2].mm,rot:'parede '+d[2].rot,par:1}; } else if(d[1].mm<ext.mm){ int=d[1]; L=d[2]; } else return null;
+    if(int.mm<=0||int.mm>=ext.mm) return null;
+    return r('tubo','Tubo',[ext,int],{rot:'TUBO Ø'+ext.rot+(int.par?' x ':' x Ø')+int.rot,comp:L.mm,vol:PI4*(ext.mm**2-int.mm**2)*L.mm});
+  }
+  return null;
+}
+const _detDens=a=>/INOX|AISI ?3\d\d/i.test(a)?7.93:/SAE|AISI|ASTM|A[ÇC]O|DIN|NBR|VMEC|A-134|A36|ST[- ]?52/i.test(a)&&!/FUNDIDO/i.test(a)?7.85:0;
+const _detGrupo=n=>/PARAFUSO|PORCA|ARRUELA|CUPILHA|CONTRAPINO|PRISIONEIRO|REBITE|ANEL EL[AÁ]STICO|BARRA ROSC/i.test(n)?'fix':/ROLAMENTO|MANCAL|\bUC[A-Z]*\s?\d/i.test(n)?'rol':/MOTOR|REDUTOR/i.test(n)?'mot':'com';
+let _det=null;
+function _detCalc(){
+  const nos=_coletarArvoreDoEquipamento(_det.id), por={}, filhos={}; nos.forEach(n=>{ por[n.id]=n; (filhos[n.parent_id]=filhos[n.parent_id]||[]).push(n); });
+  const G=new Map(), r={linhas:[],semMedida:[],prontos:0,naLista:0,qtdDuvida:0,emProd:nos.some(n=>n.ordem_id)}, pronto=n=>!!n.ordem_id&&ordens.find(o=>o.id===n.ordem_id)?.status==='concluido';
+  for(const n of nos){
+    const mont=n.tipo==='montagem', tp=mont?'montagem':n.item_tipo, com=tp==='comercial'||tp==='materia_prima', nome=(mont?n.nome_montagem:n.denominacao)||'';
+    const temMP=(filhos[n.id]||[]).some(c=>c.item_tipo==='materia_prima');
+    if(!com&&temMP) continue; // o material dela já está detalhado nos filhos
+    const lido=com?(tp==='materia_prima'?_detLer(nome,n.desenho_peca||n.material||'',n.material||''):null):_detLer(mont?'':nome,n.material||'',n.material||'');
+    if(mont&&!lido) continue;
+    let feito=!com&&(pronto(n)||Number(n.qtd_comprada)>0), mult=1; for(let p=por[n.parent_id],k=0;p&&k<30;p=por[p.parent_id],k++){ if(pronto(p)) feito=true; mult*=Number(p.quantidade)||1; }
+    if(feito){ r.prontos++; continue; }
+    const lig=com?n.item_compra_id:n.material_compra_id; if(lig&&itens.some(i=>i.id===lig)){ r.naLista++; continue; }
+    const q=(Number(n.quantidade)||1)*(_det.mult?mult:1), pai=por[n.parent_id];
+    const onde=com?(pai?(pai.nome_montagem||pai.denominacao||''):'Montagem final'):nome;
+    if(!com&&!lido){ r.semMedida.push({nome,mat:n.material||''}); continue; }
+    const gr=lido?lido.gr:tp==='materia_prima'?'conf':_detGrupo(nome), med=n.desenho_peca||'';
+    const rot=lido?lido.rot:(nome.trim()+(tp==='materia_prima'&&med?' '+med:'')).toUpperCase(), aco=lido?lido.aco:(n.material||'');
+    const key=gr+'|'+_oN(lido?lido.fam+' '+lido.sec.map(x=>x.mm.toFixed(1)).join(' ')+' '+(lido.sch||''):rot.replace(/"/g,' pol '))+'|'+_oN(aco);
+    let g=G.get(key); if(!g) G.set(key,g={key,gr,rot,aco,fam:lido?.fam,sec:lido?.sec,sch:lido?.sch,pecas:0,comp:0,area:0,kg:0,semKg:false,nos:[],onde:[],duvida:false});
+    g.pecas+=q; g.nos.push({id:n.id,t:mont?'montagens_recebidas':'itens_desenho_recebido',c:com?'item_compra_id':'material_compra_id'});
+    if(lido){ g.comp+=(lido.comp||0)*q; g.area+=(lido.area||0)*q; const dn=_detDens(aco); if(dn&&lido.vol) g.kg+=lido.vol*dn/1e6*q; else g.semKg=true; }
+    const baixa=!_det.mult&&pai&&(Number(pai.quantidade)||1)>(Number(n.quantidade)||1); if(baixa){ g.duvida=true; r.qtdDuvida++; }
+    g.onde.push({q,nome:onde,med:lido?(med||n.material):'',baixa});
+  }
+  const ativos=(estoqueItens||[]).filter(e=>!e.oculto), sb=1+(_det.sobra||0)/100, cima=(v,c)=>Math.ceil(v*c-1e-6)/c;
+  let estLido=null;
+  for(const g of G.values()){
+    if(g.fam){ // matéria-prima: avisa o que há parecido, sem descontar (as sobras têm medidas variadas)
+      estLido=estLido||ativos.map(e=>({e,l:_detLer(e.tipo_peca||e.descricao||'',(e.tipo_peca||e.descricao||''),e.material||'')})).filter(x=>x.l&&_saldoAtualEstoqueItem(x.e)>0);
+      g.parecidos=estLido.filter(x=>x.l.fam===g.fam&&x.l.sec.length===g.sec.length&&x.l.sec.every((z,i)=>Math.abs(z.mm-g.sec[i].mm)<.4)).length;
+      if(g.gr==='chapa'){ g.und=g.semKg?'M²':'KG'; g.prec=g.semKg?cima(g.area*sb,100):cima(g.kg*sb,10); } else { g.und='METRO'; g.prec=cima(g.comp/1000*sb,100); }
+      g.est=0;
+    }else{ g.und='PC'; g.prec=g.pecas; const nm=_oN(g.rot); g.est=g.gr==='conf'?0:Math.max(0,ativos.filter(e=>_oN(e.tipo_peca||e.descricao)===nm&&/^(PC|UN|UNID\.?|PÇ|)$/i.test(e.unidade||'')).reduce((a,e)=>a+_saldoAtualEstoqueItem(e),0)); }
+    g.calc=Math.max(0,g.prec-g.est); const ed=_det.ed[g.key]||{}; g.q=ed.q??g.calc; g.on=ed.on??(!r.emProd&&g.calc>0&&g.gr!=='conf'); // máquina já em produção: nada vem marcado
+    r.linhas.push(g);
+  }
+  const od=Object.keys(_DET_GR); r.linhas.sort((a,b)=>od.indexOf(a.gr)-od.indexOf(b.gr)||a.rot.localeCompare(b.rot,'pt-BR',{numeric:true}));
+  return r;
+}
+function detAbrir(id){
+  const d=desenhosRecebidos.find(x=>x.id===id); if(!d) return;
+  _det={id,mult:false,sobra:0,ed:{},nome:d.nome_equipamento||'Equipamento'};
+  _modalDin('modalDet',{titulo:'<h3 style="margin:0;font-size:16px">Detalhamento de compras — '+_pEsc(_det.nome)+'</h3>',corpo:'<div id="detCorpo"></div>'},860); detRender();
+}
+function detRender(){
+  const el=document.getElementById('detCorpo'); if(!el||!_det) return; const ab=new Set([...el.querySelectorAll('details[open]')].map(x=>x.dataset.k)), r=_det.r=_detCalc(), L=r.linhas, aviso=[];
+  if(r.naLista) aviso.push(r.naLista+' já na Lista de Compras'); if(r.prontos) aviso.push(r.prontos+' de peças já prontas ou compradas');
+  const qt=(v,u)=>_fmtQ(v)+' '+u.replace('METRO','m').replace('KG','kg').replace('M²','m²').replace('PC','pç');
+  const linha=(g,i)=>'<div class="det-l'+(g.on?'':' off')+'"><input type="checkbox" aria-label="Comprar" '+(g.on?'checked':'')+' onchange="detEd('+i+',\'on\',this.checked)"><div class="det-n"><b>'+_pEsc(g.rot)+'</b>'+(g.aco?' <span>'+_pEsc(g.aco)+'</span>':'')+
+    '<div class="det-s">'+_pEsc([g.fam?_fmtQ(g.pecas)+(g.pecas===1?' peça':' peças'):'Precisa de '+_fmtQ(g.pecas),g.gr==='chapa'&&!g.semKg?_fmtQ(Math.round(g.area*100)/100)+' m²':'',g.fam&&g.gr!=='chapa'&&g.kg&&!g.semKg?_fmtQ(Math.round(g.kg*10)/10)+' kg':'',g.est?'em estoque: '+_fmtQ(g.est):'',g.parecidos?g.parecidos+(g.parecidos===1?' item parecido no estoque':' itens parecidos no estoque'):''].filter(Boolean).join(' · '))+'</div>'+
+    (g.duvida?'<div class="det-av">Conferir a quantidade: há item com menos unidades que o conjunto</div>':'')+
+    '<details data-k="'+_pEsc(g.key)+'"'+(ab.has(g.key)?' open':'')+'><summary>Onde é usado</summary>'+g.onde.map(o=>'<div>'+_pEsc(_fmtQ(o.q)+' × '+(o.med?o.med+' — ':'')+(o.nome||'Sem nome'))+(o.baixa?' <b>(conferir)</b>':'')+'</div>').join('')+'</details></div>'+
+    '<label class="det-q"><input type="number" min="0" step="any" inputmode="decimal" value="'+g.q+'" onchange="detEd('+i+',\'q\',this.value)"><span>'+qt(0,g.und).replace(/^\S+ /,'')+'</span></label></div>';
+  let h='<div class="det-op"><label>Quantidades da estrutura<select onchange="_det.mult=this.value===\'1\';_det.ed={};detRender()"><option value="0">Já são o total da máquina</option><option value="1"'+(_det.mult?' selected':'')+'>São por conjunto (multiplicar)</option></select></label><label>Sobra de corte (%)<input type="number" min="0" max="50" value="'+_det.sobra+'" onchange="_det.sobra=Math.min(50,Math.max(0,Number(this.value)||0));_det.ed={};detRender()"></label></div>';
+  if(r.emProd) h+='<div class="det-i det-av">Esta máquina já tem ordens de produção. O material pode ter sido comprado fora desta lista, por isso nada vem marcado.</div>';
+  if(aviso.length) h+='<div class="det-i">Fora da soma: '+aviso.join(' · ')+'</div>';
+  if(!L.length) h+='<div class="det-i">Nada a comprar: nenhum item pendente com medida nesta estrutura.</div>';
+  let gr=null; L.forEach((g,i)=>{ if(g.gr!==gr){ gr=g.gr; h+='<div class="det-g">'+_DET_GR[gr]+' <span>'+L.filter(x=>x.gr===gr).length+'</span></div>'; } h+=linha(g,i); });
+  if(r.semMedida.length) h+='<details class="det-sm" data-k="sm"'+(ab.has('sm')?' open':'')+'><summary>'+r.semMedida.length+(r.semMedida.length===1?' peça fabricada sem medida calculável':' peças fabricadas sem medida calculável')+'</summary><div class="det-s">Ficaram fora da soma. Informe ou corrija a medida do material na estrutura para entrarem.</div>'+r.semMedida.map(x=>'<div>'+_pEsc(x.nome+(x.mat?' — '+x.mat:' — sem material'))+'</div>').join('')+'</details>';
+  const n=L.filter(g=>g.on&&g.q>0).length, pend=_detPend().length;
+  h+='<div class="det-p"><button class="btn" onclick="fecharModal(\'modalDet\')">Fechar</button><button class="btn primary" '+(n||pend?'':'disabled')+' onclick="detEnviar()">'+(pend?'Concluir o envio anterior':'Enviar '+n+(n===1?' item':' itens')+' para compras')+'</button></div>';
+  el.innerHTML=h;
+}
+function detEd(i,c,v){ const g=_det.r.linhas[i], e=_det.ed[g.key]=_det.ed[g.key]||{}; if(c==='on') e.on=v; else { e.q=Math.max(0,Number(v)||0); e.on=e.q>0; } detRender(); }
+// Ligações entre a estrutura e a Lista de Compras ainda não confirmadas. Ficam guardadas no aparelho: se a internet cair, são concluídas depois, sem repetir itens.
+function _detPend(v){ try{ if(v) localStorage.setItem('sl_det_pend',JSON.stringify(v)); return JSON.parse(localStorage.getItem('sl_det_pend')||'[]'); }catch(e){ return v||[]; } }
+async function _detLigar(){
+  const l=_detPend(), resta=[]; if(!l.length) return 0;
+  await _bkpEmParalelo(l,4,async x=>{ const [t,c,ids,rid]=x; for(let k=0;k<2;k++) try{ await api('PATCH',t,{[c]:rid},'?id=in.('+ids.join(',')+')'); return; }catch(e){ console.error('ligação do detalhamento:',e); } resta.push(x); });
+  _detPend(resta); return resta.length;
+}
+function detEnviar(){ return _umaVez('det:enviar',async()=>{
+  if(_detPend().length){ const r=await _detLigar(); await loadAll(); detRender(); uiAlert(r?'Ainda falta concluir o envio anterior. Verifique a internet e tente novamente.':'O envio anterior foi concluído. Confira a lista atualizada.'); return; }
+  const L=_det.r.linhas.filter(g=>g.on&&g.q>0); if(!L.length) return;
+  if(!await uiConfirm('Enviar '+L.length+(L.length===1?' item':' itens')+' deste detalhamento para a Lista de Compras?',{tipo:'pergunta',okTxt:'Enviar',cancelTxt:'Revisar'})) return;
+  const d=desenhosRecebidos.find(x=>x.id===_det.id), pdv=pdvs.find(p=>p.id===d?.pdv_id), fat=(a,n)=>Array.from({length:Math.ceil(a.length/n)},(_,i)=>a.slice(i*n,i*n+n));
+  try{
+    // Outra pessoa pode ter enviado parte agora há pouco: confere no banco antes
+    for(const t of ['itens_desenho_recebido','montagens_recebidas']){ const ids=L.flatMap(g=>g.nos.filter(n=>n.t===t)); for(const b of fat(ids,80)){
+      const at=await api('GET',t,null,'?select=id,material_compra_id'+(t==='itens_desenho_recebido'?',item_compra_id':'')+'&id=in.('+b.map(n=>n.id).join(',')+')');
+      if(at.length<b.length||b.some(n=>{ const v=at.find(x=>x.id===n.id)?.[n.c], loc=(t==='montagens_recebidas'?montagensRecebidas:itensDesenhoRecebido).find(x=>x.id===n.id)?.[n.c]; return (v||null)!==(loc||null); })){ await loadAll(); detRender(); uiAlert('A estrutura foi alterada por outra pessoa. O detalhamento foi atualizado. Confira e envie novamente.'); return; } } }
+    for(const g of L) g.rid=await _uuidDe('det:'+_det.id+':'+g.key+':'+g.nos.map(n=>n.id).sort().join());
+    const ja=new Set(); for(const b of fat(L,80)) (await api('GET','itens',null,'?select=id&id=in.('+b.map(g=>g.rid).join(',')+')')).forEach(x=>ja.add(x.id));
+    const novos=L.filter(g=>!ja.has(g.rid)).map(g=>({id:g.rid,pdv:pdv?.numero||null,cliente:pdv?.cliente||null,equipamento:d?.nome_equipamento||null,descritivo:g.rot,material:g.aco||null,espessura:g.gr==='chapa'?g.sec[0].rot:null,qtd:g.q,und:g.und,
+      peso:g.und==='KG'?g.q:g.kg&&!g.semKg?Math.round(g.kg*(1+_det.sobra/100)*10)/10:null,categoria:g.fam||g.gr==='conf'?'Matéria Prima':'Acessórios Comerciais',descricao_item:g.fam?('Cortes: '+g.onde.map(o=>_fmtQ(o.q)+' × '+o.med).join(' | ')).slice(0,1500):null,comprado:false}));
+    if(novos.length) await api('POST','itens',novos); // todos de uma vez: entram todos ou nenhum
+  }catch(e){ console.error('detalhamento:',e); uiAlert('Não foi possível enviar para a Lista de Compras. Verifique a internet e tente novamente: o que já entrou não será repetido.'); return; }
+  let falhou=0; const lig=[]; L.forEach(g=>{ const m={}; g.nos.forEach(n=>{ (m[n.t+'|'+n.c]=m[n.t+'|'+n.c]||[]).push(n.id); }); Object.entries(m).forEach(([k,ids])=>fat(ids,80).forEach(b=>lig.push([...k.split('|'),b,g.rid]))); });
+  _detPend([..._detPend(),...lig]); falhou=await _detLigar();
+  _det.ed={}; await loadAll(); detRender();
+  if(falhou) uiAlert('Os itens entraram na Lista de Compras, mas parte da estrutura ainda não foi marcada. Toque em Concluir o envio anterior: nada será repetido.');
+  else showToast(L.length+(L.length===1?' item enviado':' itens enviados')+' para a Lista de Compras');
+}); }
+
 // ---------- Backup completo em arquivo (salvo no computador) ----------
 const _BKP_TABELAS={
   desenhos_recebidos:'*',montagens_recebidas:'*',itens_desenho_recebido:'*',pdvs:'*',setores_pdv:'*',pecas_projeto:'*',produtos_pdv:'*',
@@ -13190,6 +13331,7 @@ function renderDesenhosRecebidos(){
       ${_orgNos(d.id).length ? `<div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 14px;border-bottom:1px solid #eceff1;background:#fff">
           <button class="btn btn-sm" onclick="orgZoom(-0.1)">−</button><button class="btn btn-sm" onclick="orgZoom(0)">Ajustar à tela</button><button class="btn btn-sm" onclick="orgZoom(0.1)">+</button>
+          <button class="btn btn-sm primary" onclick="detAbrir('${d.id}')">Gerar detalhamento</button>
           <button class="btn btn-sm" onclick="orgTudo(true)">▾ Abrir todas as peças</button><button class="btn btn-sm" onclick="orgTudo(false)">▸ Recolher peças</button>
           <span id="orgStats" style="font-size:12px;color:#546e7a;margin-left:auto"></span>
         </div>
@@ -41006,6 +41148,15 @@ html body #modalReq .req-itens .ri-und{display:none}
 .ri-passo button{display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--ds-line);border-radius:8px;background:var(--ds-surface,#fff);color:var(--ds-ink);font-size:22px;line-height:1}
 html body #modalReq .ri-passo input{width:76px!important;height:44px;text-align:center;font-size:17px!important}
 }
+
+/* Detalhamento de compras */
+.det-op{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:10px}.det-op label{font-size:12px;font-weight:600;color:var(--ds-ink-2);display:flex;flex-direction:column;gap:4px;flex:1 1 200px}.det-op select,.det-op input{min-height:40px;padding:6px 10px;border:1px solid var(--ds-line);border-radius:8px;font-size:14px}
+.det-i{font-size:12px;color:var(--ds-ink-2);margin:6px 0 10px}.det-g{font-weight:700;font-size:14px;margin:16px 0 6px}.det-g span{font-weight:500;color:var(--ds-ink-2)}
+.det-l{display:grid;grid-template-columns:28px minmax(0,1fr) 128px;gap:10px;align-items:start;padding:10px 4px;border-top:1px solid var(--ds-line)}.det-l.off .det-n,.det-l.off .det-q{opacity:.55}.det-l>input{width:20px;height:20px;margin-top:2px}
+.det-n{font-size:13px;overflow-wrap:anywhere}.det-n>span{color:var(--ds-ink-2)}.det-s,.det-n details,.det-sm{font-size:12px;color:var(--ds-ink-2);line-height:1.5}.det-n summary,.det-sm summary{cursor:pointer;padding:6px 0}.det-av{font-size:12px;font-weight:600;color:var(--ds-warn)}
+.det-q{display:flex;align-items:center;gap:6px;font-size:12px}.det-q input{width:88px;min-height:40px;text-align:right;padding:4px 8px;border:1px solid var(--ds-line);border-radius:8px;font-size:15px}
+.det-sm{margin-top:16px;border-top:1px solid var(--ds-line);padding-top:8px}.det-p{position:sticky;bottom:-14px;display:flex;justify-content:space-between;gap:10px;background:var(--ds-surface);padding:12px 0 14px;margin-top:12px;border-top:1px solid var(--ds-line)}
+@media(max-width:600px){.det-l{grid-template-columns:28px minmax(0,1fr) 104px;gap:8px}.det-q input{width:72px}.det-p .primary{flex:1}}
 
 </style>
 <script id="v8-acabamento-js">
