@@ -3491,7 +3491,7 @@ body.msn-on #btnCentralPendencias{bottom:62px!important}
       <h2 style="font-size:18px;font-weight:700;color:#263238;margin:0">📐 Estrutura de Equipamentos</h2>
       <p style="font-size:12px;color:#546e7a;margin:4px 0 0">PDV → Equipamento → Montagens → Itens. Itens "Fabricar" abrem Ordem de Produção; itens "Comercial" entram na Lista de Compras.</p>
     </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="lixAbrir()" style="white-space:nowrap" title="Equipamentos apagados e cópias de segurança de antes de cada salvamento">🗑 Lixeira / recuperar</button><button class="btn primary" onclick="abrirModalDesenhoRecebido(null)" style="white-space:nowrap">+ Novo Equipamento Recebido</button></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="lixAbrir()" style="white-space:nowrap" title="Equipamentos apagados e cópias de segurança de antes de cada salvamento">🗑 Lixeira / recuperar</button><button class="btn" onclick="ldAbrir(null)" style="white-space:nowrap">Ler desenhos em PDF</button><button class="btn primary" onclick="abrirModalDesenhoRecebido(null)" style="white-space:nowrap">+ Novo Equipamento Recebido</button></div>
   </div>
   <div class="stat-row" id="statsDesenhos"></div>
   <div class="toolbar" style="margin-bottom:12px">
@@ -6267,7 +6267,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2027-01-01 · build 592';
+const APP_BUILD='2027-01-01 · build 593';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -12435,7 +12435,7 @@ function orgIniciar(id){
   _mm=_mmDados(id); while(!_mm.por.has(_org.foco)) _org.foco='raiz';
   const leg=_mmLegenda(), foca=el.contains(document.activeElement)&&document.activeElement.type==='search'; el.style.minHeight=el.offsetHeight+'px';
   el.innerHTML=`<div class="mm-topo"><div class="mm-busca"><input type="search" placeholder="Buscar peça ou desenho" aria-label="Buscar peça, montagem ou desenho" autocomplete="off" oninput="_mmBusca(this.value)" onkeydown="if(event.key==='Escape'){this.value='';_mmBusca('')}"><div class="mm-res" hidden></div></div>
-  <button class="btn" data-ini onclick="_mmIr('raiz')" hidden>Voltar ao início</button><button class="btn" data-falta onclick="_mmFalta()">Mostrar o que falta</button><button class="btn" data-tudo onclick="_mmInteira()">Máquina inteira</button><button class="btn" data-imp onclick="_mmImprimir()">Imprimir</button><button class="btn primary" data-det onclick="detAbrir('${_pEsc(id)}')">Gerar detalhamento</button></div>
+  <button class="btn" data-ini onclick="_mmIr('raiz')" hidden>Voltar ao início</button><button class="btn" data-falta onclick="_mmFalta()">Mostrar o que falta</button><button class="btn" data-tudo onclick="_mmInteira()">Máquina inteira</button><button class="btn" data-imp onclick="_mmImprimir()">Imprimir</button><button class="btn" data-ld onclick="ldAbrir('${_pEsc(id)}')">Ler desenhos em PDF</button><button class="btn primary" data-det onclick="detAbrir('${_pEsc(id)}')">Gerar detalhamento</button></div>
   <div class="mm-leg">${leg}</div><div class="mm-mapa"></div><div class="mm-tudo"></div>`;
   if(_org.busca){ const i=el.querySelector('input'); i.value=_org.busca; if(foca){ _mmBusca(_org.busca); i.focus({preventScroll:true}); } }
   _mmPintar(); el.style.minHeight='';
@@ -41348,6 +41348,504 @@ montarMenu(); medir(); sincronizar();
 .impr .mm-tudo .nm small{font-size:.92em}
 
 </style>
+<style id="v8-desenho-css">
+#ldCorpo{font-size:13px;color:var(--ds-ink)}#ldCorpo h4{margin:20px 0 8px;font-size:15px}#ldCorpo h4 span{display:inline-block;min-width:24px;padding:2px 8px;border-radius:12px;background:var(--ds-warn);color:var(--ds-surface);font-size:12px;text-align:center}
+.ld-up{display:flex;flex-direction:column;align-items:center;gap:6px;padding:32px 16px;border:2px dashed var(--ds-line);border-radius:12px;text-align:center;cursor:pointer;position:relative}.ld-up:hover,.ld-up:focus-within{border-color:var(--ds-ok)}.ld-up b{font-size:16px}.ld-up span{color:var(--ds-ink-2);max-width:460px}.ld-up.min{padding:12px}.ld-up.min b{font-size:14px}.ld-up input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.ld-av{padding:10px 12px;border-left:3px solid var(--ds-warn);margin:0 0 10px;font-weight:600}.ld-i{color:var(--ds-ink-2)}
+.ld-c{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:8px 0}.ld-c.cab{margin-top:16px}.ld-c .g{grid-column:span 2}.ld-c label,.ld-pe label{display:flex;flex-direction:column;justify-content:flex-end;gap:4px;min-width:0}.ld-c span,.ld-pe label span{font-size:12px;font-weight:600;color:var(--ds-ink-2)}
+#ldCorpo :is(.ld-c,.ld-pe,.ld-b) :is(input,select){min-height:44px;width:100%;padding:6px 10px;border:1px solid var(--ds-line);border-radius:8px;font-size:15px;background:var(--ds-surface);color:var(--ds-ink)}
+.ld-tot{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0}.ld-tot div{padding:10px 12px;border:1px solid var(--ds-line);border-radius:10px;border-top:4px solid var(--c)}.ld-tot b{display:block;font-size:22px}.ld-tot span{color:var(--ds-ink-2)}
+#ldCorpo .montagem{--c:var(--ds-ok)}#ldCorpo .fabricar{--c:var(--ds-info)}#ldCorpo .comercial{--c:var(--ds-warn)}#ldCorpo .materia_prima{--c:var(--ds-ink-3)}
+.ld-p{border:1px solid var(--ds-line);border-radius:10px;padding:12px;margin-bottom:10px}.ld-p .t{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline}.ld-p .t b{font-size:15px;overflow-wrap:anywhere}.ld-p small,.ld-arv small{color:var(--ds-ink-2);font-size:12px}.ld-p p{margin:6px 0;overflow-wrap:anywhere}
+.ld-b{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.ld-b .btn{min-height:44px}#ldCorpo .ld-b .ld-q{width:84px;text-align:center;font-weight:700}
+.ld-arv ul{list-style:none;margin:0;padding:0}.ld-arv ul ul{margin-left:14px;border-left:2px solid var(--ds-line);padding-left:10px}.ld-arv .n{display:flex;align-items:center;gap:10px;padding:8px 4px;border-bottom:1px solid var(--ds-line)}.ld-arv .n>div{flex:1;min-width:0;overflow-wrap:anywhere}.ld-arv .n small{display:block}.ld-arv i{flex:none;width:12px;height:12px;border-radius:3px;background:var(--c)}.ld-arv .q{text-align:right;flex:none}.ld-arv .q b{font-size:16px}
+.ld-inf,.ld-fol{margin-top:10px;border:1px solid var(--ds-line);border-radius:10px;padding:0 12px}.ld-inf.al{border-color:var(--ds-warn)}#ldCorpo summary{cursor:pointer;padding:12px 0;font-weight:600;overflow-wrap:anywhere}.ld-inf div{padding:4px 0 8px}.ld-fol details{border-top:1px solid var(--ds-line)}.ld-fol details summary{font-weight:400}.ld-ln{padding:8px 0;border-top:1px dashed var(--ds-line)}.ld-fol .ld-b{padding-bottom:12px}
+.ld-pe{position:sticky;bottom:-14px;display:flex;align-items:flex-end;justify-content:space-between;gap:12px;background:var(--ds-surface);border-top:1px solid var(--ds-line);padding:12px 0 14px;margin-top:16px;z-index:2}.ld-pe label{flex:1;max-width:340px}.ld-pe small{color:var(--ds-ink-2);font-size:12px}.ld-pe .btn{min-height:48px}
+.ld-env{text-align:center;padding:32px 12px}.ld-env b{font-size:17px}
+@media(max-width:600px){.ld-c{grid-template-columns:repeat(2,minmax(0,1fr))}.ld-tot{grid-template-columns:repeat(2,minmax(0,1fr))}.ld-pe{flex-direction:column;align-items:stretch}.ld-pe label{max-width:none}.ld-arv ul ul{margin-left:6px;padding-left:8px}}
+
+</style>
+<script id="v8-desenho-js">
+/* leitor.js - le o carimbo e a lista de materiais de um desenho a partir dos textos com posicao do PDF.
+   Funcao pura, sem rede e sem IA. Funciona no navegador (window.LeitorDesenho) e no node (require).
+
+   lerDesenho(fragmentos, {numeroEsperado}) 
+     fragmentos: [{str,x,y,largura,altura,ang,fonte}]  (y cresce para cima, como no PDF; ang em graus; fonte = fontName)
+     No navegador: fragmentosDoPdfJs((await pagina.getTextContent()).items)
+   Regra: o que nao da certeza volta com motivo em "duvida" (item) ou em "avisos" (desenho). Nunca inventa. */
+(function(raiz){
+'use strict';
+
+function fragmentosDoPdfJs(items){
+  return items.filter(i=>i.str!==undefined&&i.transform).map(i=>{ const t=i.transform;
+    return {str:i.str,x:t[4],y:t[5],largura:i.width||0,altura:Math.hypot(t[2],t[3])||i.height||0,
+            ang:Math.round(Math.atan2(t[1],t[0])*180/Math.PI),fonte:i.fontName}; });
+}
+
+// maiusculas, sem acento, sem pontuacao
+const norm=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[º°ª]/g,'').toUpperCase().replace(/[^A-Z0-9 ]/g,'').replace(/\s+/g,' ').trim();
+
+// ---------- 1. conserto dos acentos do Inventor 2021 ----------
+// Nesses PDFs a letra acentuada vem com o numero do desenho da letra (ordem padrao TrueType), nao com a letra.
+// CONFIRMADO olhando as folhas: Ç Ó É é ç Ê Í Ú Ø º ° Ã. Os outros vem da mesma ordem padrao, sem exemplo real.
+const GLIFO={100:'Ç',101:'É',102:'Ñ',103:'Ö',104:'Ü',105:'á',106:'à',107:'â',108:'ä',109:'ã',111:'ç',112:'é',113:'è',114:'ê',116:'í',121:'ó',123:'ô',125:'õ',126:'ú',
+  131:'°',145:'Ø',147:'±',157:'ª',158:'º',173:'Ã',174:'Õ',198:'Â',199:'Ê',200:'Á',203:'Í',207:'Ó',208:'Ô',210:'Ú'};
+const GLIFO_OK=new Set('ÇÓÉéçÊÍÚØº°Ã');
+function consertaAcentos(fr){
+  const porFonte={}; fr.forEach(f=>{ (porFonte[f.fonte]=porFonte[f.fonte]||[]).push(f); });
+  let achou=false, naoConfirmado=false; const suspeitas=[];
+  for(const k in porFonte){ const cs=new Set(porFonte[k].map(f=>f.str).join('').replace(/\s/g,'')); if(!cs.size)continue;
+    const todos=[...cs].every(c=>GLIFO[c.charCodeAt(0)]); if(todos){ suspeitas.push(k); if([...cs].some(c=>{const n=c.charCodeAt(0);return n>=128&&n<160;})) achou=true; } }
+  if(!achou) return {fr,achou:false};
+  const S=new Set(suspeitas);
+  return {achou:true,get naoConfirmado(){return naoConfirmado;},fr:fr.map(f=>{ if(!S.has(String(f.fonte)))return f;
+    const str=[...f.str].map(c=>{const g=GLIFO[c.charCodeAt(0)]; if(g&&!GLIFO_OK.has(g))naoConfirmado=true; return g||c;}).join(''); return {...f,str}; })};
+}
+
+// ---------- 2. endireita a folha e junta letras em trechos ----------
+const ROTULOS=/^(PROJETISTA|DESENHISTA|PROJ|DESEN|NOME DO EQUIPAMENTO|EQUIPAMENTO|NOME DA PE.?A|T.?TULO|MASSA TOTAL|MATERIAL|ESCALA|CLIENTE|FORMATO|DESENHO DE MONTAGEM|DESENHO MONTAGEM|N.?MERO DO DESENHO|ITEM|POS)/;
+function endireita(fr){
+  const q=a=>((Math.round((a||0)/90)*90)%360+360)%360, votos={};
+  // junta por angulo; a folha esta no angulo com mais letras de texto (peso extra para rotulos do carimbo)
+  fr.forEach(f=>{ const a=f.ang||0; if(Math.abs(a-Math.round(a/90)*90)>2)return; const k=q(a); votos[k]=(votos[k]||0)+f.str.trim().length+(ROTULOS.test(norm(f.str))?200:0); });
+  const a=+(Object.keys(votos).sort((x,y)=>votos[y]-votos[x])[0]||0);
+  const out=fr.filter(f=>Math.abs((f.ang||0)-Math.round((f.ang||0)/90)*90)<=2&&q(f.ang)===a).map(f=>{
+    const [x,y]=a===0?[f.x,f.y]:a===90?[f.y,-f.x]:a===180?[-f.x,-f.y]:[-f.y,f.x]; return {...f,x,y}; });
+  return {fr:out,ang:a};
+}
+function junta(fr,lacunaSuspeita){
+  const L=fr.filter(f=>f.str&&f.altura>0).sort((a,b)=>b.y-a.y||a.x-b.x), linhas=[];
+  for(const f of L){ let m=null; for(let i=linhas.length-1;i>=0&&i>linhas.length-60;i--){ const l=linhas[i]; if(Math.abs(l.y-f.y)<=.25*Math.min(l.h,f.altura)&&Math.abs(l.h-f.altura)<.3*Math.max(l.h,f.altura)){m=l;break;} }
+    if(m)m.p.push(f); else linhas.push({y:f.y,h:f.altura,p:[f]}); }
+  const seg=[];
+  for(const l of linhas){ l.p.sort((a,b)=>a.x-b.x); let s=null;
+    for(const f of l.p){ if(!f.str.trim()){ if(s)s.esp=true; continue; } const ini=f.str.length-f.str.trimStart().length, tot=f.str.length, x0=f.x+f.largura*ini/tot, x1=f.x+f.largura*f.str.trimEnd().length/tot, t=f.str.trim();
+      const g=s?x0-s.x1:0; 
+      const dois=s&&s.ult>1&&t.length>1; // dois textos inteiros vizinhos: vao menor ja separa (colunas encostadas)
+      if(s&&g<(dois?.35:.75)*l.h&&g>-.6*l.h){ let sep=g>.14*l.h?' ':''; const esp=s.esp||/^\s/.test(f.str); if(esp&&g>.02*l.h)sep=' '; if(lacunaSuspeita&&!esp&&g>.42*l.h){sep='\uFFFD';} s.t+=sep+t; s.x1=Math.max(s.x1,x1); s.n++;s.ult=t.length;s.esp=/\s$/.test(f.str); }
+      else { s={t,x0,x1,y:l.y,h:l.h,n:1,ult:t.length,esp:/\s$/.test(f.str)}; seg.push(s); } } }
+  seg.forEach(s=>{s.t=s.t.replace(/\s+/g,' ');s.N=norm(s.t);s.cx=(s.x0+s.x1)/2;});
+  return seg;
+}
+// palavras de um trecho com x estimado pela proporcao de letras
+function palavras(s){ const r=[],n=s.t.length||1; for(const m of s.t.matchAll(/\S+/g)) r.push({t:m[0],N:norm(m[0]),x0:s.x0+(s.x1-s.x0)*m.index/n,x1:s.x0+(s.x1-s.x0)*(m.index+m[0].length)/n,y:s.y,h:s.h}); return r; }
+
+// ---------- 3. lista de materiais ----------
+const reItem=/^(ITEM|POS)$/, reQtd=/^(QTDE?|QDE|QT|Q|QUANT|QUANTIDADE)$/;
+function tipoColuna(N){
+  if(reItem.test(N))return'item'; if(reQtd.test(N))return'qtd';
+  if(/^(DES|DES N|DESN|DESENHO|DESENHO N|N DO DESENHO)$/.test(N))return'desenho';
+  if(/^DIMENS.*DESENHO/.test(N))return'medida_ou_desenho'; if(/^(DIMENS|MEDIDA)/.test(N))return'medida';
+  if(/^MATERIAL.*DESENHO/.test(N))return'material_ou_desenho'; if(/^MATERIAL/.test(N))return'material';
+  if(/^DENOMINA/.test(N))return'denominacao'; if(/^NOME/.test(N))return'nome'; if(/^DESCRI/.test(N))return'descricao';
+  if(/^KG UNIT|^PESO UNIT/.test(N))return'kgunit'; if(/^KG TOTAL|^PESO TOTAL/.test(N))return'kgtotal'; if(/^(KG|PESO|MASSA)$/.test(N))return'peso'; return null; }
+function achaLista(seg){
+  for(const s of seg){ const p0=palavras(s).find(p=>reItem.test(p.N)); if(!p0)continue;
+    const mesma=seg.filter(k=>Math.abs(k.y-s.y)<.9*s.h&&k.x1>=s.x0-1&&k.h>.5*s.h&&k.h<1.8*s.h).sort((a,b)=>a.x0-b.x0);
+    const cols=[]; for(const k of mesma){ const inteiro=tipoColuna(k.N); if(inteiro){cols.push({tipo:inteiro,x0:k.x0,x1:k.x1,t:k.t});continue;}
+      const ps=palavras(k); let i=0; while(i<ps.length){ let ok=null; for(let j=ps.length;j>i;j--){ const T=tipoColuna(norm(ps.slice(i,j).map(p=>p.t).join(' '))); if(T){ok={tipo:T,x0:ps[i].x0,x1:ps[j-1].x1,t:ps.slice(i,j).map(p=>p.t).join(' '),j};break;} } if(ok){cols.push(ok);i=ok.j;} else i++; } }
+    // cabecalho de peso em duas linhas (KG. em cima, UNIT./TOTAL embaixo)
+    for(const k of seg){ if(!/^(UNIT|TOTAL)$/.test(k.N)||Math.abs(k.y-s.y)>1.6*s.h||k.cx<s.x1)continue; if(seg.some(q=>q!==k&&/^.?G$/.test(q.N)&&q.y>k.y&&q.y-k.y<2*s.h&&Math.abs(q.cx-k.cx)<2*s.h)&&!cols.some(c=>Math.abs((c.x0+c.x1)/2-k.cx)<s.h))cols.push({tipo:k.N==='UNIT'?'kgunit':'kgtotal',x0:k.x0,x1:k.x1,t:'KG. '+k.t}); }
+    const T=new Set(cols.map(c=>c.tipo)); if(T.has('item')&&T.has('qtd')&&['descricao','denominacao','nome','material'].some(k=>T.has(k))) return {cab:s,y:s.y,h:s.h,cols}; }
+  return null; }
+function linhasLista(seg,L){
+  const ci=L.cols.find(c=>c.tipo==='item'), dir=Math.max(...L.cols.map(c=>c.x1)), larg=dir-ci.x0, xMin=ci.x0-.03*larg-L.h, xMax=dir+.03*larg;
+  const nums=seg.filter(s=>s.x0>=xMin&&s.cx<=ci.x1+1.2*L.h&&/^(0?\d{1,3}|[\d\uFFFD]{1,3})(\s|$)/.test(s.t)&&s.h>.6*L.h&&s.h<1.7*L.h);
+  function anda(sinal){ const out=[]; let y=L.y,passo=null; const c=nums.filter(n=>sinal*(n.y-L.y)>.6*L.h).sort((a,b)=>sinal*(a.y-b.y));
+    for(const n of c){ const d=Math.abs(n.y-y); if(d>(passo?1.7*passo:4.5*L.h))break; if(out.length)passo=passo?Math.min(passo,d):d; else passo=null; out.push(n); y=n.y; } return out; }
+  let r=anda(1),sentido='acima'; if(!r.length){r=anda(-1);sentido='abaixo';}
+  const passo=r.length>1?Math.abs(r[1].y-r[0].y):r.length?Math.abs(r[0].y-L.y):0;
+  const linhas=r.map(n=>({n,cel:seg.filter(s=>Math.abs(s.y-n.y)<Math.min(.45*passo,.8*n.h)&&s.x0>=xMin&&s.cx<=xMax).sort((a,b)=>a.x0-b.x0)}));
+  // texto dentro da area da lista que nao caiu em nenhuma linha = linha quebrada ou sem numero
+  const usados=new Set(linhas.flatMap(l=>l.cel)); const ys=r.map(n=>n.y); let soltos=[];
+  if(r.length){ const a=Math.min(...ys,L.y),b=Math.max(...ys); soltos=seg.filter(s=>!usados.has(s)&&s.x0>=xMin&&s.cx<=xMax&&s.y>a+.5*L.h*(sentido==='acima'?1.3:-1)&&s.y<b+.3*passo&&s.h>.6*L.h); }
+  // primeira faixa logo depois da ultima linha: ha texto de lista sem numero de item?
+  return {linhas,sentido,soltos,passo}; }
+
+const reDes=/\b\d-\d{4,5}(?:\/\d{1,5})?\b/;
+const reNormaMat=/\b(?:ASTM|SAE|AISI|DIN|ABNT|INOX|A\s?-?36|NBR)\b[\s-]*(?:A\s?-?\s?)?[\w.]*/i;
+const reComercial=/^(PARAF|PORCA|ARRUELA|ROLAMENTO|MANCAL SKF|RETENTOR|DOBRADICA|MOTOR|REDUTOR|CORRENTE|CORREIA|POLIA|GAXETA|ANEL ORING|O ?RING|ORING|REBITE|CONTRAPINO|GRAXEIRA|ENGRAXADEIRA|NIPLE|VALVULA|CILINDRO (PNEUM|HIDR)|ACOPLAMENTO|MANOMETRO|VISOR|ANEL ELASTICO|PRISIONEIRO|ABRACADEIRA)/;
+const reBruto=/^(PECA )?(CHAPA|BARRA|TUBO|PERFIL|CANTONEIRA|VIGA|REDONDO|QUADRADO|FERRO CHATO|TREFILADO|TARUGO|METALON|U LAMINADO|CANO)\b/;
+const vazio=v=>!v||/^[-–—\s.]*$/.test(v)||/^X{2,}$/i.test(v)||/^N\/?A$/i.test(v);
+const limpa=v=>vazio(v)?null:v.trim();
+const num=v=>{ const t=String(v||'').replace(/\s*kg$/i,'').trim(); return /^\d+([.,]\d+)?$/.test(t)?parseFloat(t.replace(',','.')):null; };
+function separaMedida(t){ const m=/(?:^|\s)([#Ø⌀]\s?\d.*|M\d+\s?x.*|\d+(?:[.,]\d+)*(?:\.?\d+\/\d+)?["”]?\s?[xX]\s?.*|\d+(?:\.\d+\/\d+|\/\d+)["”].*)$/.exec(t); return m&&m.index>0?[t.slice(0,m.index).trim(),m[1].trim()]:[t,null]; }
+
+function montaItem(l,L,numero){
+  const d=[], c={}; let cel=l.cel.slice(); const first=palavras(cel[0]); const item=first[0].t; if(/\uFFFD/.test(item))d.push('número do item não lido');
+  // tira item e quantidade do comeco (podem vir no mesmo trecho da denominacao)
+  const toks=cel.flatMap(s=>palavras(s).map(p=>({...p,s}))); let qtdTxt=null, corte=1; const cq=L.cols.find(k=>k.tipo==='qtd'), prox=L.cols.filter(k=>k.x0>cq.x1).sort((a,b)=>a.x0-b.x0)[0];
+  if(toks[1]&&/^\d{1,4}([.,]\d+)?$/.test(toks[1].t)&&(toks[1].x0+toks[1].x1)/2<(prox?Math.max(prox.x0,cq.x1+2*L.h):Infinity)){ qtdTxt=toks[1].t; corte=2; }
+  let k=0; const resto=[]; for(const s of cel){ const ps=palavras(s), fica=ps.filter(()=>k++>=corte); if(!fica.length)continue; resto.push(fica.length===ps.length?s:{...s,x0:fica[0].x0,t:fica.map(p=>p.t).join(' '),cx:(fica[0].x0+s.x1)/2}); }
+  const cols=L.cols.filter(k=>!['item','qtd'].includes(k.tipo)).sort((a,b)=>a.x0-b.x0);
+  for(const s of resto){ const sob=cols.filter(k=>{const m=(k.x0+k.x1)/2;return m>s.x0&&m<s.x1;}); let col;
+    if(sob.length>1){ d.push('o texto "'+s.t+'" passa por mais de uma coluna'); }
+    if(sob.length===1) col=sob[0]; else { let best=Infinity; cols.forEach((k,i)=>{ const e=i?(cols[i-1].x1+k.x0)/2:-Infinity, r=i<cols.length-1?(k.x1+cols[i+1].x0)/2:Infinity; const dist=s.cx<e?e-s.cx:s.cx>r?s.cx-r:0; if(dist<best){best=dist;col=k;} }); }
+    c[col.tipo]=c[col.tipo]?c[col.tipo]+' '+s.t:s.t; }
+  for(const k in c)c[k]=limpa(c[k]);
+  let qtd=qtdTxt===null?null:num(qtdTxt); if(qtd===null)d.push('quantidade não lida'); else if(!Number.isInteger(qtd)||qtd<1)d.push('quantidade estranha: '+qtdTxt);
+  let den=null,medida=null,material=null,desenho=null; const poeMat=v=>{ if(!v)return; if(material&&norm(material)!==norm(v))d.push('dois materiais: '+material+' / '+v); else material=v; };
+  const ehDes=v=>v&&reDes.test(v);
+  if(c.nome||c.denominacao){ den=c.nome||c.denominacao; const o=c.nome?(c.descricao||c.denominacao):c.descricao; if(o&&o!==den)medida=o; }
+  else if(c.descricao){ [den,medida]=separaMedida(c.descricao); }
+  if(c.medida)medida=c.medida;
+  if(c.medida_ou_desenho){ if(ehDes(c.medida_ou_desenho))desenho=c.medida_ou_desenho.match(reDes)[0]; else medida=c.medida_ou_desenho; }
+  if(ehDes(medida)&&!desenho){desenho=medida.match(reDes)[0];medida=null;}
+  for(const v of [c.desenho,c.material_ou_desenho]){ if(!v)continue; if(ehDes(v)){ desenho=v.match(reDes)[0]; const sob=v.replace(desenho,'').replace(/[\s\/-]+/g,' ').trim(); if(sob)poeMat(sob); }
+    else if(reNormaMat.test(v))poeMat(v); else if(/\d\s?[xX]\s?\d/.test(v)&&!medida)medida=v; else if(v===c.material_ou_desenho)poeMat(v); else d.push('coluna de desenho com texto não reconhecido: "'+v+'"'); }
+  if(c.material){ const m=/^(.*?)\s*([#Ø]\s?\d.*)$/.exec(c.material); if(m&&!medida&&m[1]){poeMat(m[1].trim());medida=m[2];} else if(ehDes(c.material)&&!desenho)desenho=c.material.match(reDes)[0]; else poeMat(c.material); }
+  if(!den)d.push('denominação não lida');
+  const N=norm(den||''); let tipo=null;
+  if(desenho&&desenho!==numero)tipo='fabricar';
+  else if(desenho&&desenho===numero)tipo='matéria-prima'; // a linha e a propria peca: o que entra e o material dela
+  else if(reComercial.test(N))tipo='comprar';
+  else if(reBruto.test(N))tipo='matéria-prima';
+  else if(/FUNDIDO/.test(N)){tipo=null;d.push('peça fundida: definir se compra o fundido ou se fabrica');}
+  else d.push('não deu para saber se é fabricar, comprar ou matéria-prima');
+  if(desenho&&desenho!==numero&&reComercial.test(N))d.push('tem número de desenho, mas o nome parece item comprado');
+  if(tipo==='matéria-prima'&&!medida)d.push('matéria-prima sem medida');
+  if(tipo==='matéria-prima'&&!material)d.push('matéria-prima sem material');
+  const ku=num(c.kgunit),kt=num(c.kgtotal); if(ku!==null&&kt!==null&&qtd&&Math.abs(ku*qtd-kt)>Math.max(.02,.03*kt))d.push('quantidade x peso unitário ('+ku+') não bate com o peso total ('+kt+')');
+  if([den,medida,material].some(v=>v&&/[\uFFFD\u0080-\u009F]/.test(v)))d.push('tem letra que não deu para ler');
+  return {item,qtd,denominacao:den,medida,material,desenho,tipo,duvida:d.join('; ')||null,_kt:kt!==null?kt:(num(c.peso)||null)};
+}
+
+// ---------- 4. carimbo ----------
+function carimbo(seg,av){
+  const ach=re=>seg.filter(s=>re.test(s.N)); const ehRot=s=>/^(PROJETISTA|DESENHISTA|REVISADO|APROVADO|PROJ|DESEN|VERIFIC|APROV|DATA|NOME|ESCALA|FORMATO|FOLHA|MATERIAL|CLIENTE|MASSA( TOTAL)?|TOTAL|REVIS.{0,2}O|T.?TULO|EQUIPAMENTO|NOME D[OA] .*|DESENHO( DE)? (REFER|MONTAGEM).*|N.?MERO DO DESENHO|DESENHO N|ESTE DESENHO.*|SENDO VETADA.*|SEM A PREVIA.*|TECNOLOGIA EM.*|LC MASIEIRO.*|REPRODU.*|ENGENHARIA INDUSTRIAL|LISTA DE PE.?AS|NOTAS?)$/.test(s.N);
+  const R={};
+  // rotulo de coluna mais proximo: numero do desenho. Precisa ter um numero logo abaixo.
+  const abaixo=(r,maxH,xe,xd)=>seg.filter(s=>s!==r&&!ehRot(s)&&s.y<r.y-.1*r.h&&r.y-s.y<maxH*r.h&&s.cx>xe&&s.cx<xd).sort((a,b)=>b.y-a.y);
+  const cand=[]; for(const r of ach(/^(N.?MERO DO DESENHO|DESENHO N)$/)){ const v=abaixo(r,6.5,r.x0-4*r.h,r.x1+4*r.h).find(s=>/^\d-\d{4,5}$/.test(s.t)); if(v)cand.push({r,v}); }
+  for(const r of ach(/^DESENHO$/)){ if(cand.length)break; const n=seg.find(s=>/^N$/.test(s.N)&&Math.abs(s.y-r.y)<.5*r.h&&s.x0>r.x1&&s.x0-r.x1<2*r.h); if(!n)continue; const r2={...r,x1:n.x1,cx:(r.x0+n.x1)/2}; const v=abaixo(r2,6.5,r2.x0-4*r.h,r2.x1+4*r.h).find(s=>/^\d-\d{4,5}$/.test(s.t)); if(v)cand.push({r:r2,v}); }
+  const nums=[...new Set(cand.map(c=>c.v.t))]; let rot=null;
+  if(nums.length===1){R.numero=nums[0];rot=cand[0].r;} else if(nums.length>1)av.push('mais de um número de desenho no carimbo: '+nums.join(', ')); else av.push('número do desenho não lido no carimbo');
+  const H=rot?rot.h:null;
+  const fundo=s=>!rot||s.y<rot.y+45*H; // so a regiao do carimbo
+  const valor1=(r,maxH,xe,xd,re)=>{ const v=abaixo(r,maxH,xe,xd).filter(s=>!re||re.test(s.t)); return v[0]||null; };
+  const pega=(re,f)=>{ for(const r of ach(re).filter(fundo)){ const v=f(r); if(v)return v; } return null; };
+  // revisao: o rotulo que esta na altura do numero do desenho (o do historico fica longe)
+  if(rot){ const r=ach(/^REVIS.{0,3}O$/).filter(s=>s.x0>rot.x1-2*H&&Math.abs(s.y-rot.y)<8*H).sort((a,b)=>Math.abs(a.y-rot.y)-Math.abs(b.y-rot.y))[0]; const v=r&&valor1(r,6.5,r.x0-4*H,r.x1+4*H,/^(R-?)?\d{1,2}$|^[A-Z]$/); R.revisao=v?v.t:null; if(!v)av.push('revisão não lida (ou em branco)'); }
+  else R.revisao=null;
+  // nome: a faixa entre o rotulo do nome e o rotulo de baixo; o texto maior
+  const faixa=(reR,reFim)=>pega(reR,r=>{ const fim=ach(reFim).filter(s=>s.y<r.y-2*r.h&&s.x1>r.x0-12*r.h).sort((a,b)=>b.y-a.y)[0]; if(!fim)return null; const centro=/^(T.?TULO|EQUIPAMENTO)$/.test(r.N);
+    const v=seg.filter(s=>!ehRot(s)&&s.y<r.y+.3*r.h&&s.y>fim.y+.1*fim.h&&s.h>=1.05*r.h&&(centro?s.x1>r.x0-30*r.h&&s.cx>r.cx-25*r.h:s.x0>r.x0-2*r.h)); if(!v.length)return null; const h=Math.max(...v.map(s=>s.h)); return v.filter(s=>s.h>.8*h).sort((a,b)=>b.y-a.y||a.x0-b.x0).map(s=>s.t).join(' '); });
+  R.nome=faixa(/^(NOME DA PE.{0,2}A|T.?TULO)$/,/^(MATERIAL|DESENHO( DE)? REFER.*|ESCALA)$/);
+  R.equipamento=faixa(/^(NOME DO EQUIPAMENTO|EQUIPAMENTO)$/,/^(NOME DA PE.{0,2}A|T.?TULO)$/);
+  if(!R.nome)av.push('nome da peça não lido no carimbo');
+  const rm=ach(/^MATERIAL$/).filter(fundo).find(r=>seg.some(s=>/^(MASSA TOTAL|DESENHO DE REFER.*)$/.test(s.N)&&Math.abs(s.y-r.y)<1.5*r.h)); 
+  const rr=rm&&seg.filter(s=>s.x0>rm.x1&&/^DESENHO DE (REFER|MONTAGEM)/.test(s.N)&&Math.abs(s.y-rm.y)<9*rm.h).sort((a,b)=>a.x0-b.x0)[0];
+  const v=rm&&valor1(rm,6.5,rm.x0-2*rm.h,rr?rr.x0:rm.x0+45*rm.h); R.material=v?limpa(v.t):null;
+  if(!rm)av.push('este modelo de folha não tem campo de material no carimbo'); else if(!R.material)av.push('material do carimbo em branco');
+  else if(/^(WELDED|STEEL|GENERIC|ALUMINUM|STAINLESS)\b/i.test(R.material))av.push('material do carimbo "'+R.material+'" parece o nome automático do Inventor: conferir');
+  const pm=pega(/^MASSA( TOTAL)?$/,r=>valor1(r,7,r.x0-4*r.h,r.x1+5*r.h,/^\d+([.,]\d+)?(\s*kg)?$/i)); R.peso=pm?num(pm.t):null; if(R.peso===null)av.push('peso não lido (ou em branco)');
+  const mo=pega(/^DESENHO (DE )?MONTAGEM$/,r=>valor1(r,5,r.x0-6*r.h,r.x1+6*r.h,/^\d-\d{4,5}(\/[\d-]+)?$/)); R.desenhoMontagem=mo&&mo.t||null;
+  return R; }
+
+function lerDesenho(fragmentos,op){
+  op=op||{}; const av=[]; const fr0=(fragmentos||[]).filter(f=>f&&typeof f.str==='string');
+  const base={numero:null,nome:null,revisao:null,material:null,peso:null,equipamento:null,desenhoMontagem:null,lista:'não encontrada',itens:[],avisos:av};
+  if(fr0.map(f=>f.str).join('').trim().length<20){ av.push('o PDF não tem texto: é imagem ou foi salvo em traços'); base.lista='ilegível'; return base; }
+  const ac=consertaAcentos(fr0), en=endireita(ac.fr), seg=junta(en.fr,ac.achou);
+  Object.assign(base,carimbo(seg,av)); if(ac.achou){ av.push('acentos do PDF vieram trocados e foram consertados'+(ac.naoConfirmado?' (há letra nunca vista antes: conferir)':'')); }
+  if([base.nome,base.material].some(v=>v&&/[\uFFFD\u0080-\u009F]/.test(v)))av.push('o nome ou o material tem letra que não deu para ler');
+  if(op.numeroEsperado&&base.numero&&op.numeroEsperado!==base.numero)av.push('o arquivo foi anexado como '+op.numeroEsperado+', mas a folha é o desenho '+base.numero);
+  const L=achaLista(seg);
+  if(!L){ const tit=seg.some(s=>/^LISTA DE (PE|MATER)/.test(s.N)); base.lista=tit?'ilegível':'não encontrada';
+    av.push(tit?'a lista de peças está na folha, mas foi salva em traços: não dá para ler o texto':'nenhuma lista em texto: ou o desenho não tem lista, ou ela foi salva em traços. Conferir na folha'); return base; }
+  const r=linhasLista(seg,L); base.itens=r.linhas.map(l=>montaItem(l,L,base.numero)).reverse(); if(r.sentido==='abaixo')base.itens.reverse();
+  if(base.itens.every(i=>/^\d+$/.test(i.item)))base.itens.sort((a,b)=>+a.item-+b.item);
+  base.lista=base.itens.length?'lida':'ilegível'; base.colunas=L.cols.map(c=>c.t); base.sentido=r.sentido;
+  if(!base.itens.length)av.push('achei o cabeçalho da lista, mas nenhuma linha em texto');
+  if(r.sentido==='abaixo'&&base.itens.length)av.push('lista abaixo do cabeçalho (modelo nunca testado): conferir');
+  if(r.soltos.length)av.push('texto solto dentro da lista: '+r.soltos.map(s=>s.t).join(' | '));
+  const ns=base.itens.map(i=>+i.item); for(let i=0;i<ns.length;i++) if(ns[i]!==i+1){ av.push('a numeração dos itens pula ou repete: '+ns.join(',')); break; }
+  const ks=base.itens.map(i=>i._kt); if(base.peso&&ks.length&&ks.every(k=>k!==null)){ const s=ks.reduce((a,b)=>a+b,0); if(Math.abs(s-base.peso)>Math.max(.05,.03*base.peso))av.push('soma dos pesos da lista ('+s.toFixed(2)+') não bate com o peso do carimbo ('+base.peso+')'); }
+  base.itens.forEach(i=>delete i._kt); return base; }
+
+/*TRACOS*/
+// ---------- 5. letras desenhadas em tracos (fonte SHX do AutoCAD) ----------
+// Tira do pdf.js os riscos da folha, ja na posicao da pagina: [{pts:[[x,y],...]}]
+function caminhosDoPdfJs(ol,OPS){
+  const mul=(a,b)=>[a[0]*b[0]+a[1]*b[2],a[0]*b[1]+a[1]*b[3],a[2]*b[0]+a[3]*b[2],a[2]*b[1]+a[3]*b[3],a[4]*b[0]+a[5]*b[2]+b[4],a[4]*b[1]+a[5]*b[3]+b[5]];
+  let M=[1,0,0,1,0,0],pend=[],cur=null; const pilha=[],out=[];
+  for(let n=0;n<ol.fnArray.length;n++){ const f=ol.fnArray[n],a=ol.argsArray[n];
+    if(f===OPS.save)pilha.push(M); else if(f===OPS.restore||f===OPS.paintFormXObjectEnd){ if(pilha.length)M=pilha.pop(); }
+    else if(f===OPS.paintFormXObjectBegin){ pilha.push(M); if(a&&a[0])M=mul(a[0],M); } else if(f===OPS.transform)M=mul(a,M);
+    else if(f===OPS.constructPath){ const o=a[0],c=a[1],P=i=>[c[i]*M[0]+c[i+1]*M[2]+M[4],c[i]*M[1]+c[i+1]*M[3]+M[5]]; let i=0; const novo=()=>{cur={pts:[]};pend.push(cur);};
+      for(const k of o){ if(k===OPS.moveTo){novo();cur.pts.push(P(i));i+=2;} else if(k===OPS.lineTo){if(!cur)novo();cur.pts.push(P(i));i+=2;}
+        else if(k===OPS.curveTo||k===OPS.curveTo2||k===OPS.curveTo3){ const t=k===OPS.curveTo?6:4; if(!cur)novo(); cur.pts.push(P(i+t-2)); cur.curva=true; i+=t; }
+        else if(k===OPS.closePath){ if(cur&&cur.pts.length)cur.pts.push(cur.pts[0]); } else if(k===OPS.rectangle){ i+=4; } } }
+    else if(f===OPS.stroke||f===OPS.closeStroke){ for(const q of pend)if(q.pts.length>1&&!q.curva)out.push(q); pend=[];cur=null; }
+    else if(f===OPS.fill||f===OPS.eoFill||f===OPS.fillStroke||f===OPS.eoFillStroke||f===OPS.endPath){ pend=[];cur=null; } }
+  return out; }
+
+const gira={0:p=>[p[0],p[1]],90:p=>[p[1],-p[0]],180:p=>[-p[0],-p[1]],270:p=>[-p[1],p[0]]}, desgira={0:p=>[p[0],p[1]],90:p=>[-p[1],p[0]],180:p=>[-p[0],-p[1]],270:p=>[p[1],-p[0]]};
+function caixa(ps){ let a=1e9,b=1e9,c=-1e9,d=-1e9; for(const q of ps)for(const p of q){ if(p[0]<a)a=p[0]; if(p[0]>c)c=p[0]; if(p[1]<b)b=p[1]; if(p[1]>d)d=p[1]; } return {x0:a,y0:b,x1:c,y1:d}; }
+
+// separa a regiao da lista/carimbo em linhas de letras. Devolve [{g:[{ps,cx}],cela}]
+function separaLetras(caminhos,ang,H0){
+  const G=gira[ang]; let S=caminhos.map(c=>{const ps=c.pts.map(G);return {ps,...caixa([ps])};});
+  const P=caixa(S.map(s=>s.ps)), W=P.x1-P.x0, A=P.y1-P.y0; S=S.filter(s=>s.x0>P.x0+.4*W);
+  // altura da letra: a altura mais comum entre riscos com muitas pontas
+  const hs=S.filter(s=>s.ps.length>=6&&s.y1-s.y0<.03*A&&s.y1-s.y0>.002*A&&s.y0<P.y0+.45*A).map(s=>s.y1-s.y0).sort((a,b)=>a-b); if(hs.length<5)return {linhas:[],alturas:[]};
+  const votos=[]; for(const h of hs){ if(votos.some(v=>Math.abs(v.h-h)<.07*h))continue; votos.push({h,v:hs.filter(k=>Math.abs(k-h)<.05*h).length}); } votos.sort((a,b)=>b.v-a.v);
+  const alturas=[]; for(const{h,v}of votos.slice(0,4))if(v>=3)for(const k of [h,1.5*h])if(!alturas.some(a=>Math.abs(a-k)<.07*k))alturas.push(k);
+  if(!H0)return {linhas:[],alturas};
+  const reto=s=>{const w=s.x1-s.x0,h=s.y1-s.y0;return (w<.05*H0||h<.05*H0);};
+  const Hz=S.filter(s=>s.y1-s.y0<.1*H0&&s.x1-s.x0>1.9*H0), Vt=S.filter(s=>s.x1-s.x0<.1*H0&&s.y1-s.y0>1.55*H0);
+  // ate onde a tabela sobe: riscos horizontais longos, um perto do outro
+  const ys=Hz.filter(s=>s.x1-s.x0>12*H0).map(s=>s.y0).sort((a,b)=>a-b); let topo=ys.length?ys[0]:P.y0; for(const y of ys){ if(y-topo>5*H0&&topo>P.y0+.1*A)break; topo=Math.max(topo,y); } topo=Math.max(topo+1.5*H0,P.y0+.3*A);
+  const L=S.filter(s=>s.y1<topo&&!Hz.includes(s)&&!Vt.includes(s)&&s.x1-s.x0<2.2*H0&&s.y1-s.y0<2.2*H0&&(s.x1-s.x0>.02*H0||s.y1-s.y0>.02*H0));
+  // junta riscos que se cruzam na horizontal dentro da mesma altura -> letra
+  const semente=s=>s.y1-s.y0>.72*H0&&s.y1-s.y0<1.75*H0;
+  const grandes=L.filter(semente).sort((a,b)=>b.y0-a.y0), faixas=[];
+  for(const s of grandes){ const m=(s.y0+s.y1)/2; const f=faixas.find(f=>Math.abs(f.m-m)<.22*H0&&s.x0-f.x1<3.3*H0&&f.x0-s.x1<3.3*H0&&!Vt.some(v=>v.y0<m&&v.y1>m&&((v.x0>f.x1-.05*H0&&v.x0<s.x0+.05*H0)||(v.x0>s.x1-.05*H0&&v.x0<f.x0+.05*H0)))); if(f){f.s.push(s);f.x0=Math.min(f.x0,s.x0);f.x1=Math.max(f.x1,s.x1);f.m=(f.m*(f.s.length-1)+m)/f.s.length;} else faixas.push({m,h:s.y1-s.y0,x0:s.x0,x1:s.x1,s:[s]}); }
+  // faixas que ficaram em pedacos (ordem dos riscos): une as vizinhas
+  const une=()=>{ for(let mudou=true;mudou;){ mudou=false; for(let i=0;i<faixas.length&&!mudou;i++)for(let j=i+1;j<faixas.length;j++){ const a=faixas[i],b=faixas[j]; if(Math.abs(a.m-b.m)>.22*H0)continue; const e=a.x0<b.x0?a:b,d=e===a?b:a; if(d.x0-e.x1<3.3*H0&&!Vt.some(v=>v.y0<a.m&&v.y1>a.m&&v.x0>e.x1-.05*H0&&v.x0<d.x0+.05*H0)){ a.s.push(...b.s);a.x0=Math.min(a.x0,b.x0);a.x1=Math.max(a.x1,b.x1);if(b.p)a.p=(a.p||[]).concat(b.p); faixas.splice(j,1);mudou=true;break; } } } }; une();
+  // riscos menores (barriga do R, minusculas, virgula, acento, cedilha): entram na linha vizinha mais proxima, uma volta de cada vez
+  const barra=(f,s,m)=>Vt.some(v=>v.y0<m&&v.y1>m&&((v.x0>f.x1-.05*H0&&v.x0<s.x0+.05*H0)||(v.x0>s.x1-.05*H0&&v.x0<f.x0+.05*H0)));
+  let resto=L.filter(s=>!semente(s)); for(let volta=0;volta<40&&resto.length;volta++){ const fica=[]; const novos=[]; for(const s of resto){ const m=(s.y0+s.y1)/2; let best=null,bd=1e9; for(const f of faixas){ const dx=Math.max(0,f.x0-s.x1,s.x0-f.x1), dy=Math.abs(m-f.m); if(dx>1.5*H0||dy>1.0*f.h)continue; const d=dy+.3*dx; if(d<bd&&!barra(f,s,m)){bd=d;best=f;} } if(best)novos.push([best,s]); else fica.push(s); } if(!novos.length)break; for(const[f,s]of novos){ (f.p=f.p||[]).push(s); f.x0=Math.min(f.x0,s.x0); f.x1=Math.max(f.x1,s.x1); } resto=fica; }
+  une();
+  const linhas=[]; for(const f of faixas){ const T=[...f.s,...(f.p||[])].sort((a,b)=>a.x0-b.x0), g=[]; for(const s of T){ const u=g[g.length-1]; if(u&&s.x0<u.x1+.02*H0){u.ps.push(s.ps);u.x1=Math.max(u.x1,s.x1);} else g.push({ps:[s.ps],x0:s.x0,x1:s.x1}); } g.forEach(k=>Object.assign(k,caixa(k.ps))); linhas.push({g}); }
+  return {linhas,alturas}; }
+
+const amostra=(ps,passo)=>{const o=[];for(const q of ps)for(let i=1;i<q.length;i++){const[a,b]=[q[i-1],q[i]],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/passo));for(let k=i===1?0:1;k<=n;k++)o.push([a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n]);}return o;};
+function longe(am,ps,teto){ let m=0; for(const p of am){ let d=1e9; for(const q of ps)for(let i=1;i<q.length;i++){ const ax=q[i-1][0],ay=q[i-1][1],bx=q[i][0]-ax,by=q[i][1]-ay,l=bx*bx+by*by; let t=l?((p[0]-ax)*bx+(p[1]-ay)*by)/l:0; t=t<0?0:t>1?1:t; const ex=p[0]-ax-t*bx,ey=p[1]-ay-t*by,e=ex*ex+ey*ey; if(e<d)d=e; } if(d>m){m=d; if(m>teto*teto)return teto;} } return Math.sqrt(m); }
+// Compara letra (normalizada: esquerda=0, linha de base=0, altura de maiuscula=1) com a forma do dicionario.
+// TOL: maior afastamento aceito (fracao da altura da letra). MED: afastamento medio aceito. A 2a letra candidata tem de ficar bem mais longe.
+const TOL=.055, TETO=.16, MAXD=.07, MED=.03;
+function mede(am,ps){ let s=0,m=0; for(const p of am){ let d=1e9; for(const q of ps)for(let i=1;i<q.length;i++){ const ax=q[i-1][0],ay=q[i-1][1],bx=q[i][0]-ax,by=q[i][1]-ay,l=bx*bx+by*by; let t=l?((p[0]-ax)*bx+(p[1]-ay)*by)/l:0; t=t<0?0:t>1?1:t; const ex=p[0]-ax-t*bx,ey=p[1]-ay-t*by,e=ex*ex+ey*ey; if(e<d)d=e; } s+=d; if(d>m)m=d; } return [Math.sqrt(s/am.length),Math.sqrt(m)]; }
+function exata(g,d,r){ const dp=d.p.map(q=>q.map(p=>[p[0]*r,p[1]])); let best=null; for(const dx of [-.02,0,.02])for(const dy of [-.015,0,.015]){ const e=dp.map(q=>q.map(p=>[p[0]+dx,p[1]+dy])), a=mede(g.am,e), b=mede(amostra(e,.06),g.p); const v=[Math.max(a[0],b[0]),Math.max(a[1],b[1])]; if(!best||v[0]<best[0])best=v; } return best; }
+function prepara(dic){ return dic.map(d=>{const b=caixa(d.p);return {c:d.c,p:d.p,w:b.x1,y0:b.y0,y1:b.y1,am:amostra(d.p,.08)};}); }
+function par(g,d){ // diferenca sem contar a largura + razao de largura
+  if(Math.abs(g.y0-d.y0)>TETO*.6||Math.abs(g.y1-d.y1)>TETO*.6)return null; const e=d.w>.08&&g.w>.08?g.w/d.w:1; if(e<.55||e>1.6)return null;
+  if((d.w>.08)!==(g.w>.08)&&Math.abs(d.w-g.w)>.06)return null;
+  const gp=g.p.map(q=>q.map(p=>[p[0]/e,p[1]])); const r=Math.max(longe(amostra(gp,.08),d.p,TETO),longe(d.am,gp,TETO)); return r>=TETO?null:{c:d.c,r,wd:d.w,wg:g.w,d}; }
+function leLinha(l,dic,razoes){ // razoes: larguras de letra ja vistas com certeza na folha
+  const n=l.g.length, alts=l.g.map(g=>[g.y0,g.y1-g.y0]).filter(a=>a[1]>.5*Math.max(...l.g.map(g=>g.y1-g.y0))); const cand=[]; for(const a of alts)if(!cand.some(c=>Math.abs(c[0]-a[0])<.025*a[1]&&Math.abs(c[1]-a[1])<.025*a[1]))cand.push(a);
+  let melhor=null; for(const[y0,H]of cand.slice(0,8)){ const gs=[]; const ps=l.g.map(g=>{const k={p:g.ps.map(q=>q.map(p=>[(p[0]-g.x0)/H,(p[1]-y0)/H])),w:(g.x1-g.x0)/H,y0:(g.y0-y0)/H,y1:(g.y1-y0)/H}; gs.push(k); return dic.map(d=>par(k,d)).filter(Boolean);}); 
+    // largura r: a mesma para a linha inteira
+    const rs=[]; for(let r=.6;r<1.45;r+=.01){ let s=0,ok=0; for(const c of ps){ let b=TETO; for(const k of c){const v=Math.max(k.r,Math.abs(k.wg-r*k.wd)); if(v<b)b=v;} s+=b; if(b<=TOL)ok++; } rs.push({r,s,ok}); }
+    const top=Math.min(...rs.map(k=>k.s)); const oks=Math.max(...rs.filter(k=>k.s<top+.02).map(k=>k.ok)); if(!melhor||oks>melhor.oks||(oks===melhor.oks&&top<melhor.top))melhor={y0,H,ps,gs,rs,top,oks}; }
+  if(!melhor)return null; let boas=melhor.rs.filter(k=>k.s<=melhor.top+.02+.006*n); const livre=boas.map(k=>k.r);
+  // linha curta nao mede bem a propria largura: usa a das linhas longas de mesma altura, se todas concordam (so se couber na faixa desta linha)
+  if(razoes){ const q=razoes.filter(q=>Math.abs(q.H-melhor.H)<.045*melhor.H).map(q=>q.r*q.H).sort((a,b)=>a-b); if(q.length>=2){ const a=q[q.length>>2]/melhor.H,b=q[(q.length*3)>>2]/melhor.H; if(b-a<.04){ const b2=boas.filter(k=>k.r>=a-.0061&&k.r<=b+.0061); if(b2.length)boas=b2; } } }
+  const rr=[...new Set([boas[0].r,boas[boas.length>>1].r,boas[boas.length-1].r])]; melhor.gs.forEach(g=>{g.am=amostra(g.p,.06);});
+  const txt=melhor.ps.map((c,i)=>{ const S=new Set(); for(const r of rr){ const porC={}; for(const k of c){ if(Math.abs(k.wg-r*k.wd)>TETO)continue; const v=exata(melhor.gs[i],k.d,r); if(!porC[k.c]||v[0]<porC[k.c][0])porC[k.c]=v; }
+      const o=Object.entries(porC).sort((a,b)=>a[1][0]-b[1][0]); if(!o.length||o[0][1][0]>MED||o[0][1][1]>MAXD||(o[1]&&o[1][1][0]<Math.max(1.7*o[0][1][0],o[0][1][0]+.012)))S.add('\uFFFD'); else S.add(o[0][0]); } return S.size===1?[...S][0]:'\uFFFD'; });
+  const certas=txt.filter(c=>c!=='\uFFFD').length, m=livre.reduce((a,b)=>a+b,0)/livre.length;
+  // razao bem medida: linha com varias letras largas ja identificadas
+  const rw=melhor.ps.flatMap((c,i)=>txt[i]==='\uFFFD'?[]:c.filter(k=>k.c===txt[i]&&k.wd>.5&&Math.abs(k.wg/k.wd-m)<.12).sort((a,b)=>a.r-b.r).slice(0,1).map(k=>k.wg/k.wd)).sort((a,b)=>a-b);
+  return {txt,y0:melhor.y0,H:melhor.H,r:rw.length?rw[rw.length>>1]:m,firme:rw.length>=3&&certas>=.6*n,certas}; }
+// I e l tem o MESMO traco nessa fonte: so decide pela palavra; na duvida, letra ilegivel
+const PAL_L=/^.(ado|ados|inha|inhas|aminad|ateral|argura|ongo|onga|uva|iso|isa|eve)/, PAL_I=/^.(nferior|nterno|nterna|nox|tem|sometric|nicial)/;
+function resolveI(t){ return t.split(' ').map(w=>{ if(!w.includes('\u0001'))return w; const o=w.replace(/[^A-Za-zÀ-ÿ]/g,''), mi=/[a-zà-ÿ]/.test(o), ma=/[A-ZÀ-Þ]/.test(o); return [...w].map((c,i)=>{ if(c!=='\u0001')return c; if(ma&&!mi)return'I'; const ant=w[i-1],dep=w[i+1]; if(/[a-zà-ÿ]/.test(ant||'')||(/[A-ZÀ-Þ]/.test(ant||'')&&/[a-zà-ÿ]/.test(dep||'')))return'l'; if(i===0&&PAL_L.test(w))return'l'; if(i===0&&PAL_I.test(w))return'I'; return'\uFFFD'; }).join(''); }).join(' '); }
+
+function fragmentosDosTracos(caminhos,op){
+  op=op||{}; const ang=(((op.ang||0)%360)+360)%360, dic=prepara(op.dicionario||DIC), alturas=separaLetras(caminhos,ang).alturas; let A=[],R=[],nota=-1;
+  for(const H0 of alturas){ const A1=separaLetras(caminhos,ang,H0).linhas.filter(l=>l.g.length&&l.g.length<200); let R1=A1.map(l=>leLinha(l,dic)); const razoes=R1.filter(r=>r&&r.firme).map(r=>({r:r.r,H:r.H}));
+    R1=R1.map((r,i)=>r&&r.txt.includes('\uFFFD')&&razoes.length?leLinha(A1[i],dic,razoes):r); const n=R1.reduce((s,r)=>s+(r&&r.txt.length>1&&r.certas>=.6*r.txt.length?r.certas:0),0); if(n>nota){nota=n;A=A1;R=R1;} }
+  const out=[];
+  R.forEach((r,i)=>{ if(!r)return; const g=A[i].g, bons=r.txt.filter(c=>c!=='\uFFFD').length; if(!bons||(bons<.5*g.length&&g.length<4))return; // desenho, nao texto
+    let t='',ant=null; g.forEach((k,j)=>{ if(ant&&k.x0-ant.x1>.79*r.H*r.r)t+=' '; let c=r.txt[j]; if(c==='’'&&t.endsWith('’')){t=t.slice(0,-1);c='"';} t+=c; ant=k; }); t=resolveI(t);
+    const p=desgira[ang]([g[0].x0,r.y0]); out.push({str:t,x:p[0],y:p[1],largura:g[g.length-1].x1-g[0].x0,altura:r.H*1.35,ang:ang>180?ang-360:ang,fonte:'tracos',origem:'tracos'}); });
+  return out; }
+
+/*DIC*/const DIC=[{"c":"0","p":[[[0.267,1],[0.133,0.946],[0.053,0.811],[0,0.568],[0,0.432],[0.053,0.189],[0.133,0.054],[0.267,0],[0.373,0],[0.507,0.054],[0.587,0.189],[0.64,0.432],[0.64,0.568],[0.587,0.811],[0.507,0.946],[0.373,1],[0.267,1],[0.267,1]]]},{"c":"1","p":[[[0,0.806],[0.106,0.861],[0.238,1],[0.238,0]]]},{"c":"2","p":[[[0.054,0.761],[0.054,0.803],[0.094,0.901],[0.135,0.958],[0.229,1],[0.418,1],[0.499,0.958],[0.552,0.901],[0.593,0.803],[0.593,0.718],[0.552,0.62],[0.458,0.479],[0,0],[0.633,0]]]},{"c":"3","p":[[[0.094,1],[0.593,1],[0.323,0.614],[0.458,0.614],[0.552,0.571],[0.593,0.529],[0.647,0.386],[0.647,0.286],[0.593,0.143],[0.499,0.043],[0.364,0],[0.229,0],[0.094,0.043],[0.054,0.086],[0,0.186]]]},{"c":"4","p":[[[0.475,1],[0,0.324],[0.686,0.324]],[[0.475,1],[0.475,0]]]},{"c":"5","p":[[[0.56,1],[0.08,1],[0.027,0.568],[0.08,0.622],[0.213,0.676],[0.373,0.676],[0.507,0.622],[0.587,0.514],[0.64,0.378],[0.64,0.297],[0.587,0.162],[0.507,0.054],[0.373,0],[0.213,0],[0.08,0.054],[0.027,0.108],[0,0.189]]]},{"c":"6","p":[[[0.546,0.859],[0.505,0.944],[0.369,1],[0.273,1],[0.137,0.944],[0.041,0.803],[0,0.563],[0,0.324],[0.041,0.141],[0.137,0.042],[0.273,0],[0.328,0],[0.464,0.042],[0.546,0.141],[0.601,0.282],[0.601,0.324],[0.546,0.479],[0.464,0.563],[0.328,0.62],[0.273,0.62],[0.137,0.563],[0.041,0.479],[0,0.324]]]},{"c":"7","p":[[[0.192,0],[0.631,1],[0,1]]]},{"c":"8","p":[[[0.24,1],[0.107,0.972],[0.053,0.861],[0.053,0.778],[0.107,0.667],[0.187,0.639],[0.373,0.583],[0.533,0.528],[0.613,0.444],[0.667,0.333],[0.667,0.194],[0.613,0.111],[0.56,0.056],[0.427,0],[0.24,0],[0.107,0.056],[0.053,0.111],[0,0.194],[0,0.333],[0.053,0.444],[0.16,0.528],[0.293,0.583],[0.48,0.639],[0.56,0.667],[0.613,0.778],[0.613,0.861],[0.56,0.972],[0.427,1],[0.24,1],[0.24,1]]]},{"c":"9","p":[[[0.613,0.676],[0.56,0.514],[0.453,0.432],[0.32,0.378],[0.267,0.378],[0.133,0.432],[0.053,0.514],[0,0.676],[0,0.703],[0.053,0.865],[0.133,0.946],[0.267,1],[0.32,1],[0.453,0.946],[0.56,0.865],[0.613,0.676],[0.613,0.432],[0.56,0.189],[0.453,0.054],[0.32,0],[0.24,0],[0.107,0.054],[0.053,0.162]]]},{"c":"B","p":[[[0,0],[0,1],[0.411,1],[0.575,0.972],[0.602,0.917],[0.657,0.806],[0.657,0.722],[0.602,0.611],[0.575,0.583],[0.411,0.528],[0,0.528]],[[0.411,0.528],[0.575,0.472],[0.602,0.417],[0.657,0.333],[0.657,0.194],[0.602,0.083],[0.575,0.056],[0.411,0],[0,0]]]},{"c":"A","p":[[[0,0],[0.383,1],[0.767,0]],[[0.137,0.333],[0.63,0.333]]]},{"c":"R","p":[[[0,0],[0,1],[0.438,1],[0.575,0.972],[0.63,0.917],[0.685,0.806],[0.685,0.722],[0.63,0.611],[0.575,0.583],[0.438,0.528],[0,0.528]],[[0.356,0.528],[0.685,0]]]},{"c":"E","p":[[[0,0],[0,1],[0.6,1]],[[0,0.517],[0.367,0.517]],[[0,0],[0.6,0]]]},{"c":"D","p":[[[0,0],[0,1],[0.334,1],[0.473,0.957],[0.571,0.857],[0.612,0.771],[0.668,0.614],[0.668,0.386],[0.612,0.229],[0.571,0.143],[0.473,0.043],[0.334,0],[0,0]]]},{"c":"D","p":[[[0,0],[0,1],[0.317,1],[0.443,0.967],[0.538,0.867],[0.57,0.767],[0.602,0.633],[0.602,0.4],[0.57,0.233],[0.538,0.167],[0.443,0.067],[0.317,0],[0,0],[0,0]]]},{"c":"O","p":[[[0.29,1],[0.187,0.949],[0.102,0.864],[0.051,0.763],[0,0.627],[0,0.39],[0.051,0.237],[0.102,0.136],[0.187,0.051],[0.29,0],[0.477,0],[0.579,0.051],[0.664,0.136],[0.716,0.237],[0.767,0.39],[0.767,0.627],[0.716,0.763],[0.664,0.864],[0.579,0.949],[0.477,1],[0.29,1]]]},{"c":"N","p":[[[0,0],[0,1],[0.657,0],[0.657,1]]]},{"c":"S","p":[[[0.657,0.838],[0.575,0.946],[0.411,1],[0.246,1],[0.082,0.946],[0,0.838],[0,0.757],[0.055,0.676],[0.082,0.622],[0.192,0.568],[0.465,0.486],[0.575,0.432],[0.602,0.378],[0.657,0.297],[0.657,0.135],[0.575,0.054],[0.411,0],[0.246,0],[0.082,0.054],[0,0.135]]]},{"c":"T","p":[[[0,1],[0.657,1]],[[0.329,1],[0.329,0]]]},{"c":"M","p":[[[0,0],[0,1],[0.388,0],[0.741,1],[0.741,0]]]},{"c":"-","p":[[[0,0.417],[0.849,0.417]]]},{"c":",","p":[[[0.083,0.054],[0.028,0],[0,0.054],[0.028,0.108],[0.083,0.054],[0.083,-0.054],[0.028,-0.135],[0,-0.189]]]},{"c":"C","p":[[[0.712,0.778],[0.657,0.861],[0.575,0.972],[0.465,1],[0.274,1],[0.192,0.972],[0.11,0.861],[0.055,0.778],[0,0.639],[0,0.389],[0.055,0.25],[0.11,0.139],[0.192,0.056],[0.274,0],[0.465,0],[0.575,0.056],[0.657,0.139],[0.712,0.25]]]},{"c":"H","p":[[[0,1],[0,0]],[[0,0.528],[0.657,0.528]],[[0.657,1],[0.657,0]]]},{"c":"P","p":[[[0,0],[0,1],[0.411,1],[0.548,0.972],[0.602,0.917],[0.657,0.833],[0.657,0.667],[0.602,0.583],[0.548,0.528],[0.411,0.472],[0,0.472]]]},{"c":"Ç","p":[[[0.724,0.766],[0.681,0.851],[0.575,0.957],[0.49,1],[0.298,1],[0.192,0.957],[0.106,0.851],[0.043,0.766],[0,0.617],[0,0.383],[0.043,0.234],[0.106,0.149],[0.192,0.043],[0.298,0],[0.49,0],[0.575,0.043],[0.681,0.149],[0.724,0.234]],[[0.298,-0.298],[0.341,-0.34],[0.49,-0.34],[0.532,-0.298],[0.532,-0.191],[0.49,-0.149],[0.383,-0.149],[0.383,0]]]},{"c":".","p":[[[0.028,0.086],[0,0.029],[0.028,0],[0.085,0.029],[0.028,0.086],[0.028,0.086]]]},{"c":"#","p":[[[0,0.278],[0.64,0.278]],[[0.373,1.194],[0.053,-0.333]],[[0.053,0.583],[0.693,0.583]],[[0.64,1.194],[0.32,-0.333]]]},{"c":"/","p":[[[0.852,1.2],[0,-0.343]]]},{"c":"’","p":[[[0.079,1.139],[0.026,1.111],[0,1.139],[0.026,1.194],[0.079,1.139],[0.079,1.056],[0.026,0.944],[0,0.917]]]},{"c":"x","p":[[[0,0.667],[0.507,0]],[[0.507,0.667],[0,0]]]},{"c":"Q","p":[[[0.276,1],[0.195,0.949],[0.097,0.864],[0.049,0.763],[0,0.627],[0,0.39],[0.049,0.237],[0.097,0.153],[0.195,0.051],[0.276,0],[0.471,0],[0.552,0.051],[0.65,0.153],[0.698,0.237],[0.731,0.39],[0.731,0.627],[0.698,0.763],[0.65,0.864],[0.552,0.949],[0.471,1],[0.276,1]],[[0.422,0.186],[0.698,-0.085]]]},{"c":"U","p":[[[0,1],[0,0.297],[0.055,0.135],[0.137,0.054],[0.274,0],[0.383,0],[0.52,0.054],[0.63,0.135],[0.657,0.297],[0.657,1]]]},{"c":"\u0001","p":[[[0,1],[0,0]]]},{"c":"Ã","p":[[[0,0],[0.382,1],[0.763,0]],[[0.136,1.056],[0.191,1.167]],[[0.136,0.333],[0.6,0.333]],[[0.3,1.139],[0.273,1.167],[0.245,1.167],[0.218,1.167],[0.191,1.139]],[[0.327,1.167],[0.354,1.111]],[[0.382,1.111],[0.409,1.083],[0.436,1.083],[0.463,1.083],[0.491,1.111]],[[0.491,1.111],[0.545,1.194]]]},{"c":"Ã","p":[[[0,0],[0.367,1],[0.767,0]],[[0.133,1.069],[0.2,1.172]],[[0.133,0.345],[0.6,0.345]],[[0.3,1.138],[0.267,1.172],[0.233,1.138]],[[0.333,1.172],[0.367,1.103]],[[0.4,1.138],[0.433,1.103],[0.467,1.138]],[[0.5,1.103],[0.533,1.207]]]},{"c":"L","p":[[[0,1],[0,0],[0.575,0]]]},{"c":"Â","p":[[[0,0],[0.369,1],[0.767,0]],[[0.142,0.314],[0.625,0.314]],[[0.17,1.086],[0.369,1.2],[0.568,1.086]]]},{"c":"Ø","p":[[[0.274,1],[0.192,0.943],[0.082,0.857],[0.055,0.771],[0,0.629],[0,0.371],[0.055,0.229],[0.082,0.143],[0.192,0.029],[0.274,0],[0.467,0],[0.549,0.029],[0.659,0.143],[0.686,0.229],[0.741,0.371],[0.741,0.629],[0.686,0.771],[0.659,0.857],[0.549,0.943],[0.467,1],[0.274,1],[0.274,1]],[[0,0],[0.741,1]]]},{"c":"Õ","p":[[[0.267,1],[0.2,0.966],[0.1,0.862],[0.033,0.759],[0,0.621],[0,0.379],[0.033,0.241],[0.1,0.138],[0.2,0.034],[0.267,0],[0.467,0],[0.567,0.034],[0.667,0.138],[0.7,0.241],[0.733,0.379],[0.733,0.621],[0.7,0.759],[0.667,0.862],[0.567,0.966],[0.467,1],[0.267,1],[0.267,1]],[[0.133,1.069],[0.2,1.172]],[[0.3,1.138],[0.267,1.172],[0.233,1.138]],[[0.333,1.172],[0.367,1.103]],[[0.4,1.138],[0.433,1.103],[0.467,1.138]],[[0.5,1.103],[0.533,1.207]]]},{"c":"K","p":[[[0,1],[0,0]],[[0.667,1],[0,0.333]],[[0.233,0.567],[0.667,0]]]},{"c":"G","p":[[[0.7,0.763],[0.65,0.864],[0.55,0.949],[0.467,1],[0.283,1],[0.183,0.949],[0.083,0.864],[0.05,0.763],[0,0.627],[0,0.39],[0.05,0.237],[0.083,0.153],[0.183,0.051],[0.283,0],[0.467,0],[0.55,0.051],[0.65,0.153],[0.7,0.237],[0.7,0.39],[0.467,0.39]]]},{"c":"F","p":[[[0,0],[0,1],[0.612,1]],[[0,0.528],[0.367,0.528]]]},{"c":"a","p":[[[0.571,0.528],[0.476,0.625],[0.381,0.667],[0.245,0.667],[0.15,0.625],[0.054,0.528],[0,0.389],[0,0.292],[0.054,0.139],[0.15,0.042],[0.245,0],[0.381,0],[0.476,0.042],[0.571,0.139]],[[0.571,0.667],[0.571,0]]]},{"c":"b","p":[[[0,1],[0,0]],[[0,0.528],[0.082,0.625],[0.177,0.667],[0.327,0.667],[0.422,0.625],[0.517,0.528],[0.558,0.389],[0.558,0.292],[0.517,0.139],[0.422,0.042],[0.327,0],[0.177,0],[0.082,0.042],[0,0.139]]]},{"c":"r","p":[[[0,0.667],[0,0]],[[0,0.389],[0.054,0.528],[0.15,0.625],[0.231,0.667],[0.381,0.667]]]},{"c":"i","p":[[[0,0.958],[0.041,0.917],[0.095,0.958],[0.041,1],[0,0.958]],[[0.041,0.625],[0.041,0]]]},{"c":"c","p":[[[0.571,0.528],[0.476,0.625],[0.381,0.667],[0.245,0.667],[0.15,0.625],[0.054,0.528],[0,0.389],[0,0.292],[0.054,0.139],[0.15,0.042],[0.245,0],[0.381,0],[0.476,0.042],[0.571,0.139]]]},{"c":"e","p":[[[0,0.389],[0.558,0.389],[0.558,0.472],[0.517,0.569],[0.463,0.625],[0.367,0.667],[0.231,0.667],[0.136,0.625],[0.041,0.528],[0,0.389],[0,0.292],[0.041,0.139],[0.136,0.042],[0.231,0],[0.367,0],[0.463,0.042],[0.558,0.139]]]},{"c":"m","p":[[[0,0.662],[0,0]],[[0,0.479],[0.136,0.62],[0.218,0.662],[0.367,0.662],[0.449,0.62],[0.503,0.479],[0.503,0]],[[0.503,0.479],[0.639,0.62],[0.735,0.662],[0.871,0.662],[0.952,0.62],[1.007,0.479],[1.007,0]]]},{"c":"t","p":[[[0,0.667],[0.327,0.667]],[[0.136,1],[0.136,0.194],[0.19,0.042],[0.286,0],[0.381,0]]]},{"c":"d","p":[[[0.558,0.528],[0.463,0.625],[0.367,0.667],[0.231,0.667],[0.136,0.625],[0.041,0.528],[0,0.389],[0,0.292],[0.041,0.139],[0.136,0.042],[0.231,0],[0.367,0],[0.463,0.042],[0.558,0.139]],[[0.558,1],[0.558,0]]]},{"c":"s","p":[[[0.517,0.528],[0.476,0.625],[0.34,0.667],[0.19,0.667],[0.054,0.625],[0,0.528],[0.054,0.431],[0.15,0.389],[0.381,0.333],[0.476,0.292],[0.517,0.194],[0.517,0.139],[0.476,0.042],[0.34,0],[0.19,0],[0.054,0.042],[0,0.139]]]},{"c":"f","p":[[[0,0.658],[0.327,0.658]],[[0.381,1],[0.286,1],[0.19,0.945],[0.136,0.808],[0.136,0]]]},{"c":"n","p":[[[0,0.658],[0,0]],[[0,0.479],[0.136,0.616],[0.231,0.658],[0.367,0.658],[0.463,0.616],[0.517,0.479],[0.517,0]]]},{"c":"h","p":[[[0,1],[0,0]],[[0,0.479],[0.15,0.616],[0.245,0.658],[0.381,0.658],[0.476,0.616],[0.517,0.479],[0.517,0]]]},{"c":"o","p":[[[0.245,0.658],[0.15,0.616],[0.054,0.521],[0,0.384],[0,0.288],[0.054,0.137],[0.15,0.055],[0.245,0],[0.381,0],[0.476,0.055],[0.571,0.137],[0.612,0.288],[0.612,0.384],[0.571,0.521],[0.476,0.616],[0.381,0.658],[0.245,0.658]]]},{"c":"ç","p":[[[0.572,0.521],[0.474,0.62],[0.377,0.662],[0.237,0.662],[0.139,0.62],[0.056,0.521],[0,0.38],[0,0.282],[0.056,0.141],[0.139,0.042],[0.237,0],[0.377,0],[0.474,0.042],[0.572,0.141]],[[0.195,-0.282],[0.237,-0.338],[0.377,-0.338],[0.432,-0.282],[0.432,-0.183],[0.377,-0.141],[0.279,-0.141],[0.279,0]]]},{"c":"°","p":[[[0.145,1],[0.103,1],[0.062,0.979],[0.021,0.957],[0,0.894],[0,0.851],[0.021,0.766],[0.062,0.745],[0.103,0.723],[0.145,0.723],[0.186,0.745],[0.207,0.766],[0.248,0.851],[0.248,0.894],[0.207,0.957],[0.186,0.979],[0.145,1],[0.145,1]],[[0,0.681],[0.248,0.681]]]},{"c":"X","p":[[[0,1],[0.681,0]],[[0.681,1],[0,0]]]},{"c":"V","p":[[[0,1],[0.369,0],[0.766,1]]]},{"c":"É","p":[[[0.624,0.914],[0,0.914],[0,0],[0.624,0]],[[0,0.486],[0.397,0.486]],[[0.085,1],[0.539,1.2]]]}];/*FIMDIC*/
+/*PAG*/
+// ---------- 6. comentarios que o AutoCAD deixa no PDF com o texto das letras SHX ----------
+function fragmentosDasAnotacoes(anns,ang){
+  const k=(((ang||0)%360)+360)%360, G=gira[k], D=desgira[k]; const A=(anns||[]).map(a=>({t:((a.titleObj&&a.titleObj.str)||a.title||''),s:((a.contentsObj&&a.contentsObj.str)||a.contents||''),r:a.rect})).filter(a=>/SHX/i.test(a.t)&&a.s.trim()&&a.r).map(a=>{const p=G([a.r[0],a.r[1]]),q=G([a.r[2],a.r[3]]);return {s:a.s,x0:Math.min(p[0],q[0]),x1:Math.max(p[0],q[0]),y0:Math.min(p[1],q[1]),y1:Math.max(p[1],q[1])};});
+  if(!A.length)return []; const hs=A.map(a=>a.y1-a.y0).sort((a,b)=>a-b), hm=hs[hs.length>>1];
+  return A.map(a=>{ const h=a.y1-a.y0>1.6*hm?hm:Math.min(a.y1-a.y0,hm), y=(a.y0+a.y1)/2-.32*h, p=D([a.x0,y]); return {str:a.s.replace(/%%c/gi,'Ø').replace(/%%d/gi,'°').replace(/%%p/gi,'±').replace(/\s+/g,' ').trim(),x:p[0],y:p[1],largura:a.x1-a.x0,altura:h,ang:k>180?k-360:k,fonte:'comentario',origem:'comentarios'}; }); }
+// tira do segundo grupo o que ja existe como texto no mesmo lugar
+function semRepetir(texto,extra){ return extra.filter(e=>!texto.some(t=>norm(t.str)&&norm(t.str)===norm(e.str)&&Math.hypot(t.x-e.x,t.y-e.y)<1.2*e.altura)); }
+
+// ---------- 7. funcao unica para o navegador ----------
+// page = pagina do pdf.js. Ordem: texto -> comentarios do AutoCAD -> tracos. So vai adiante se a lista ainda nao foi lida.
+async function lerPagina(page,op){
+  op=op||{}; const texto=fragmentosDoPdfJs((await page.getTextContent()).items); let r=lerDesenho(texto,op); r.origem='texto'; 
+  if(r.lista==='lida'&&r.numero)return r; const ang=endireita(consertaAcentos(texto).fr).ang;
+  const junta2=(a,b,origem)=>{ // carimbo: o que veio do texto manda; lista: da fonte nova
+    const o={...b}; for(const k of ['numero','nome','revisao','material','peso','equipamento','desenhoMontagem'])if(a[k]!==null)o[k]=a[k]; else if(typeof o[k]==='string'&&o[k].includes('\uFFFD'))o[k]=null;
+    if(a.lista==='lida'){o.lista=a.lista;o.itens=a.itens;o.colunas=a.colunas;o.sentido=a.sentido;} o.origem=origem; return o; };
+  let anns=[]; try{ anns=await page.getAnnotations(); }catch(e){}
+  const fa=semRepetir(texto,fragmentosDasAnotacoes(anns,ang)); let base=texto;
+  if(fa.length){ base=texto.concat(fa); const r2=lerDesenho(base,op); if(r2.lista==='lida'){ const o=junta2(r,r2,'comentarios'); o.avisos.push('a lista veio dos comentários que o AutoCAD deixa no PDF'); return o; } }
+  let OPS=op.OPS||(typeof window!=='undefined'&&window.pdfjsLib&&window.pdfjsLib.OPS); if(!OPS)return r;
+  const ft=semRepetir(base,fragmentosDosTracos(caminhosDoPdfJs(await page.getOperatorList(),OPS),{ang})); if(!ft.length)return r;
+  const r3=lerDesenho(base.concat(ft),op); const ganhou=r3.lista==='lida'&&r.lista!=='lida', num=!r.numero&&r3.numero; if(!ganhou&&!num)return r;
+  const o=junta2(r,r3,ganhou||num?'tracos':'texto'); if(ganhou)o.avisos.push('a lista foi lida pelo desenho das letras (traços): conferir com a folha antes de gravar'); return o; }
+/*FIMTRACOS*/
+const api={lerPagina,lerDesenho,fragmentosDoPdfJs,fragmentosDasAnotacoes,caminhosDoPdfJs,fragmentosDosTracos,_:{separaLetras,prepara,leLinha,caixa,par}}; if(typeof module!=='undefined'&&module.exports)module.exports=api; else raiz.LeitorDesenho=api;
+})(typeof window!=='undefined'?window:globalThis);
+// ---------- Leitura do desenho em PDF: lê a lista de peças, confere as dúvidas e monta a estrutura ----------
+let _ld=null;
+const _LD_T={fabricar:'Fabricar',comercial:'Comprar',materia_prima:'Matéria-prima'}, _LD_DE={'fabricar':'fabricar','comprar':'comercial','matéria-prima':'materia_prima'};
+const _LD_INFO=/^(peso não lido|este modelo de folha|acentos do PDF|material do carimbo|revisão|o arquivo foi anexado)/i; // só informação: não pede conferência
+function ldAbrir(eq){
+  const d=eq?desenhosRecebidos.find(x=>x.id===eq):null; if(eq&&!d) return;
+  _ld={eq:eq||null,base:crypto.randomUUID(),folhas:[],lendo:0,avisos:[],pdv:d?.pdv_id||'',nome:d?.nome_equipamento||'',ordens:'todas',plano:null,enviando:false,prog:''};
+  _modalDin('modalLd',{titulo:'<h3 style="margin:0;font-size:16px">Ler desenhos em PDF'+(d?' — '+_pEsc(d.nome_equipamento||'Equipamento'):'')+'</h3>',corpo:'<div id="ldCorpo"></div>'},920); ldRender();
+}
+const _ldNum=v=>{ const n=Number(String(v).replace(',','.')); return n>0?n:null; };
+const _ldChave=(a,b)=>_oN((a||'')+' '+(b||'')).replace(/\s+/g,' ').trim();
+async function ldArquivos(inp){
+  const arqs=[...inp.files]; inp.value=''; if(!arqs.length||!_ld||_ld.plano) return; const L=_ld; L.lendo+=arqs.length; L.avisos=[]; ldRender();
+  try{ await _carregarPdfJs(); }catch(e){ L.lendo=0; L.avisos.push('Não foi possível iniciar a leitura. Verifique a internet e tente novamente.'); ldRender(); return; }
+  for(const a of arqs){
+    try{ await _ldLerArquivo(L,a); }catch(e){ console.error('leitura do desenho:',e); L.avisos.push(a.name+': não foi possível abrir este arquivo.'); }
+    L.lendo--; if(_ld===L) ldRender();
+  }
+}
+async function _ldLerArquivo(L,a){
+  if(!/\.pdf$/i.test(a.name)&&a.type!=='application/pdf'){ L.avisos.push(a.name+': somente arquivos PDF podem ser lidos.'); return; }
+  const url=await new Promise((ok,er)=>{ const r=new FileReader(); r.onload=()=>ok('data:application/pdf;base64,'+String(r.result).split(',')[1]); r.onerror=er; r.readAsDataURL(a); });
+  const pdf=await window.pdfjsLib.getDocument({data:new Uint8Array(await a.arrayBuffer())}).promise; let ult=null;
+  try{ for(let n=1;n<=Math.min(pdf.numPages,40);n++){
+    const pg=await pdf.getPage(n), D=window.LeitorDesenho, r=D.lerPagina?await D.lerPagina(pg):D.lerDesenho(D.fragmentosDoPdfJs((await pg.getTextContent()).items));
+    const linhas=(r.itens||[]).map(i=>({item:i.item,q:i.qtd,nome:(i.denominacao||'').replace(/\s+[-–]$/,''),med:i.medida||'',mat:i.material||'',des:i.desenho||'',tipo:_LD_DE[i.tipo]||'',duv:i.duvida||'',ok:!i.duvida}));
+    if(ult&&(!r.numero||r.numero===ult.num)){ // continuação do mesmo desenho
+      if(linhas.length){ ult.linhas.push(...linhas); ult.duv.push('A lista continua na página '+n+' do arquivo: conferir'); ult.ok=false; } continue; }
+    const lida=r.lista==='lida', duv=[...new Set((r.avisos||[]).filter(t=>!_LD_INFO.test(t)&&!/^nenhuma lista em texto/.test(t)))];
+    if(!lida&&!duv.some(t=>/lista/.test(t))) duv.push('nenhuma lista de peças foi lida nesta folha. Veja o desenho: se houver lista, inclua as linhas; se for uma peça única, está certo');
+    const f={k:'f'+Math.random().toString(36).slice(2,9),arq:a.name,url,tam:a.size,num:r.numero||'',nome:r.nome||'',mat:r.material||'',rev:r.revisao||'',peso:r.peso,equip:r.equipamento||'',pai:r.desenhoMontagem||'',linhas,duv,ok:!duv.length&&!!r.numero&&!!r.nome,q:1,qOk:false};
+    const ja=f.num&&L.folhas.find(x=>_normDesenho(x.num)===_normDesenho(f.num));
+    if(ja){ const nova=String(f.rev).localeCompare(String(ja.rev),'pt-BR',{numeric:true})>0; L.avisos.push('O desenho '+f.num+' foi enviado mais de uma vez: '+(nova?'ficou a revisão '+f.rev:'ficou a que já estava na lista')+'.'); if(!nova) continue; L.folhas[L.folhas.indexOf(ja)]=f; }
+    else L.folhas.push(f);
+    ult=f; if(!L.nome&&f.equip) L.nome=f.equip;
+  } }finally{ try{ pdf.destroy(); }catch(e){} }
+}
+const _ldFolha=n=>{ const d=_normDesenho(n); return d?_ld.folhas.find(f=>_normDesenho(f.num)===d):null; };
+const _ldUsos=f=>_ld.folhas.flatMap(p=>p===f?[]:p.linhas.filter(l=>l.tipo==='fabricar'&&l.des&&_normDesenho(l.des)===_normDesenho(f.num)).map(l=>({p,l})));
+// Monta a árvore: quantidade do desenho é por conjunto; a gravada é o total da máquina
+function _ldPlano(){
+  const nos=[], r={nos,raizes:[],ja:[],dif:[],semPdf:[]}, ex=_ld.eq?_coletarArvoreDoEquipamento(_ld.eq):[], desDe=n=>n.tipo==='montagem'?n.numero_desenho:n.item_tipo==='fabricar'?n.desenho_peca:'', filhos=id=>ex.filter(n=>n.parent_id===id);
+  const poe=(f,q,pai,cam,e,l)=>{ // folha f dentro de pai
+    let id=e?.id, t=e?(e.tipo==='montagem'?'m':'i'):null; const nome=f.nome||l?.nome||f.num, chave=cam.join('>');
+    if(!e){ const m=f.linhas.length>0; t=m?'m':'i'; id='n'+nos.length; nos.push({id,t,pai,cam:chave,f,tipo:m?'montagem':'fabricar',nome,des:f.num,mat:f.linhas.length?'':[l?.med,f.mat||l?.mat].filter(Boolean).join(' - '),q,item:l?.item||null,por:l?.q}); }
+    const eu={id,t,ex:!!e}, fe=e?filhos(e.id):[];
+    for(const x of f.linhas){
+      if(!x.tipo) continue; const tot=(x.q||0)*q, sub=x.tipo==='fabricar'&&x.des&&_normDesenho(x.des)!==_normDesenho(f.num)?_ldFolha(x.des):null, nm=x.nome+(x.tipo==='comercial'&&x.med?' '+x.med:'');
+      const igual=fe.find(n=>x.tipo==='fabricar'&&x.des?_normDesenho(desDe(n))===_normDesenho(x.des):n.item_tipo===x.tipo&&_ldChave(n.denominacao,x.tipo==='materia_prima'?n.desenho_peca:'')===_ldChave(nm,x.tipo==='materia_prima'?x.med:''));
+      if(igual){ r.ja.push(nm||x.des); if((Number(igual.quantidade)||1)!==tot) r.dif.push((nm||x.des)+': '+_fmtQ(Number(igual.quantidade)||1)+' no cadastro e '+_fmtQ(tot)+' pelo desenho'); }
+      if(sub&&!cam.includes(_normDesenho(sub.num))){ poe(sub,igual?Number(igual.quantidade)||1:tot,eu,[...cam,x.item+':'+_normDesenho(sub.num),_normDesenho(sub.num)],igual,x); continue; }
+      if(igual) continue;
+      if(x.tipo==='fabricar'&&x.des&&!sub) r.semPdf.push(x.des);
+      nos.push({id:'n'+nos.length,t:'i',pai:eu,cam:chave+'>'+x.item+':'+f.linhas.indexOf(x),f:null,tipo:x.tipo,nome:nm||x.des,des:x.tipo==='materia_prima'?x.med:x.tipo==='fabricar'?x.des:'',mat:x.tipo==='fabricar'?[x.med,x.mat].filter(Boolean).join(' - '):x.mat,q:tot,item:x.item,por:x.q});
+    }
+  };
+  for(const f of _ld.folhas){ if(_ldUsos(f).length) continue;
+    const n=_normDesenho(f.num), la=ex.filter(e=>n&&_normDesenho(desDe(e))===n);
+    if(la.length){ r.raizes.push({f,la}); la.forEach(e=>poe(f,Number(e.quantidade)||1,null,[e.id,n],e)); continue; }
+    const pf=f.pai?_ldFolha(f.pai):null, pe=f.pai?ex.find(e=>_normDesenho(desDe(e))===_normDesenho(f.pai)):null;
+    r.raizes.push({f,em:pe?(pe.nome_montagem||pe.denominacao):null,falta:pf&&pf!==f?pf.num:null});
+    poe(f,f.q||1,pe?{id:pe.id,t:pe.tipo==='montagem'?'m':'i',ex:true}:null,['raiz',n||f.k]);
+  }
+  // folhas que só aparecem em círculo não entram na árvore
+  const usadas=new Set([...nos.map(x=>x.f?.k),...r.raizes.map(x=>x.f.k)]); r.circulo=_ld.folhas.filter(f=>!usadas.has(f.k)&&!_ldUsos(f).some(u=>usadas.has(u.p.k)));
+  return r;
+}
+function _ldPend(P){ // tudo que precisa do olho de uma pessoa antes de gravar
+  const l=[]; for(const f of _ld.folhas){
+    if(!f.num||!f.nome||!f.ok) l.push({f,tipo:'folha'});
+    f.linhas.forEach((x,i)=>{ if(!x.ok||!x.tipo||!x.q||!(x.nome||x.des)) l.push({f,x,i,tipo:'linha'}); });
+    const z=P.raizes.find(r=>r.f===f); if(z&&!z.la&&!f.qOk) l.push({f,tipo:'qtd',z});
+  } return l;
+}
+const _ldBt=(f,fn,t,c)=>`<button class="btn ${c||''}" onclick="${fn}">${t}</button>`;
+function _ldCampos(f,x,i){
+  const c=(k,r,v,cl,ex)=>`<label class="${cl||''}"><span>${r}</span><input ${ex||''} value="${_pEsc(v??'')}" onchange="ldEd('${f.k}',${i},'${k}',this.value)"></label>`;
+  return `<div class="ld-c"><label><span>Destino</span><select onchange="ldEd('${f.k}',${i},'tipo',this.value)"><option value="">Escolher</option>${Object.entries(_LD_T).map(([k,v])=>`<option value="${k}"${x.tipo===k?' selected':''}>${v}</option>`).join('')}</select></label>${c('q','Quantidade por conjunto',x.q,'',' type="number" min="0" step="any" inputmode="decimal"')}${c('nome','Nome',x.nome,'g')}${c('med','Medida',x.med)}${c('mat','Material',x.mat)}${c('des','Nº do desenho',x.des)}</div>`;
+}
+function ldRender(){
+  const el=document.getElementById('ldCorpo'); if(!el||!_ld) return; const L=_ld, ab=new Set([...el.querySelectorAll('details[open]')].map(x=>x.dataset.k));
+  if(L.plano){ el.innerHTML=`<div class="ld-env" role="status"><b>${L.enviando?'Gravando a estrutura':'O envio não foi concluído'}</b><p>${_pEsc(L.prog)}</p>${L.enviando?'':'<button class="btn primary" onclick="ldEnviar()">Continuar o envio</button>'}</div>`; return; }
+  const novo=!L.eq, P=L.folhas.length?_ldPlano():null, pend=P?_ldPend(P):[], mb=L.folhas.filter((f,i)=>L.folhas.findIndex(z=>z.url===f.url)===i).reduce((a,f)=>a+f.tam,0)/1048576;
+  let h=L.avisos.map(a=>`<div class="ld-av">${_pEsc(a)}</div>`).join('');
+  h+=`<label class="ld-up${L.folhas.length?' min':''}"><input type="file" accept="application/pdf,.pdf" multiple onchange="ldArquivos(this)"${L.lendo?' disabled':''}><b>${L.lendo?'Lendo '+L.lendo+(L.lendo===1?' arquivo':' arquivos'):L.folhas.length?'Adicionar mais desenhos':'Escolher os desenhos em PDF'}</b>${L.folhas.length?'':'<span>Envie a montagem e os desenhos das peças de uma vez. O sistema lê a lista de cada folha e liga uma à outra.</span>'}</label>`;
+  if(P){
+    const cont=t=>P.nos.filter(n=>n.tipo===t).length, tot=[['montagem','Montagens'],['fabricar','Peças para fabricar'],['comercial','Itens para comprar'],['materia_prima','Matérias-primas']];
+    if(novo) h+=`<div class="ld-c cab"><label><span>Pedido (PDV)</span><select onchange="_ld.pdv=this.value;_ldDepois()"><option value="">Selecione</option>${pdvs.map(p=>`<option value="${_pEsc(p.id)}"${p.id===L.pdv?' selected':''}>${_pEsc(rotuloPDV(p,true))}</option>`).join('')}</select></label><label class="g"><span>Nome do equipamento</span><input value="${_pEsc(L.nome)}" onchange="_ld.nome=this.value.trim();_ldDepois()"></label></div>`;
+    h+=`<div class="ld-tot">${tot.map(([t,r])=>`<div class="${t}"><b>${cont(t)}</b><span>${r}</span></div>`).join('')}</div>`;
+    if(pend.length) h+=`<section class="ld-pend"><h4>Conferir <span>${pend.length}</span></h4>${pend.map(z=>{ const f=z.f, ver=_ldBt(f,`ldVer('${f.k}')`,'Ver desenho'); 
+      if(z.tipo==='qtd') return `<div class="ld-p"><div class="t"><b>${_pEsc(f.nome||f.num||f.arq)}</b><small>${_pEsc(f.num)}</small></div><p>Quantos conjuntos destes a máquina leva${z.z.em?' em '+_pEsc(z.z.em):''}?${z.z.falta?' O desenho indica a montagem '+_pEsc(z.z.falta)+', mas não aparece na lista dela.':''}</p><div class="ld-b"><input class="ld-q" type="number" min="1" step="1" inputmode="numeric" aria-label="Quantidade de conjuntos" value="${f.q}" onchange="ldEd('${f.k}',null,'q',this.value)">${_ldBt(f,`ldOk('${f.k}',null,'q')`,'Confirmar','primary')}${ver}</div></div>`;
+      if(z.tipo==='folha') return `<div class="ld-p"><div class="t"><b>${_pEsc(f.nome||f.arq)}</b><small>${_pEsc(f.num||'sem número')}</small></div>${f.duv.map(d=>`<p>${_pEsc(d[0].toUpperCase()+d.slice(1))}.</p>`).join('')}<div class="ld-c"><label><span>Nº do desenho</span><input value="${_pEsc(f.num)}" onchange="ldEd('${f.k}',null,'num',this.value)"></label><label class="g"><span>Nome</span><input value="${_pEsc(f.nome)}" onchange="ldEd('${f.k}',null,'nome',this.value)"></label><label><span>Material</span><input value="${_pEsc(f.mat)}" onchange="ldEd('${f.k}',null,'mat',this.value)"></label></div><div class="ld-b">${_ldBt(f,`ldOk('${f.k}',null)`,'Está certo','primary')}${ver}${_ldBt(f,`ldLinha('${f.k}')`,'Incluir linha')}</div></div>`;
+      return `<div class="ld-p"><div class="t"><b>${_pEsc(z.x.nome||'Linha '+z.x.item)}</b><small>Item ${_pEsc(z.x.item)} de ${_pEsc(f.nome||f.num)}</small></div>${z.x.duv?`<p>${_pEsc(z.x.duv[0].toUpperCase()+z.x.duv.slice(1))}.</p>`:''}${_ldCampos(f,z.x,z.i)}<div class="ld-b">${_ldBt(f,`ldOk('${f.k}',${z.i})`,'Está certo','primary')}${ver}${_ldBt(f,`ldTira('${f.k}',${z.i})`,'Excluir linha')}</div></div>`; }).join('')}</section>`;
+    const porPai={}; P.nos.forEach(n=>{ const k=n.pai?n.pai.id:''; (porPai[k]=porPai[k]||[]).push(n); });
+    const no=(n,nv)=>{ const fs=porPai[n.id]||[], f=n.f; return `<li class="${n.tipo}"><div class="n"><i></i><div><b>${_pEsc(n.nome)}</b><small>${[n.des,n.mat].filter(Boolean).map(_pEsc).join(' · ')}</small></div><span class="q">${n.por&&n.por!==n.q?`<small>${_fmtQ(n.por)} por conjunto</small>`:''}<b>${_fmtQ(n.q)}</b></span></div>${fs.length?`<ul>${fs.map(x=>no(x,nv+1)).join('')}</ul>`:''}</li>`; };
+    const topo=[...(porPai['']||[]),...Object.keys(porPai).filter(k=>k&&!/^n\d+$/.test(k)).flatMap(k=>porPai[k])];
+    h+=`<section class="ld-arv"><h4>Estrutura lida</h4>${topo.length?`<ul>${topo.map(n=>no(n,0)).join('')}</ul>`:'<p class="ld-i">Tudo o que está nestes desenhos já está na estrutura.</p>'}</section>`;
+    const inf=[]; if(P.ja.length) inf.push(['Já cadastrados: '+P.ja.length+'. Não serão repetidos.',P.ja]); if(P.dif.length) inf.push(['Quantidade diferente do cadastro: '+P.dif.length+'. O cadastro não será alterado.',P.dif,1]); const sp=[...new Set(P.semPdf)]; if(sp.length) inf.push(['Peças sem o desenho enviado: '+sp.length,sp]);
+    h+=inf.map(([t,l,a],i)=>`<details class="ld-inf${a?' al':''}" data-k="i${i}"${ab.has('i'+i)?' open':''}><summary>${t}</summary>${l.map(x=>`<div>${_pEsc(x)}</div>`).join('')}</details>`).join('');
+    if(P.circulo.length) h+=`<div class="ld-av">Os desenhos ${_pEsc(P.circulo.map(f=>f.num).join(', '))} citam um ao outro e ficaram fora. Corrija o número do desenho nas linhas.</div>`;
+    h+=`<details class="ld-fol" data-k="fol"${ab.has('fol')?' open':''}><summary>Desenhos lidos: ${L.folhas.length}</summary>${L.folhas.map(f=>`<details data-k="${f.k}"${ab.has(f.k)?' open':''}><summary><b>${_pEsc(f.num||f.arq)}</b> ${_pEsc(f.nome)}${f.rev?' · Rev. '+_pEsc(f.rev):''} · ${f.linhas.length?f.linhas.length+(f.linhas.length===1?' linha':' linhas'):'sem lista'}</summary><div class="ld-b">${_ldBt(f,`ldVer('${f.k}')`,'Ver desenho')}${_ldBt(f,`ldLinha('${f.k}')`,'Incluir linha')}${_ldBt(f,`ldTira('${f.k}',null)`,'Retirar desenho')}</div>${f.linhas.map((x,i)=>`<div class="ld-ln">${_ldCampos(f,x,i)}${_ldBt(f,`ldTira('${f.k}',${i})`,'Excluir linha')}</div>`).join('')}</details>`).join('')}</details>`;
+    const ord=_ldOrdens(P,L.ordens).length, pode=!pend.length&&!L.lendo&&!P.circulo.length&&P.nos.length&&(!novo||(L.pdv&&L.nome));
+    h+=`<div class="ld-pe"><label><span>Ordens de produção</span><select onchange="_ld.ordens=this.value;ldRender()"><option value="todas">Abrir para peças e montagens</option><option value="pecas"${L.ordens==='pecas'?' selected':''}>Abrir só para as peças</option><option value="nao"${L.ordens==='nao'?' selected':''}>Não abrir agora</option></select><small>${L.ordens==='nao'?'Sem a ordem, o PDF não fica guardado no sistema.':ord+(ord===1?' ordem':' ordens')+' com o desenho anexado · '+_fmtQ(Math.round(mb*10)/10)+' MB'}</small></label><button class="btn primary" ${pode?'':'disabled'} onclick="ldEnviar()">${pend.length?'Falta conferir '+pend.length:novo&&!L.pdv?'Selecione o pedido':novo&&!L.nome?'Informe o equipamento':!P.nos.length?'Nada novo para gravar':'Criar estrutura'}</button></div>`;
+  }
+  const sc=el.closest('.modal'), y=sc?.scrollTop, at=el.contains(document.activeElement)?document.activeElement:null, ch=at&&(at.getAttribute('onchange')||at.getAttribute('onclick'));
+  el.innerHTML=h; if(sc) sc.scrollTop=y;
+  if(ch) [...el.querySelectorAll('input,select,button')].find(z=>(z.getAttribute('onchange')||z.getAttribute('onclick'))===ch)?.focus({preventScroll:true});
+}
+// Ao sair de um campo clicando em um botão, espera o clique terminar antes de redesenhar (senão o clique se perde)
+let _ldDedo=false; document.addEventListener('pointerdown',()=>{ _ldDedo=true; },true); for(const ev of ['pointerup','pointercancel']) document.addEventListener(ev,()=>{ _ldDedo=false; },true);
+function _ldDepois(){ if(_ldDedo) document.addEventListener('pointerup',()=>setTimeout(ldRender,0),{once:true}); else setTimeout(ldRender,0); }
+function ldEd(k,i,c,v){
+  const f=_ld.folhas.find(x=>x.k===k); if(!f) return; v=String(v).trim();
+  if(i===null){ if(c==='q'){ f.q=Math.max(1,Math.round(_ldNum(v)||1)); } else f[c]=v; if(c==='num') f.qOk=false; }
+  else { const x=f.linhas[i]; if(!x) return; x[c]=c==='q'?_ldNum(v):v; }
+  _ldDepois();
+}
+function ldOk(k,i,q){
+  const f=_ld.folhas.find(x=>x.k===k); if(!f) return;
+  if(q) f.qOk=true;
+  else if(i===null){ if(!f.num||!f.nome){ showToast('Informe o número e o nome do desenho.','err'); return; } f.ok=true; }
+  else { const x=f.linhas[i]; if(!x.tipo||!x.q||!(x.nome||x.des)){ showToast('Informe o destino, a quantidade e o nome.','err'); return; } x.ok=true; }
+  ldRender();
+}
+function ldLinha(k){ const f=_ld.folhas.find(x=>x.k===k); if(!f) return; f.linhas.push({item:String(Math.max(0,...f.linhas.map(l=>parseInt(l.item)||0))+1),q:1,nome:'',med:'',mat:'',des:'',tipo:'',duv:'',ok:false}); ldRender(); }
+async function ldTira(k,i){ const f=_ld.folhas.find(x=>x.k===k); if(!f||!await uiConfirm(i===null?'Retirar o desenho '+(f.num||f.arq)+' desta leitura?':'Excluir esta linha da leitura?')) return; if(i===null) _ld.folhas=_ld.folhas.filter(x=>x!==f); else f.linhas.splice(i,1); ldRender(); }
+function ldVer(k){ const f=_ld.folhas.find(x=>x.k===k); if(f) _abrirPdfBase64(f.url); }
+// Uma ordem por desenho: a mesma peça em mais de um ponto da máquina vira uma ordem com a soma
+function _ldOrdens(P,modo){
+  if(modo==='nao') return []; const temMat=new Set(P.nos.filter(n=>n.tipo!=='materia_prima').map(n=>n.pai?.id)), m=new Map();
+  P.nos.forEach(n=>{ if(n.tipo!=='fabricar'&&!(n.tipo==='montagem'&&(modo==='todas'||!temMat.has(n.id)))) return; const k=_normDesenho(n.des)||n.id, g=m.get(k); if(g){ g.q+=n.q; g.nos.push(n); g.f=g.f||n.f; } else m.set(k,{k,nome:n.nome,des:n.des,mat:n.mat,q:n.q,f:n.f,nos:[n]}); });
+  return [...m.values()];
+}
+function ldEnviar(){ return _umaVez('ld:enviar',async()=>{
+  const L=_ld; if(!L) return; const passo=t=>{ L.prog=t; if(_ld===L) ldRender(); };
+  if(!L.plano){
+    const P=_ldPlano(); if(_ldPend(P).length||!P.nos.length) return; const os=_ldOrdens(P,L.ordens);
+    if(!await uiConfirm('Gravar '+P.nos.length+(P.nos.length===1?' item':' itens')+' na estrutura'+(os.length?' e abrir '+os.length+(os.length===1?' ordem':' ordens')+' de produção':'')+'?',{tipo:'pergunta',okTxt:'Gravar',cancelTxt:'Revisar'})) return;
+    const eq=L.eq||await _uuidDe('ld:'+L.base); for(const n of P.nos) n.uid=await _uuidDe('ld:'+L.base+':'+n.cam); for(const o of os) o.uid=await _uuidDe('ld:'+L.base+':op:'+o.k);
+    L.plano={eq,nos:P.nos,os,puladas:null};
+  }
+  const pl=L.plano, por=new Map(pl.nos.map(n=>[n.id,n])), fat=(a,n)=>Array.from({length:Math.ceil(a.length/n)},(_,i)=>a.slice(i*n,i*n+n)); L.enviando=true;
+  const grava=async(t,l)=>{ for(const b of fat(l,80)){ const ja=new Set((await api('GET',t,null,'?select=id&id=in.('+b.map(x=>x.id).join(',')+')')).map(x=>x.id)), nv=b.filter(x=>!ja.has(x.id)); if(nv.length) await api('POST',t,nv); } };
+  try{
+    passo('Estrutura: '+pl.nos.length+' itens');
+    if(!L.eq) await grava('desenhos_recebidos',[{id:pl.eq,pdv_id:L.pdv,data_recebimento:_diaLocal(),nome_equipamento:L.nome,criado_por:usuarioLogado?.nome||null}]);
+    let falta=pl.nos.slice(); const feito=new Set();
+    while(falta.length){ // nível por nível: o de cima precisa existir antes
+      const lev=falta.filter(n=>!n.pai||n.pai.ex||feito.has(n.pai.id)); if(!lev.length) break; const pid=n=>n.pai?(n.pai.ex?n.pai.id:por.get(n.pai.id).uid):null, pm=n=>n.pai?.t==='m'?pid(n):null, pi=n=>n.pai?.t==='i'?pid(n):null;
+      await Promise.all([grava('montagens_recebidas',lev.filter(n=>n.t==='m').map(n=>({id:n.uid,desenho_id:n.pai?null:pl.eq,montagem_pai_id:pm(n),item_pai_id:pi(n),nome_montagem:n.nome,numero_desenho:n.des||null,material:n.mat||null,quantidade:n.q}))),
+        grava('itens_desenho_recebido',lev.filter(n=>n.t==='i').map(n=>({id:n.uid,desenho_id:n.pai?null:pl.eq,montagem_id:pm(n),item_pai_id:pi(n),item_numero:n.item,denominacao:n.nome||null,desenho_peca:n.des||null,material:n.mat||null,quantidade:n.q,tipo:n.tipo})))]);
+      lev.forEach(n=>feito.add(n.id)); falta=falta.filter(n=>!feito.has(n.id));
+    }
+    const pdv=L.eq?desenhosRecebidos.find(d=>d.id===L.eq)?.pdv_id||null:L.pdv;
+    // peça que já tem ordem neste pedido não ganha outra
+    if(!pl.puladas){ const at=pdv?await apiAll('ordens_producao','?select=id,numero,desenho&pdv_id=eq.'+pdv+'&excluida_em=is.null&order=id.asc'):[], nossas=new Set(pl.os.map(o=>o.uid)); pl.puladas=pl.os.filter(o=>_normDesenho(o.des)).map(o=>({o,x:at.find(z=>!nossas.has(z.id)&&_normDesenho(z.desenho)===_normDesenho(o.des))})).filter(z=>z.x); }
+    const os=pl.os.filter(o=>!pl.puladas.some(z=>z.o===o)); let i=0;
+    for(const o of os){ passo('Ordens de produção: '+(++i)+' de '+os.length);
+      await grava('ordens_producao',[{id:o.uid,pdv_id:pdv,descricao:o.nome,desenho:o.des||null,material:o.mat||null,quantidade:o.q,dt_abertura:_diaLocal(),foto_desenho:o.f?.url||null,criado_por:usuarioLogado?.nome||null}]);
+      for(const [t,tb] of [['m','montagens_recebidas'],['i','itens_desenho_recebido']]){ const ids=o.nos.filter(n=>n.t===t).map(n=>n.uid); if(ids.length) await api('PATCH',tb,{ordem_id:o.uid},'?id=in.('+ids.join(',')+')&select=id'); } }
+    L.enviando=false; fecharModal('modalLd'); _ld=null; await loadAll(); if(desenhosRecebidos.some(d=>d.id===pl.eq)) _abrirDetalheEquipamento(pl.eq);
+    const pu=pl.puladas.map(z=>(z.o.des)+': ordem Nº '+z.x.numero); if(pu.length) uiAlert('Estrutura gravada. Estas peças já tinham ordem neste pedido e não ganharam outra:\n\n'+pu.join('\n')); else showToast('Estrutura gravada'+(os.length?' com '+os.length+(os.length===1?' ordem':' ordens')+' de produção':''));
+  }catch(e){ console.error('gravação da leitura:',e); L.enviando=false; passo('Verifique a internet e toque em Continuar. O que já foi gravado não será repetido. Se fechar esta janela, as peças sem ordem ficam marcadas no mapa.'); }
+}); }
+
+</script>
 <style id="v8-acabamento-css">
 html body .panel h2.v8-repetido{display:none!important}
 html body .mos-prazo[style],html body #tab41 [style*="color:#f9a825"],html body #tab41 [style*="color:#f5a623"]{color:var(--ds-ink-2)!important}
