@@ -6268,7 +6268,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2027-01-01 · build 594';
+const APP_BUILD='2027-01-01 · build 595';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -13582,7 +13582,13 @@ let _ordemFotoAlterada = false; // só grava a foto quando a pessoa trocou ou re
 
 // Compressão de foto reaproveitada em todo canto que lida com foto de desenho
 // (criação da ordem, lista, painel do scanner) — evita duplicar essa lógica.
+// Foto reduzida ao ser inserida: WebP ocupa cerca de metade do JPEG com a mesma nitidez, e por isso guarda mais detalhe para o zoom.
+// Aparelho que não grava WebP (iPhone) usa JPEG, com no máximo 1800 pontos.
+const _FOTO_MAX=2400, _FOTO_Q=.78;
+let _fotoWebp=null;
+function _temWebp(){ if(_fotoWebp===null){ const c=document.createElement('canvas'); c.width=c.height=1; _fotoWebp=c.toDataURL('image/webp').startsWith('data:image/webp'); } return _fotoWebp; }
 function _comprimirFotoParaBase64(file, maxDim, qualidade){
+  if(maxDim>1800&&!_temWebp()){ maxDim=1800; qualidade=.85; }
   return new Promise((resolve,reject)=>{
     if(file.size > 12*1024*1024){ reject(new Error('Arquivo muito grande. Máx 12MB.')); return; }
     // PDF (comum quando a pessoa "escaneia" o desenho pelo celular): guarda direto,
@@ -13606,7 +13612,7 @@ function _comprimirFotoParaBase64(file, maxDim, qualidade){
         }
         canvas.width=w; canvas.height=h;
         canvas.getContext('2d').drawImage(img,0,0,w,h);
-        resolve(canvas.toDataURL('image/jpeg', qualidade));
+        resolve(canvas.toDataURL(_temWebp()?'image/webp':'image/jpeg', qualidade));
       };
       img.onerror=()=>reject(new Error('Não consegui ler essa imagem'));
       img.src=e.target.result;
@@ -13690,7 +13696,7 @@ function _girarDataUrl(src,graus){
       const c=document.createElement('canvas'); c.width=troca?im.naturalHeight:im.naturalWidth; c.height=troca?im.naturalWidth:im.naturalHeight;
       const x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height);
       x.translate(c.width/2,c.height/2); x.rotate(g*Math.PI/180); x.drawImage(im,-im.naturalWidth/2,-im.naturalHeight/2);
-      ok(c.toDataURL('image/jpeg',0.88));
+      ok(_temWebp()?c.toDataURL('image/webp',.85):c.toDataURL('image/jpeg',.88));
     }catch(e){ err(e); } };
     im.onerror=()=>err(new Error('Não consegui abrir a imagem para girar'));
     im.src=src;
@@ -13774,7 +13780,7 @@ function _abrirImagemTelaCheiaOrdem(ordemId){
 function handleFotoDesenhoOrdem(input){
   const file = input.files[0];
   if(!file) return;
-  _comprimirFotoParaBase64(file, 1800, 0.85).then(dataUrl=>{
+  _comprimirFotoParaBase64(file, _FOTO_MAX, _FOTO_Q).then(dataUrl=>{
     _ordemFotoDesenhoBase64 = dataUrl; _ordemFotoAlterada = true;
     _mostrarPreviewFotoDesenhoOrdem(_ordemFotoDesenhoBase64);
   }).catch(e=>showToast(e.message,'err'));
@@ -13986,7 +13992,7 @@ async function _salvarFotoOrdemLista(input, ordemId){
   const conteudo=document.getElementById('fotoOrdemConteudo');
   if(conteudo) conteudo.innerHTML='<div style="text-align:center;padding:20px;color:var(--gray)">Salvando foto...</div>';
   try{
-    const dataUrl=await _comprimirFotoParaBase64(file, 1800, 0.85);
+    const dataUrl=await _comprimirFotoParaBase64(file, _FOTO_MAX, _FOTO_Q);
     await api('PATCH','ordens_producao',{foto_desenho:dataUrl},`?id=eq.${ordemId}`);
     const o=ordens.find(x=>x.id===ordemId);
     if(o){ o.foto_desenho=dataUrl; o.tem_foto_desenho=true; _miniLimpar(ordemId); }
@@ -28898,7 +28904,7 @@ function _prontoSecaoHtml(o,p){
 async function _prontoEscolherFoto(input,id){
   const f=input.files&&input.files[0]; if(!f) return;
   showToast('Processando a foto...');
-  try{ _prontoFotoPend[id]=await _comprimirFotoParaBase64(f,1400,0.8); }catch(e){ showToast(e.message||'Não consegui ler a foto','err'); input.value=''; return; }
+  try{ _prontoFotoPend[id]=await _comprimirFotoParaBase64(f,_FOTO_MAX,_FOTO_Q); }catch(e){ showToast(e.message||'Não consegui ler a foto','err'); input.value=''; return; }
   input.value='';
   // Salva na hora (antes era preciso tocar em "Registrar conferência" e a foto ficava só na tela, sem registrar).
   await _prontoSalvar(id,true);
@@ -31211,7 +31217,7 @@ async function adicionarFotoItemCarregamento(input, carregamentoId, itemId){
   for(let i=0;i<files.length;i++){
     if(files.length>1) showToast('Enviando foto '+(i+1)+' de '+files.length+'…','ok',20000);
     try{
-      const dataUrl=await _comprimirFotoParaBase64(files[i], 1400, 0.8);
+      const dataUrl=await _comprimirFotoParaBase64(files[i], _FOTO_MAX, _FOTO_Q);
       const [foto]=await api('POST','carregamento_fotos',{
         carregamento_id: carregamentoId,
         item_id: itemId,
