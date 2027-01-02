@@ -3647,7 +3647,7 @@ body.msn-on #btnCentralPendencias{bottom:62px!important}
   </div>
   <div class="stat-row" id="statsDesenhos"></div>
   <div class="toolbar" style="margin-bottom:12px">
-    <input type="text" id="buscaDesenho" placeholder="Buscar por PDV, equipamento, cliente, montagem, peça, nº de desenho..." oninput="renderDesenhosRecebidos()" style="flex:1">
+    <input type="text" id="buscaDesenho" placeholder="Buscar por PDV, equipamento, cliente, montagem, peça, nº de desenho..." oninput="_sqBusca()" style="flex:1">
     <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:#546e7a;white-space:nowrap;cursor:pointer">
       <input type="checkbox" id="desFiltroPendentes" onchange="renderDesenhosRecebidos()" style="width:15px;height:15px;cursor:pointer"> Só com pendências
     </label>
@@ -6420,7 +6420,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2027-01-02 · build 597';
+const APP_BUILD='2027-01-02 · build 598';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -6735,6 +6735,54 @@ function _apiFinalizarChamada(){
     if(ind) ind.style.display = 'none';
   }
 }
+
+// ── Gravações que podem ser repetidas sem duplicar nem perder (prefixo _fz) ──
+// Cria um registro com código próprio. Se a resposta se perder, confere no banco; repetir o mesmo conteúdo em até 5 min usa o mesmo código.
+const _fzTent=new Map(), _fzOrigemTent=new Set();
+async function _fzGravar(tabela,obj,chave){ // chave: o que identifica a tentativa, quando obj leva a hora atual
+  const k=tabela+JSON.stringify(chave||obj,(c,v)=>typeof v==='string'&&v.length>2000?v.length+v.slice(-40):v), a=_fzTent.get(k), id=a&&Date.now()-a.em<300000?a.id:crypto.randomUUID();
+  _fzTent.set(k,{id,em:Date.now()});
+  try{ const r=await api('POST',tabela,{id,...obj}); _fzTent.delete(k); return r; }
+  catch(e){
+    let r=null; try{ r=await api('GET',tabela,null,`?select=id&id=eq.${id}`); }catch(_){}
+    if(r&&r.length){ _fzTent.delete(k); return [{...obj,id}]; } // a gravação chegou; só a resposta se perdeu
+    throw e;
+  }
+}
+// Apaga um registro. Sem "filha": o próprio banco leva os dependentes junto (tempos da ordem, cotações do item) e, se recusar, nada some.
+// Com "filha" (movimentações do estoque): o banco exige que elas saiam antes; se o registro não puder ser apagado, voltam.
+async function _fzApagarComDependentes(tabela,id,filha,coluna){
+  const linhas=!filha?[]:await apiAll(filha,`?${coluna}=eq.${id}&order=id`), lotes=Array.from({length:Math.ceil(linhas.length/80)},(_,i)=>linhas.slice(i*80,i*80+80));
+  const apagarFilhas=async()=>{ for(const l of lotes) await api('DELETE',filha,'',`?id=in.(${l.map(x=>x.id).join(',')})`); };
+  try{ await api('DELETE',tabela,'',`?id=eq.${id}`); }
+  catch(e){
+    if(!/23503|foreign key/i.test(e.message)){ // queda: confere se o registro chegou a sair
+      let ha=null; try{ ha=(await api('GET',tabela,null,`?select=id&id=eq.${id}`)).length>0; }catch(_){}
+      if(ha!==false){ e.incerto=ha===null; throw e; }
+      await apagarFilhas().catch(()=>{}); return;
+    }
+    if(!linhas.length||!e.message.includes(filha)) throw e; // o impedimento não são os dependentes: nada foi apagado
+    try{ await apagarFilhas(); await api('DELETE',tabela,'',`?id=eq.${id}`); }
+    catch(e2){
+      let volta=false;
+      for(let n=0;n<3&&!volta;n++){ if(n) await new Promise(z=>setTimeout(z,800*n));
+        try{
+          if(!(await api('GET',tabela,null,`?select=id&id=eq.${id}`)).length) return; // foi apagado; só a resposta se perdeu
+          const ha=new Set((await apiAll(filha,`?select=id&${coluna}=eq.${id}&order=id`)).map(x=>x.id)), faltam=linhas.filter(x=>!ha.has(x.id));
+          if(faltam.length) await api('POST',filha,faltam); volta=true;
+        }catch(e3){ console.error('devolver dependentes:',e3); } }
+      if(!volta) uiAlert('O item não foi excluído e a conexão caiu antes de devolver as movimentações dele. Verifique a internet e confira o saldo deste item.'); throw e2;
+    }
+    return;
+  }
+  await apagarFilhas().catch(e=>console.warn('dependentes de registro já apagado:',e));
+}
+// Todas as ordens ligadas à estrutura de um equipamento, em qualquer nível
+function _fzOrdensDoEquipamento(desenhoId){ return [...new Set(_coletarArvoreDoEquipamento(desenhoId).map(n=>n.ordem_id).filter(Boolean))]; }
+async function _fzPdvNasOrdens(ids,pdvId){ for(let i=0;i<ids.length;i+=80) await api('PATCH','ordens_producao',{pdv_id:pdvId},`?id=in.(${ids.slice(i,i+80).join(',')})`); }
+// Itens da Lista de Compras que passam a comprados; os que já estavam marcados mantêm a data
+async function _fzMarcarComprados(ids){ ids=[...new Set(ids.filter(Boolean))]; for(let i=0;i<ids.length;i+=80) await api('PATCH','itens',{comprado:true,dt_compra:_diaLocal()},`?id=in.(${ids.slice(i,i+80).join(',')})&comprado=not.is.true&select=id`); }
+// ── fim _fz ──
 
 // Impede que a mesma ação rode duas vezes ao mesmo tempo (clique duplo ou Enter repetido com o servidor lento).
 const _acoesEmCurso=new Set();
@@ -8696,8 +8744,8 @@ async function duplicarItem(id){
 
 async function deletarItem(id){
   if(!await uiConfirm('Remover este item?'))return;
-  try{await api('DELETE','cotacoes','',`?item_id=eq.${id}`);await api('DELETE','itens','',`?id=eq.${id}`);showToast('Removido!');await loadAll();}
-  catch(e){showToast('Não foi possível concluir a operação. Tente novamente.','err');}
+  try{await _fzApagarComDependentes('itens',id);showToast('Removido!');await loadAll();}
+  catch(e){ console.error(e); if(/23503|foreign key/i.test(e.message)) uiAlert('O item não foi removido porque está ligado a uma peça da Estrutura de Equipamentos. As cotações dele continuam registradas.'); else showToast('Não foi possível concluir a operação. Tente novamente.','err'); }
 }
 
 // ===== PDVs =====
@@ -9895,7 +9943,7 @@ function importarCSV(e){
     if(linhas.length<2){showToast('Arquivo vazio','err');return;}
     const sep=linhas[0].includes(';')?';':',';
     const headers=linhas[0].split(sep).map(h=>h.trim().replace(/"/g,'').toLowerCase());
-    let count=0;
+    let count=0; const falhas=[];
     for(let i=1;i<linhas.length;i++){
       const cols=linhas[i].split(sep).map(c=>c.trim().replace(/"/g,''));
       if(!cols.some(c=>c))continue;
@@ -9910,9 +9958,9 @@ function importarCSV(e){
       if(obj.valor_unitario)obj.valor_unitario=_lerValor(obj.valor_unitario)||null;
       if(obj.peso)obj.peso=parseFloat(obj.peso.replace(',','.'));
       if(obj.qtd)obj.qtd=parseInt(obj.qtd);
-      try{await api('POST','itens',obj);count++;}catch(e){}
+      try{await api('POST','itens',obj);count++;}catch(e){ console.error('linha '+(i+1),e); falhas.push(i+1); }
     }
-    showToast(`${count} itens importados!`);await loadAll();e.target.value='';
+    if(falhas.length) uiAlert(`${count} item(ns) importado(s). ${falhas.length} não entraram — linha(s) do arquivo: ${falhas.slice(0,30).join(', ')}${falhas.length>30?'…':''}. Importe de novo só essas linhas.`); else showToast(`${count} itens importados!`);await loadAll();e.target.value='';
   };
   reader.readAsText(file,'UTF-8');
 }
@@ -10138,7 +10186,7 @@ async function salvarCI(){
   };
   try{
     if(editCIId){ delete obj.solicitado_por; await api('PATCH','compras_internas',obj,`?id=eq.${editCIId}`); } // quem pediu não muda ao editar
-    else await api('POST','compras_internas',obj);
+    else await _fzGravar('compras_internas',obj);
     showToast(editCIId?'Atualizado!':'Solicitação criada!');
     fecharModal('modalCI'); await loadAll();
   }catch(e){showToast('Erro ao salvar','err');console.error(e);}
@@ -10182,7 +10230,7 @@ async function salvarCISimples(){
   };
   try{
     if(editId){ delete obj.solicitado_por; delete obj.status; await api('PATCH','compras_internas',obj,`?id=eq.${editId}`); } // quem pediu e a situação não mudam ao editar
-    else{ obj.comprado=false; await api('POST','compras_internas',obj); }
+    else{ obj.comprado=false; await _fzGravar('compras_internas',obj); }
     showToast(editId?'Atualizado!':'Solicitação enviada!');
     fecharModal('modalCISimples');
     document.getElementById('cis_descricao').value='';
@@ -11247,7 +11295,7 @@ async function confirmarIniciarOp(){
   if(!operador){showToast('Informe o nome do operador','err');return;}
   const obs=document.getElementById('op_obs').value.trim();
   try{
-    await api('POST','tempos_op',{
+    await _fzGravar('tempos_op',{
       ordem_id:ordemAtual, operacao:opAtual,
       operador, observacao:obs||null,
       retrabalho: !!document.getElementById('op_retrabalho')?.checked,
@@ -12374,10 +12422,7 @@ async function _sincronizarPdvOrdensDoEquipamento(desenhoId){
   if(!d){ showToast('Equipamento não encontrado','err'); return; }
   if(!d.pdv_id){ showToast('Este equipamento não tem PDV definido','err'); return; }
 
-  const idsOrdensLigadas = [
-    ...montagensRecebidas.filter(m=>m.desenho_id===desenhoId&&m.ordem_id).map(m=>m.ordem_id),
-    ...itensDesenhoRecebido.filter(i=>i.desenho_id===desenhoId&&i.ordem_id).map(i=>i.ordem_id)
-  ];
+  const idsOrdensLigadas = _fzOrdensDoEquipamento(desenhoId);
   const idsDivergentes = idsOrdensLigadas.filter(id=>{
     const o=ordens.find(x=>x.id===id);
     return o && o.pdv_id!==d.pdv_id;
@@ -12391,7 +12436,7 @@ async function _sincronizarPdvOrdensDoEquipamento(desenhoId){
   if(!await uiConfirm(`${idsDivergentes.length} ordem(ns) criada(s) a partir deste equipamento estão com um PDV diferente do atual (${pdv?rotuloPDV(pdv,true):'—'}).\n\nAjustar todas pra usar o mesmo PDV do equipamento agora?`)) return;
 
   try{
-    await api('PATCH','ordens_producao',{pdv_id:d.pdv_id},`?id=in.(${idsDivergentes.join(',')})`);
+    await _fzPdvNasOrdens(idsDivergentes,d.pdv_id);
     showToast(`${idsDivergentes.length} ordem(ns) sincronizada(s) com sucesso!`);
     await loadAll();
   }catch(e){
@@ -12473,12 +12518,9 @@ async function salvarDesenhoRecebido(){
       await api('PATCH','desenhos_recebidos',cabecalho,`?id=eq.${editId}`);
 
       if(pdvMudou){
-        const idsOrdensLigadas = [
-          ...montagensRecebidas.filter(m=>m.desenho_id===editId&&m.ordem_id).map(m=>m.ordem_id),
-          ...itensDesenhoRecebido.filter(i=>i.desenho_id===editId&&i.ordem_id).map(i=>i.ordem_id)
-        ];
+        const idsOrdensLigadas = _fzOrdensDoEquipamento(editId);
         if(idsOrdensLigadas.length){
-          await api('PATCH','ordens_producao',{pdv_id:pdvId},`?id=in.(${idsOrdensLigadas.join(',')})`).catch(e=>{
+          await _fzPdvNasOrdens(idsOrdensLigadas,pdvId).catch(e=>{
             console.error('Falha ao propagar novo PDV pras ordens já criadas:',e);
             showToast('⚠️ O PDV do equipamento mudou, mas não consegui atualizar as ordens já criadas a partir dele. Avise o suporte.','err',7000);
           });
@@ -12537,7 +12579,7 @@ async function salvarDesenhoRecebido(){
       }
     } else {
       const res = await api('POST','desenhos_recebidos',cabecalho);
-      desenhoId = res?.[0]?.id;
+      desenhoId = res?.[0]?.id; if(desenhoId) document.getElementById('modalDesenhoRecebido').dataset.editId = desenhoId; // se cair adiante, salvar de novo continua este, não cria outro
     }
 
     // Persiste a árvore em ordem topológica única: montagens e itens são resolvidos
@@ -12654,7 +12696,7 @@ async function salvarDesenhoRecebido(){
     showToast('Equipamento recebido salvo!');
     fecharModal('modalDesenhoRecebido');
     await loadAll();
-  }catch(e){ showToast('Erro ao salvar','err'); console.error(e); }
+  }catch(e){ console.error(e); uiAlert('O salvamento não foi concluído. Não feche esta janela: verifique a internet e toque em Salvar novamente para gravar todos os itens.'); }
   finally{
     // Libera o lock — mas só se fomos nós que o pegamos. Se saímos antes disso
     // (porque outra pessoa já estava com o lock), NUNCA limpa aqui, senão
@@ -13522,6 +13564,12 @@ function _abrirModalOrdemDaMontagem(montagemId){
   }, 150);
 }
 
+// Cria o item na Lista de Compras com código fixo por peça: repetir depois de uma queda liga o mesmo item, não cria outro.
+async function _fzItemCompra(id,obj){
+  try{ await api('POST','itens',{id,...obj}); }
+  catch(e){ let ha=false; try{ ha=(await api('GET','itens',null,`?select=id&id=eq.${id}`)).length>0; }catch(_){} if(!ha) throw e; }
+  return [{id}];
+}
 // Cria de verdade um registro na Lista de Compras (tabela `itens`, mesma usada
 // pela aba Compras) a partir de um item "Comercial" ou "Matéria-Prima" — não é um
 // checkbox isolado, é um item real que entra no fluxo de cotação/fornecedor/compra.
@@ -13531,7 +13579,7 @@ async function adicionarItemAListaCompras(itemId){
   const desenho = _equipamentoDoItem(item);
   const pdv = pdvs.find(p=>p.id===desenho?.pdv_id);
   try{
-    const res = await api('POST','itens',{
+    const res = await _fzItemCompra(await _uuidDe('compra:'+itemId),{
       pdv: pdv?pdv.numero:null,
       cliente: pdv?.cliente||null,
       equipamento: desenho?.nome_equipamento||null,
@@ -13562,7 +13610,7 @@ async function adicionarMaterialAListaCompras(noId, tipoNo){
   const nomePeca = isMont ? (no.nome_montagem||'') : (no.denominacao||'');
   const numDes = isMont ? (no.numero_desenho||'') : (no.desenho_peca||'');
   try{
-    const res = await api('POST','itens',{
+    const res = await _fzItemCompra(await _uuidDe('material:'+noId),{
       pdv: pdv?pdv.numero:null,
       cliente: pdv?.cliente||null,
       equipamento: desenho?.nome_equipamento||null,
@@ -13837,7 +13885,7 @@ function renderDesenhosRecebidos(){
   // Pendência: qualquer item OU montagem (em qualquer profundidade) deste
   // equipamento ainda sem OP/compra — montagem sem ordem_id só conta se tiver
   // algo dentro (item ou sub-montagem); uma pasta vazia não é uma pendência.
-  const nosDoEquipamento = d => _coletarArvoreDoEquipamento(d.id);
+  const _sqIdx = _sqIndice(), nosDoEquipamento = d => _sqArvore(d.id,_sqIdx);
   const temPendencia = d => {
     const arvore = nosDoEquipamento(d);
     const idsComFilhos = new Set(arvore.filter(n=>n.parent_id!==null).map(n=>n.parent_id));
@@ -13877,7 +13925,7 @@ function renderDesenhosRecebidos(){
       // equipamento. Sem isso, procurar pelo nº de uma peça aninhada não achava
       // nada mesmo o equipamento existindo e contendo aquela peça.
       const bateNoEquip = texto.includes(busca);
-      const bateNaArvore = _buscarNaArvore(_coletarArvoreDoEquipamento(d.id), busca).idsMatch.size>0;
+      const bateNaArvore = _buscarNaArvore(nosDoEquipamento(d), busca).idsMatch.size>0;
       if(!bateNoEquip && !bateNaArvore) return false;
     }
     if(soPendentes && !temPendencia(d)) return false;
@@ -14033,8 +14081,43 @@ function _sqEntrar(){
   if(_sqVista()!=='seq'||_equipamentoSelecionado) return;
   if(_sqVelha) renderDesenhosRecebidos(); else if(Date.now()-_sqCar.em>_SQ_MUITO) _sqCarregar();
 }
+// Índice pai → filhos refeito a cada desenho (poucos ms): nada fica guardado entre um desenho e outro, então não há resultado velho
+function _sqIndice(){
+  const X={raiz:new Map(),fil:new Map()}; let p=0;
+  montagensRecebidas.forEach(m=>{ const o={n:m,t:'montagem',p:p++}; if(m.montagem_pai_id) _sqPor(X.fil,m.montagem_pai_id,o); if(m.item_pai_id&&m.item_pai_id!==m.montagem_pai_id) _sqPor(X.fil,m.item_pai_id,o); if(!m.montagem_pai_id&&!m.item_pai_id) _sqPor(X.raiz,m.desenho_id,o); });
+  itensDesenhoRecebido.forEach(i=>{ const o={n:i,t:'item',p:p++}; if(i.montagem_id) _sqPor(X.fil,i.montagem_id,o); if(i.item_pai_id&&i.item_pai_id!==i.montagem_id) _sqPor(X.fil,i.item_pai_id,o); if(!i.montagem_id&&!i.item_pai_id) _sqPor(X.raiz,i.desenho_id,o); });
+  return X;
+}
+// Mesmo resultado e mesma ordem de _coletarArvoreDoEquipamento, sem varrer todas as peças de todas as máquinas
+function _sqArvore(id,X){
+  const nos=[], vi=new Set();
+  for(let niv=X.raiz.get(id)||[],topo=true;niv.length;topo=false){
+    const prox=[]; niv.sort((a,b)=>a.p-b.p).forEach(({n,t})=>{ if(vi.has(n)) return; vi.add(n); const pai=topo?null:t==='montagem'?n.montagem_pai_id||n.item_pai_id:n.montagem_id||n.item_pai_id;
+      nos.push(t==='montagem'?{...n,tipo:'montagem',parent_id:pai}:{...n,tipo:'item',parent_id:pai,item_tipo:n.tipo||'fabricar'}); const f=X.fil.get(n.id); if(f) for(const x of f) prox.push(x); });
+    niv=prox;
+  }
+  return nos;
+}
+const _sqOrdem=new Intl.Collator('pt-BR',{numeric:true}), _sqLidos=new Map();
+// _detLer só depende do texto: guardar a resposta por texto é seguro
+function _sqLe(nome,mat){ const k=nome+'\n'+mat; if(!_sqLidos.has(k)){ if(_sqLidos.size>8000) _sqLidos.clear(); _sqLidos.set(k,!!_detLer(nome,mat,mat)); } return _sqLidos.get(k); }
+const _sqDeCompra=(c,C)=>c.comprado?['a','Comprado']:C.cot.has(c.id)?['g','Em cotação']:['g','Na Lista de Compras'];
+// Peças da máquina com a situação do mapa (_mmSituacao); a Lista de Compras é consultada pelo índice
+function _sqNos(d,C){
+  const nos=_sqArvore(d.id,C.idx), por=new Map(nos.map(n=>[n.id,n])), ctx={ord:C.ord,temFilho:new Set(nos.map(n=>n.parent_id)),antigo:String(d.data_recebimento||'')<_MM_INICIO_COMPRAS}, fil=new Map(), N=new Map();
+  ctx.dentro=n=>{ for(let p=por.get(n.parent_id),k=0;p&&k<30;p=por.get(p.parent_id),k++){ const o=p.ordem_id&&C.ord.get(p.ordem_id); if(o&&o.status==='concluido'&&!o.excluida_em) return true; } return false; };
+  nos.map(n=>[String(_nomeNo(n)),n]).sort((a,b)=>_sqOrdem.compare(a[0],b[0])).forEach(([nm,n])=>{ if(N.has(n.id)) return;
+    n._t=n.tipo==='montagem'?'montagem':(_MM_PL[n.item_tipo]?n.item_tipo:'fabricar'); const o=C.ord.get(n.ordem_id); let sit;
+    if((n._t==='comercial'||n._t==='materia_prima')&&n.item_compra_id&&!n.compra_nf_numero&&!(Number(n.qtd_comprada)>0)){ const c=C.compra.get(n.item_compra_id); sit=c?_sqDeCompra(c,C):_mmSituacao({...n,item_compra_id:null},ctx); } else sit=_mmSituacao(n,ctx);
+    N.set(n.id,{id:n.id,tipo:n._t,nome:nm.trim()||(n._t==='montagem'?'Montagem sem nome':'Peça sem nome'),desenho:n.numero_desenho||n.desenho_peca||'',material:n.material||'',qtd:n.quantidade,sit,ordem:o&&!o.excluida_em?o:null,pai:n.parent_id&&por.has(n.parent_id)?n.parent_id:'raiz'}); });
+  N.forEach(n=>_sqPor(fil,n.pai,n));
+  return {N:[...N.values()],por:N,cru:por,dir:i=>fil.get(i)||[]};
+}
+let _sqEspera=null;
+// Busca: em Sequência espera a pessoa parar de digitar; em Cartões continua como era
+function _sqBusca(){ clearTimeout(_sqEspera); if(_sqVista()==='seq') _sqEspera=setTimeout(renderDesenhosRecebidos,250); else renderDesenhosRecebidos(); }
 function _sqContexto(){
-  const lig=new Set(), C={ord:new Map(ordens.map(o=>[o.id,o])),car:new Map(),carPdv:new Map(),fora:new Map(),eq:new Map(),nos:new Set(itensDesenhoRecebido.map(i=>i.id)),compra:new Map(itens.map(i=>[i.id,i])),cot:new Set(cotacoes.map(c=>c.item_id)),conj:_expMapaConjuntos()};
+  const lig=new Set(), C={idx:_sqIndice(),ord:new Map(ordens.map(o=>[o.id,o])),car:new Map(),carPdv:new Map(),fora:new Map(),eq:new Map(),nos:new Set(itensDesenhoRecebido.map(i=>i.id)),compra:new Map(itens.map(i=>[i.id,i])),cot:new Set(cotacoes.map(c=>c.item_id)),conj:_expMapaConjuntos()};
   [montagensRecebidas,itensDesenhoRecebido].forEach(t=>t.forEach(n=>n.ordem_id&&lig.add(n.ordem_id)));
   ordens.forEach(o=>{ if(!o.excluida_em&&o.pdv_id&&!lig.has(o.id)) _sqPor(C.fora,o.pdv_id,o); });
   desenhosRecebidos.forEach(d=>{ if(d.pdv_id) _sqPor(C.eq,d.pdv_id,d.id); });
@@ -14043,9 +14126,9 @@ function _sqContexto(){
 }
 // Calcula uma máquina. g = listas (chave → {rot, tom, l}); tom segue os selos do mapa: p falta, g aguardando, a em andamento, o pronto, n sem registro
 function _sqDados(d,C){
-  const M=_mmDados(d.id), N=[...M.por.values()].filter(n=>n.tipo!=='raiz'&&!n.grupo), cru=new Map(_coletarArvoreDoEquipamento(d.id).map(n=>[n.id,n])), pdv=pdvs.find(p=>p.id===d.pdv_id)||null, pv=pdv?_pnlPV(pdv):null;
+  const M=_sqNos(d,C), {N,cru}=M, pdv=pdvs.find(p=>p.id===d.pdv_id)||null, pv=pdv?_pnlPV(pdv):null;
   const e={id:d.id,d,pdv,nome:d.nome_equipamento||'Equipamento sem nome',antigo:String(d.data_recebimento||'')<_MM_INICIO_COMPRAS,g:{},et:[],avisos:[]};
-  const L=(k,rot,tom,l)=>(e.g[k]={k,rot,tom,l}).l, R=(n,sit,sub)=>({n,sit:sit||n.sit,sub}), do_=t=>N.filter(n=>n.tipo===t), nome=i=>M.por.get(i)?.nome||'';
+  const L=(k,rot,tom,l)=>(e.g[k]={k,rot,tom,l}).l, R=(n,sit,sub)=>({n,sit:sit||n.sit,sub}), do_=t=>N.filter(n=>n.tipo===t);
   const fab=do_('fabricar'), mont=do_('montagem'), com=do_('comercial'), mp=do_('materia_prima'), cheia=n=>M.dir(n.id).length>0;
   if(pv&&!['Entregue','Faturado','Cancelado'].includes(pv.status)&&pv.prev_faturamento) e.prazo={dt:String(pv.prev_faturamento).slice(0,10),dias:_pnlDias(String(pv.prev_faturamento).slice(0,10))};
   N.forEach(n=>{ const o=!n.ordem&&C.ord.get(cru.get(n.id)?.ordem_id); if(!o||!o.excluida_em) return;
@@ -14061,12 +14144,12 @@ function _sqDados(d,C){
     if(n.tipo==='montagem'&&!cheia(n)&&!n.ordem) m.push('montagem vazia');
     return m.length?R(n,['p',m.join(', ').replace(/^./,c=>c.toUpperCase())]):null; }).filter(Boolean));
   // 3. Material: itens comprados, matérias-primas e, nas máquinas novas, o material das peças que ainda não foi para compras
-  const mat=[], deCompra=c=>c.comprado?['a','Comprado']:C.cot.has(c.id)?['g','Em cotação']:['g','Na Lista de Compras'];
+  const mat=[], deCompra=c=>_sqDeCompra(c,C);
   com.concat(mp).forEach(n=>{ const lp=n.tipo==='materia_prima'&&n.sit[0]==='p'&&C.compra.get(cru.get(n.pai)?.material_compra_id); mat.push(R(n,lp?deCompra(lp):n.sit)); });
   if(!e.antigo) fab.concat(mont).forEach(n=>{ const c=cru.get(n.id);
     if(n.sit[0]==='o'||Number(c.qtd_comprada)>0||M.dir(n.id).some(f=>f.tipo==='materia_prima')) return;
     const li=C.compra.get(c.material_compra_id); if(li) return mat.push(R(n,deCompra(li),'Material: '+(n.material||li.descritivo||'')));
-    const le=_detLer(n.tipo==='montagem'?'':n.nome,n.material,n.material); if(n.tipo==='montagem'&&!le) return;
+    const le=_sqLe(n.tipo==='montagem'?'':n.nome,n.material); if(n.tipo==='montagem'&&!le) return;
     mat.push(le?R(n,['p','Falta comprar o material'],'Material: '+n.material):{...R(n,['n','Sem medida de material'],n.material?'Material: '+n.material:'Material não informado'),med:1}); });
   const mF=L('mat:falta','Falta comprar','p',mat.filter(x=>x.sit[0]==='p')), mL=L('mat:lista','Na Lista de Compras','g',mat.filter(x=>x.sit[0]==='g'));
   const mC=L('mat:comprado','Comprado, aguardando chegada','a',mat.filter(x=>x.sit[0]==='a')), mO=L('mat:ok','Recebido ou já usado','o',mat.filter(x=>x.sit[0]==='o'));
@@ -14137,7 +14220,7 @@ function _sqCartao(e){
   ${f.n?`<button class="sq-ft" data-a="lista" data-id="${id}" data-k="${f.k}" onclick="_sqFaz(this)"><b>${f.n}</b><span>${f.t}</span></button>`:`<p class="sq-ft"><span>${f.t}</span></p>`}${e.avisos.map(a=>_sqAviso(e,a)).join('')}${e.fim?'':_sqBt(e,f)}</article>`;
 }
 function _sqRender(div,lista){
-  _sqAlternador();
+  _sqAlternador(); clearTimeout(_sqEspera);
   if(!document.getElementById('tab28')?.classList.contains('active')){ _sqVelha=true; div.innerHTML=''; return; }
   _sqVelha=false;
   if(Date.now()-_sqCar.em>_SQ_MUITO) _sqCarregar();
@@ -14182,8 +14265,8 @@ function _sqListaPintar(){
     h='<ul class="sq-l ped">'+l.map(x=>`<li><div><b>Pedido ${_pEsc(x.p.numero)}</b><small>${_pEsc([x.pdv?rotuloPDV(x.pdv,true):'Sem PDV correspondente',x.pdv?.equipamento].filter(Boolean).join(' · '))}</small></div><span class="sq-ac"><button class="btn primary" data-a="novo" data-n="${_pEsc(x.pdv?.id||'')}" onclick="_sqFaz(this)">Cadastrar equipamento</button></span></li>`).join('')+'</ul>';
   } else {
     const d=desenhosRecebidos.find(x=>x.id===L.id); if(!d){ fecharModal('modalSq'); return; }
-    const e=_sqDados(d,_sqContexto()), g=e.g[L.k]||{rot:'Itens',l:[]}, top=L.k==='mat:falta'&&!e.antigo?{a:'det',b:'Gerar detalhamento'}:L.k==='mat:lista'?{a:'compras',b:'Abrir a Lista de Compras'}:L.k.startsWith('exp:')&&e.at<6?{a:'expedicao',b:e.car?'Abrir o carregamento Nº '+e.car.numero:'Abrir a Expedição'}:{};
-    const nomes=new Map(_coletarArvoreDoEquipamento(d.id).map(n=>[n.id,_nomeNo(n)]));
+    const C=_sqContexto(), e=_sqDados(d,C), g=e.g[L.k]||{rot:'Itens',l:[]}, top=L.k==='mat:falta'&&!e.antigo?{a:'det',b:'Gerar detalhamento'}:L.k==='mat:lista'?{a:'compras',b:'Abrir a Lista de Compras'}:L.k.startsWith('exp:')&&e.at<6?{a:'expedicao',b:e.car?'Abrir o carregamento Nº '+e.car.numero:'Abrir a Expedição'}:{};
+    const nomes=new Map(_sqArvore(d.id,C.idx).map(n=>[n.id,_nomeNo(n)]));
     tit.textContent=g.rot+' ('+g.l.length+')';
     h=`<p class="sq-i">${_pEsc(e.nome)} · ${_sqCli(e)}${L.k==='ord:fora'?'<br>Ordens deste PDV que não estão ligadas a nenhuma peça da estrutura. Elas não entram na contagem das etapas.':''}${L.k==='ord:mont'?'<br>A montagem pode sair sem ordem própria. Abra a ordem se ela for controlada na produção.':''}</p>${_sqBt(e,top,L.k==='mat:falta'?'':'primary')}`+
       (g.l.length?'<ul class="sq-l">'+g.l.map(x=>_sqLinha(e,{...x,pai:nomes.get(x.n.pai)},L.k)).join('')+'</ul>':'<p class="sq-vz">Nenhum item nesta situação</p>');
@@ -14753,7 +14836,7 @@ async function reverterOrdemConcluida(id, voltaPainel){
 async function finalizarOrdemForcado(id){
   const o=(ordens||[]).find(x=>x.id===id);
   if(!o) return;
-  if(!await uiConfirm(`Finalizar a ordem Nº ${o.numero} à força?\n\nIsso marca a ordem como concluída e fecha qualquer etapa que ainda esteja em aberto (sem hora de término), mesmo que o tempo não tenha sido registrado certinho. Use só quando tiver certeza que a peça já foi produzida.\n\nEssa ação não tem um "desfazer" automático.`)) return;
+  if(!await uiConfirm(`Finalizar a ordem Nº ${o.numero} à força?\n\nIsso marca a ordem como concluída e fecha qualquer etapa que ainda esteja em aberto (sem hora de término), mesmo que o tempo não tenha sido registrado certinho. Use só quando tiver certeza que a peça já foi produzida.\n\nSe for engano, é possível reabrir depois: "Reabrir" na lista de ordens ou "Reverter conclusão" no painel da ordem.`)) return;
   try{
     await _forcarConclusaoOrdemSemConfirmar(o);
     showToast('Ordem finalizada!'); _fxSafe(()=>slFx.confete());
@@ -14828,12 +14911,11 @@ async function excluirOrdemPermanente(id){
   const o = ordens.find(x=>x.id===id);
   if(!await uiConfirm(`Excluir definitivamente a Ordem Nº ${o?.numero||''}?\n\nIsso NÃO pode ser desfeito — o histórico de tempos será apagado para sempre.`)) return;
   try{
-    await api('DELETE','tempos_op','',`?ordem_id=eq.${id}`).catch(()=>{});
-    await api('DELETE','ordens_producao','',`?id=eq.${id}`);
+    await _fzApagarComDependentes('ordens_producao',id);
     showToast('Ordem excluída permanentemente!');
     await loadAll();
     abrirLixeiraOrdens();
-  }catch(e){showToast('Erro ao excluir','err');console.error(e);}
+  }catch(e){ console.error(e); uiAlert(e.incerto?'A conexão caiu e não deu para confirmar a exclusão. Verifique a internet e abra a Lixeira de novo para conferir.':/23503|foreign key/i.test(e.message)?'A ordem não foi excluída porque está ligada a uma peça da Estrutura de Equipamentos. Ela continua na Lixeira, com todos os tempos.':'A ordem não foi excluída e os tempos dela continuam registrados. Verifique a internet e tente novamente.'); await loadAll(true); }
 }
 
 function abrirLixeiraOrdens(){
@@ -14870,17 +14952,16 @@ let _salvandoOrdem = false;
 // ordem e ajusta a quantidade dela, mantendo os dois lados sempre iguais.
 async function sincronizarQuantidadeEstruturaVinculada(ordemId, novaQuantidade){
   const nova = Number(novaQuantidade)||1;
-  let mudou=false;
+  let mudou=false, falhou=false;
   const item = (itensDesenhoRecebido||[]).find(i=>i.ordem_id===ordemId);
   if(item && Number(item.quantidade||1)!==nova){
-    await api('PATCH','itens_desenho_recebido',{quantidade:nova},`?id=eq.${item.id}`).catch(()=>{});
-    item.quantidade=nova; mudou=true;
+    try{ await api('PATCH','itens_desenho_recebido',{quantidade:nova},`?id=eq.${item.id}`); item.quantidade=nova; mudou=true; }catch(e){ console.error(e); falhou=true; }
   }
   const mont = (montagensRecebidas||[]).find(m=>m.ordem_id===ordemId);
   if(mont && Number(mont.quantidade||1)!==nova){
-    await api('PATCH','montagens_recebidas',{quantidade:nova},`?id=eq.${mont.id}`).catch(()=>{});
-    mont.quantidade=nova; mudou=true;
+    try{ await api('PATCH','montagens_recebidas',{quantidade:nova},`?id=eq.${mont.id}`); mont.quantidade=nova; mudou=true; }catch(e){ console.error(e); falhou=true; }
   }
+  if(falhou) uiAlert('A ordem foi salva, mas a quantidade não foi atualizada na Estrutura de Equipamentos. Corrija a quantidade da peça na estrutura.');
   if(mudou) showToast('Quantidade sincronizada com a Estrutura de Equipamentos.');
   return mudou;
 }
@@ -15154,7 +15235,7 @@ async function _prosseguirSalvarOrdem(obj, contexto){
   const itemDesenhoOrigemId=contexto?.itemDesenhoOrigemId||null;
   const montagemOrigemId=contexto?.montagemOrigemId||null;
   try{
-    let res;
+    let res, semLigar=false;
     if(editOrdemId){
       const ordemAntes=ordens.find(o=>o.id===editOrdemId);
       const qtdAntes=Number(ordemAntes?.quantidade||1);
@@ -15170,20 +15251,21 @@ async function _prosseguirSalvarOrdem(obj, contexto){
         await sincronizarPdvEstruturaVinculada(editOrdemId, obj.pdv_id);
       }
     } else {
-      res=await api('POST','ordens_producao',obj);
+      res=await _fzGravar('ordens_producao',obj);
       showToast('Ordem criada!');
     }
     // Se essa OP veio de um item de Desenho Recebido (via "🔧 Criar OP"), vincula
     // o ordem_id de volta no item para a etiqueta "✅ OP criada" aparecer lá.
     if(itemDesenhoOrigemId && res?.[0]?.id){
-      await api('PATCH','itens_desenho_recebido',{ordem_id:res[0].id},`?id=eq.${itemDesenhoOrigemId}`).catch(()=>{});
+      await api('PATCH','itens_desenho_recebido',{ordem_id:res[0].id},`?id=eq.${itemDesenhoOrigemId}`).catch(e=>{ console.error(e); semLigar=true; });
       delete document.getElementById('modalOrdem').dataset.itemDesenhoOrigemId;
     }
     // Mesma coisa, mas quando a origem foi uma Montagem (não um item).
     if(montagemOrigemId && res?.[0]?.id){
-      await api('PATCH','montagens_recebidas',{ordem_id:res[0].id},`?id=eq.${montagemOrigemId}`).catch(()=>{});
+      await api('PATCH','montagens_recebidas',{ordem_id:res[0].id},`?id=eq.${montagemOrigemId}`).catch(e=>{ console.error(e); semLigar=true; });
       delete document.getElementById('modalOrdem').dataset.montagemOrigemId;
     }
+    if(semLigar) await uiAlert('A ordem foi criada, mas não foi ligada à peça na Estrutura de Equipamentos. Localize a peça na estrutura e vincule-a à ordem já aberta.');
     fecharModal('modalOrdem');
     await loadAll();
     if(res&&res[0]){
@@ -18882,8 +18964,7 @@ async function apagarDefinitivoLixeira(id){
   const it=(estoqueLixeira||[]).find(x=>x.id===id);
   if(!await uiConfirm(`Apagar DE VEZ "${it?.descricao||'este item'}"? Isso apaga também as movimentações dele e não dá para desfazer.`)) return;
   try{
-    await api('DELETE','estoque_movimentacoes','',`?item_id=eq.${id}`);
-    await api('DELETE','estoque_itens','',`?id=eq.${id}`);
+    await _fzApagarComDependentes('estoque_itens',id,'estoque_movimentacoes','item_id');
     showToast('Item apagado definitivamente');
     await loadAll(); renderLixeiraEstoque(); renderEstoque();
   }catch(e){ showToast('Erro ao apagar','err'); console.error(e); }
@@ -18893,8 +18974,7 @@ async function esvaziarLixeiraEstoque(){
   if(!await uiConfirm(`Apagar DE VEZ os ${lista.length} item(ns) da lixeira, com as movimentações? Não dá para desfazer.`)) return;
   try{
     for(const i of lista){
-      await api('DELETE','estoque_movimentacoes','',`?item_id=eq.${i.id}`);
-      await api('DELETE','estoque_itens','',`?id=eq.${i.id}`);
+      await _fzApagarComDependentes('estoque_itens',i.id,'estoque_movimentacoes','item_id');
     }
     showToast('Lixeira esvaziada');
     await loadAll(); renderLixeiraEstoque(); renderEstoque();
@@ -19424,7 +19504,7 @@ async function confirmarEstMov(){
   if(estMovTipo==='saida'&&!await _confirmaSaldo([{item_id:estMovItemId,qtd,barracao:barracao||null,unidade:und,descricao:item?.tipo_peca||item?.descricao}],'Registrar a saída mesmo assim?')) return;
   const _saldoAntes=_fxSafeVal(()=>_saldoEstoque(estMovItemId));
   try{
-    await api('POST','estoque_movimentacoes',{
+    await _fzGravar('estoque_movimentacoes',{
       item_id: estMovItemId,
       tipo: estMovTipo,
       subtipo: subtipoMov,
@@ -19797,7 +19877,7 @@ async function salvarEstoque(){
       const diferenca = _q3(novoSaldoDigitado - saldoAntes);
       if(diferenca !== 0){
         const ondeTxt = editEstoqueBarracao ? ` no ${editEstoqueBarracao}` : '';
-        await api('POST','estoque_movimentacoes',{
+        await _fzGravar('estoque_movimentacoes',{
           item_id: editEstoqueId,
           tipo: diferenca>0?'entrada':'saida',
           subtipo: 'ajuste',
@@ -19812,7 +19892,7 @@ async function salvarEstoque(){
         });
       }
     } else {
-      await api('POST','estoque_itens',obj);
+      await _fzGravar('estoque_itens',obj);
       await _estGravarMinimoEspec(obj);
     }
     const eraNovo = !editEstoqueId;
@@ -22932,7 +23012,14 @@ async function abrirAcoesOrdemPorScan(ordemId, consulta){
 #modalAcoesOrdemScan .os-h{font-size:11px;letter-spacing:.6px;color:#607d8b;font-weight:700;text-transform:uppercase;margin-bottom:8px}
 #modalAcoesOrdemScan .os-ops{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin-bottom:10px}
 #modalAcoesOrdemScan .os-ops .btn{white-space:normal;line-height:1.15;min-height:46px;display:flex;align-items:center;justify-content:center;gap:4px;text-align:center;overflow-wrap:anywhere}
-#modalAcoesOrdemScan .os-acoes .btn{margin-bottom:8px}`;
+#modalAcoesOrdemScan .os-acoes .btn{margin-bottom:8px}
+#modalAcoesOrdemScan .cel2-res{display:none}
+@media(max-width:899.98px){
+  #modalAcoesOrdemScan .os-grid:not(.os-consulta){grid-template-areas:"acoes" "id" "pronto"}
+  #modalAcoesOrdemScan .cel2-res{display:block;margin-bottom:12px;overflow-wrap:anywhere}
+  #modalAcoesOrdemScan .cel2-res b{display:block;font-size:16px;line-height:1.25}
+  #modalAcoesOrdemScan .cel2-res>span{display:block;font-size:13px;color:var(--ds-ink-2);margin:2px 0 8px}
+}`;
     document.head.appendChild(st);
   }
   modal.innerHTML=`
@@ -22972,6 +23059,7 @@ async function abrirAcoesOrdemPorScan(ordemId, consulta){
           </div>
           <div class="os-pronto">${_prontoSecaoHtml(o,_prontoCache[o.id]||_prontoDados)}</div>
           ${_osConsulta?'':`<div class="os-acoes os-card">
+            <div class="cel2-res"><b>${_pEsc(o.descricao||'—')}</b><span>${_pEsc([o.desenho?'Desenho '+o.desenho:'',o.quantidade?'Qtd '+o.quantidade:'',pdv?rotuloPDV(pdv):''].filter(Boolean).join(' · '))}</span>${statusHtml}</div>
             <div class="os-h">Ações</div>
             ${botoes.join('')}
           </div>`}
@@ -24008,7 +24096,7 @@ async function salvarPC(){
   };
   try{
     if(editPCId2) await api('PATCH','pedidos_compra',obj,`?id=eq.${editPCId2}`);
-    else await api('POST','pedidos_compra',obj);
+    else await _fzGravar('pedidos_compra',obj,{...obj,data_inclusao:null});
     // Recebido: marca os itens como comprados, só depois de o pedido estar salvo
     let falhou=0; if(obj.status==='Recebido'&&_pc0?.status!=='Recebido') for(const it of pcItensLocal.filter(x=>x.item_id)) await api('PATCH','itens',{comprado:true,dt_compra:_diaLocal()},`?id=eq.${it.item_id}`).catch(e=>{ falhou++; console.error(e); });
     if(falhou) uiAlert(`O pedido foi salvo, mas ${falhou} item(ns) não foram marcados como comprados. Marque na Lista de Compras.`);
@@ -24119,7 +24207,7 @@ async function reprocessarOrdem(ordemId){
     // Lógica de conclusão: ordem concluída = todos os tempos têm dt_hr_final
     // Para voltar ao Aguardando: adicionar novo tempo sem dt_hr_inicial e sem dt_hr_final
     // Assim: tem tempos com fim (histórico) + 1 tempo sem fim (reabre)
-    await api('POST','tempos_op',{
+    await _fzGravar('tempos_op',{
       ordem_id:ordemId,
       operacao:'REPROCESSAR',
       operador:usuarioLogado?.nome||null,
@@ -25856,6 +25944,19 @@ function abrirRelatorioOrdem(ordemId){
   document.getElementById('relatorioOrdemConteudo').innerHTML=gerarConteudoRelatorio(ordemId);
   document.getElementById('modalRelatorioOrdem').dataset.ordemId=ordemId;
   abrirModal('modalRelatorioOrdem');
+}
+function imprimirRelatorio(){
+  const el=document.getElementById('relatorioOrdemConteudo'); if(!el||!el.innerHTML.trim()) return;
+  const c=el.cloneNode(true); c.querySelectorAll('table').forEach(tb=>{ const ult=tb.querySelector('thead tr')?.lastElementChild; if(ult?.textContent.trim()==='Ações') tb.querySelectorAll('tr').forEach(tr=>tr.lastElementChild?.remove()); });
+  c.querySelectorAll('button').forEach(b=>b.remove());
+  const win=window.open('','_blank','width=900,height=900');
+  if(!win){ uiAlert('O navegador bloqueou a janela de impressão. Permita janelas deste site e tente novamente.'); return; }
+  const tit=_pEsc((document.getElementById('modalRelatorioTitulo').textContent||'').replace(/^\W+/,''));
+  win.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>${tit}</title><style>
+  @page{size:A4 portrait;margin:14mm 12mm} *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  :root{--green:#1b4d38;--gray:#546e7a} body{font-family:Arial,sans-serif;font-size:12px;color:#263238;margin:0} h1{font-size:16px;margin:0 0 12px} table{width:100%;border-collapse:collapse;min-width:0!important} tr{break-inside:avoid} th{text-align:left!important}
+  </style></head><body><h1>${tit}</h1>${c.innerHTML}</body></html>`);
+  win.document.close(); win.focus(); setTimeout(()=>{ try{ win.print(); }catch(e){} },350);
 }
 
 
@@ -27876,8 +27977,9 @@ async function dupMandarLixeira(idLixo,idMantida){
   }
   if(!await uiConfirm(`Mover a Ordem Nº ${o.numero} (${o.descricao||''}) para a Lixeira?\n\nAs linhas da Estrutura ligadas a ela passam a apontar para a Ordem Nº ${m.numero}.\nVocê pode restaurar em ⋮ Mais → Lixeira por 30 dias.`)) return;
   try{
-    await api('PATCH','itens_desenho_recebido',{ordem_id:m.id},`?ordem_id=eq.${o.id}`).catch(()=>{});
-    await api('PATCH','montagens_recebidas',{ordem_id:m.id},`?ordem_id=eq.${o.id}`).catch(()=>{});
+    // sem passar as ligações para a ordem mantida, não manda a outra para a lixeira
+    await api('PATCH','itens_desenho_recebido',{ordem_id:m.id},`?ordem_id=eq.${o.id}`);
+    await api('PATCH','montagens_recebidas',{ordem_id:m.id},`?ordem_id=eq.${o.id}`);
     await api('PATCH','ordens_producao',{excluida_em:new Date().toISOString()},`?id=eq.${o.id}`);
     showToast(`Ordem Nº ${o.numero} movida para a Lixeira.`);
     await loadAll(); abrirRevisaoDup();
@@ -27889,8 +27991,9 @@ async function dupApagarLinhaEOrdem(idLinha,idOrdem){
   if((itensDesenhoRecebido||[]).some(x=>x.item_pai_id===idLinha)){ await uiAlert('Esta linha tem peças dentro dela. Remova ou mova as peças filhas primeiro.'); return; }
   if(!await uiConfirm(`Apagar a linha “${i.denominacao||''}” da Estrutura E mover a OP Nº ${o.numero} para a Lixeira?\n\nA OP não foi iniciada e não tem tempo nem terceiro. Dá para restaurar a OP em ⋮ Mais → Lixeira por 30 dias.`)) return;
   try{
-    await api('DELETE','itens_desenho_recebido','',`?id=eq.${idLinha}`);
+    // primeiro o que dá para restaurar; a linha só é apagada depois
     await api('PATCH','ordens_producao',{excluida_em:new Date().toISOString()},`?id=eq.${idOrdem}`);
+    await api('DELETE','itens_desenho_recebido','',`?id=eq.${idLinha}`);
     showToast(`Linha apagada e OP Nº ${o.numero} movida para a Lixeira.`);
     await loadAll(); abrirRevisaoDup();
   }catch(e){ showToast('Erro ao concluir','err'); console.error(e); }
@@ -28699,7 +28802,7 @@ async function salvarTempoManual(){
     if(!ordem) ordem=ordens.find(o=>o.desenho&&o.desenho.trim().toLowerCase()===desenho.toLowerCase());
     if(!ordem){
       // Cria ordem histórica
-      const res=await api('POST','ordens_producao',{
+      const res=await _fzGravar('ordens_producao',{
         desenho,
         descricao,
         quantidade:1,
@@ -28730,7 +28833,7 @@ async function salvarTempoManual(){
       },`?id=eq.${ordem.id}`);
     }
 
-    await api('POST','tempos_op',{
+    await _fzGravar('tempos_op',{
       ordem_id: ordem.id,
       operacao,
       operador,
@@ -28741,7 +28844,7 @@ async function salvarTempoManual(){
       observacao: obs||'Inserido manualmente',
       historico_only: document.getElementById('at_historico')?.checked||false,
       retrabalho: !!document.getElementById('at_retrabalho')?.checked
-    });
+    },[ordem.id,operacao,operador,ini,fim,duracaoMin,extraManual,obs,ehHistorico,!!document.getElementById('at_retrabalho')?.checked]);
 
     await loadAll();
     fecharModal('modalAdicionarTempo');
@@ -30557,7 +30660,8 @@ async function fundidoIntegrarEstoque(fundido){
   }
   if(!itemId) throw new Error('não foi possível criar o item de estoque');
 
-  await api('POST','estoque_movimentacoes',{
+  // o código da entrada sai do código da peça: salvar de novo depois de uma queda não dá entrada em dobro
+  await _gravarMovs([{ id:await _uuidDe('fundido:'+fundido.id),
     item_id:itemId, tipo:'entrada', subtipo:'fundicao',
     quantidade:1, unidade_saida:'UN',
     barracao:item.localizacao||'Barracão 1',
@@ -30565,7 +30669,7 @@ async function fundidoIntegrarEstoque(fundido){
     pdv_id:fundido.pdv_id||null,
     observacao:`Conferência de fundido${fundido.desenho?' — desenho '+fundido.desenho:''}${fundido.fornecedor?' · Fornecedor: '+fundido.fornecedor:''}`,
     criado_por:usuarioLogado?.nome||null
-  });
+  }]);
   if(typeof estoqueMov!=='undefined') estoqueMov.push({item_id:itemId,tipo:'entrada',subtipo:'fundicao',quantidade:1,data:fundido.data||_diaLocal()});
 
   await api('PATCH','estoque_fundidos',{estoque_item_id:itemId},`?id=eq.${fundido.id}`);
@@ -31037,16 +31141,17 @@ function expNovoCarregamento(){
 async function expCriarCarregamentoPdv(){
   const id=document.getElementById('ncPdv')?.value; const pdv=(pdvs||[]).find(p=>p.id===id); if(!pdv) return;
   const btn=document.getElementById('ncBtn'); if(btn){ btn.disabled=true; btn.textContent='Criando...'; }
+  let criado=null;
   try{
     const maxNum=carregamentos.length?Math.max(...carregamentos.map(c=>c.numero||0)):0;
     const [novo]=await api('POST','carregamentos',{numero:maxNum+1,pedido_venda_id:null,pdv_id:pdv.id,pdv_numero:rotuloPDV(pdv),cliente_nome:pdv.cliente||'',status:'Aguardando Fotos',criado_por:'Manual (sem Pedido de Venda)'});
-    const itens=_itensDeProducaoParaCarregamento(novo.id,pdv.id,null);
+    criado=novo.id; const itens=_itensDeProducaoParaCarregamento(novo.id,pdv.id,null);
     novo.carregamento_itens=itens.length?await api('POST','carregamento_itens',itens):[];
     novo.carregamento_fotos=[]; carregamentos.unshift(novo);
     document.getElementById('modalNovoCarreg')?.remove();
     showToast(itens.length?'✅ Carregamento criado':'Carregamento criado, mas o PDV ainda não tem ordens de produção','ok');
     renderExpedicao();
-  }catch(e){ showToast('Erro ao criar: '+e.message,'err'); if(btn){ btn.disabled=false; btn.textContent='Criar'; } }
+  }catch(e){ await _fzDesfazCarregamento(criado,e); if(btn){ btn.disabled=false; btn.textContent='Criar'; } }
 }
 async function abrirDetalheCarregamento(id){
   if(!_carregamentoSelecionadoId) _posLista.expedicao=scrollY;
@@ -31244,26 +31349,33 @@ async function _aplicarOrigemOrdem(o,d){
   const qc=Math.max(0,Number(d.qc)||0), qe=Math.max(0,Number(d.qe)||0);
   const patch={qtd_comprada:qc, compra_fornecedor:qc?(d.forn||null):null, compra_nf_numero:qc?(d.nf||null):null, compra_nf_data:qc?(d.nfdata||null):null,
     compra_valor_unit:qc&&d.vu!=null&&d.vu!==''?Number(d.vu):null, compra_nfe_id:qc?(d.nfeId||null):null, compra_nfs:qc?(d.nfs||[{nfe_id:d.nfeId||null,nf:d.nf||null,forn:d.forn||null,data:d.nfdata||null,qtd:qc,vu:d.vu!=null&&d.vu!==''?Number(d.vu):null}]):[], qtd_estoque:qe, estoque_item_id:qe?(d.itemId||null):null};
-  let movAtual=o.estoque_mov_id||null;
-  if(movAtual && (!qe || d.itemId!==o.estoque_item_id || qe!==Number(o.qtd_estoque) || !d.baixa)){
-    await api('DELETE','estoque_movimentacoes','',`?id=eq.${movAtual}`);
-    estoqueMov=(estoqueMov||[]).filter(m=>m.id!==movAtual); movAtual=null;
-  }
-  if(qe && d.itemId && d.baixa && !movAtual){
-    const pdv=(pdvs||[]).find(p=>p.id===o.pdv_id);
-    const [mov]=await api('POST','estoque_movimentacoes',{item_id:d.itemId,tipo:'saida',subtipo:'producao',quantidade:qe,data:_diaLocal(),
+  // Uma ordem tem no máximo uma baixa: o código dela sai do código da ordem. Repetir a gravação corrige a mesma baixa, nunca cria outra.
+  const movOrdem=await _uuidDe('origem:'+o.id); let movAtual=o.estoque_mov_id||null;
+  if(!(qe && d.itemId && d.baixa)){
+    const sai=[...new Set([movAtual,(_fzOrigemTent.has(o.id)||(estoqueMov||[]).some(m=>m.id===movOrdem))?movOrdem:null])].filter(Boolean);
+    if(sai.length){ await api('DELETE','estoque_movimentacoes','',`?id=in.(${sai.join(',')})`); estoqueMov=(estoqueMov||[]).filter(m=>!sai.includes(m.id)); }
+    movAtual=null;
+  } else {
+    const pdv=(pdvs||[]).find(p=>p.id===o.pdv_id), ja=(estoqueMov||[]).find(m=>m.id===movAtual), mesma=ja && !_fzOrigemTent.has(o.id) && ja.item_id===d.itemId && Number(ja.quantidade)===qe;
+    const baixa=({item_id:d.itemId,tipo:'saida',subtipo:'producao',quantidade:qe,data:_diaLocal(),
       pdv:pdv?(String(pdv.numero)+(pdv.cliente?' — '+pdv.cliente:'')):null,pdv_id:o.pdv_id||null,ordem:String(o.numero||''),
       observacao:'Peça do estoque para a Ordem Nº '+(o.numero||'')+' ('+(o.descricao||'')+')',criado_por:usuarioLogado?.nome||null});
-    if(mov){ movAtual=mov.id; estoqueMov.push(mov); }
+    if(!mesma){
+      _fzOrigemTent.add(o.id); // até a ordem ser gravada, esta baixa pode já estar no banco
+      let feito=false;
+      for(const id of new Set([movAtual,movOrdem].filter(Boolean))){ const r=await api('PATCH','estoque_movimentacoes',{...baixa,barracao:null},`?id=eq.${id}&select=id`); if(r.length){ movAtual=id; feito=true; break; } }
+      if(!feito){ await _gravarMovs([{id:movOrdem,...baixa}]); movAtual=movOrdem; }
+      estoqueMov=(estoqueMov||[]).filter(m=>m.id!==movAtual); estoqueMov.push({...baixa,id:movAtual,created_at:new Date().toISOString()});
+    }
   }
   patch.estoque_mov_id=movAtual;
   if(d.limpaTerc){
     Object.assign(patch,{terceirizado_nome:null,terceirizado_data:null,terceirizado_prazo:null,terceirizado_obs:null,terceirizado_retorno:null});
     if(o.status==='terceirizado') patch.status='aguardando';
-    try{ await api('DELETE','ordem_envios_terc','',`?ordem_id=eq.${o.id}`); }catch(e){}
   }
   await api('PATCH','ordens_producao',patch,`?id=eq.${o.id}&select=id`);
-  Object.assign(o,patch);
+  if(d.limpaTerc) await api('DELETE','ordem_envios_terc','',`?ordem_id=eq.${o.id}`).catch(e=>console.warn('envios do terceirizado:',e));
+  _fzOrigemTent.delete(o.id); Object.assign(o,patch);
 }
 function abrirOrigemOrdem(id){
   const o=ordens.find(x=>x.id===id); if(!o) return;
@@ -31447,6 +31559,7 @@ function _vincLinha(i){
     '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><select id="vn_orig_'+i+'" onchange="_vincLinha('+i+')" style="padding:5px;border:1px solid #cfd8dc;border-radius:6px;font-size:12.5px"><option value="prod"'+(origem==='prod'?' selected':'')+'>Produzido aqui</option><option value="est"'+(origem==='est'?' selected':'')+'>Do estoque</option></select>'+
     (origem==='est'?'<select id="vn_ei_'+i+'" style="min-width:240px;padding:5px;border:1px solid #cfd8dc;border-radius:6px;font-size:12.5px"><option value="">— item do estoque —</option>'+itensE.map(e=>'<option value="'+e.id+'"'+(e.id===selItem?' selected':'')+'>'+_stEsc((e.tipo_peca||e.descricao||'—')+' — saldo '+_saldoEstoque(e.id)+' '+(e.unidade||''))+'</option>').join('')+'</select><label style="font-size:12px"><input type="checkbox" id="vn_bx_'+i+'" checked style="width:auto"> dar baixa de '+resta+' no estoque</label>':'')+'</div>';
 }
+const _fzItemLista=id=>(itens||[]).find(x=>x.id===id); // Lista de Compras (dentro de _vincSalvar, "itens" são os da nota)
 async function _vincSalvar(){
   const {n,itens}=window._vincNfe||{}; if(!n) return;
   const btn=document.getElementById('vn_btn'); let feitos=0;
@@ -31475,7 +31588,9 @@ async function _vincSalvar(){
     for(const c of comerciais){
       const outrasC=_comprasNfs(c.ci).filter(e=>e.nfe_id!==n.id); const nfsC=[...outrasC,{nfe_id:n.id,nf:n.numero_nfe,forn:n.fornecedor||null,data:n.dt_emissao||n.data_emissao||null,qtd:c.qn,vu:c.it.vu}]; const rC=_comprasResumo(nfsC);
       const patch={qtd_comprada:rC.qtd,compra_fornecedor:rC.forn,compra_nf_numero:rC.nf,compra_nf_data:rC.data,compra_valor_unit:rC.vu,compra_nfe_id:rC.nfeId,compra_nfs:nfsC};
-      await api('PATCH','itens_desenho_recebido',patch,`?id=eq.${c.ci.id}&select=id`); Object.assign(c.ci,patch); feitos++;
+      await api('PATCH','itens_desenho_recebido',patch,`?id=eq.${c.ci.id}&select=id`); Object.assign(c.ci,patch);
+      if(c.ci.item_compra_id&&rC.qtd>=(Number(c.ci.quantidade)||1)){ await _fzMarcarComprados([c.ci.item_compra_id]); const ic=_fzItemLista(c.ci.item_compra_id); if(ic) ic.comprado=true; }
+      feitos++;
     }
     fecharModal('modalVincularNFe'); showToast('✅ '+feitos+' item(ns) vinculado(s) à NF '+n.numero_nfe); if(typeof renderOrdens==='function') renderOrdens();
   }catch(e){ showToast('Erro após '+feitos+' vínculo(s): '+e.message,'err'); if(btn){ btn.disabled=false; btn.textContent='Vincular'; } }
@@ -31660,16 +31775,24 @@ async function rmCriar(){
   const semQtd=itens.find(x=>!(x.qtd>0)); if(semQtd){ showToast('Informe a quantidade de "'+semQtd.descricao+'"','err'); return; }
   const nVol=Math.max(0,Math.min(60,parseInt(g('rmVol'),10)||0));
   const btn=document.getElementById('rmBtn'); if(btn){ btn.disabled=true; btn.textContent='Criando...'; }
+  let criado=null;
   try{
     const maxNum=carregamentos.length?Math.max(...carregamentos.map(c=>c.numero||0)):0;
     const [novo]=await api('POST','carregamentos',{numero:maxNum+1,pedido_venda_id:null,pdv_id:null,cliente_dados:(g('rmCnpj')||g('rmEnd')||g('rmTel'))?{cnpj:g('rmCnpj')||null,endereco:g('rmEnd').toUpperCase()||null,telefone:g('rmTel')||null}:null,pdv_numero:g('rmRef').toUpperCase()||'AVULSO',cliente_nome:cliente,numero_nf:g('rmNf')||null,status:'Pronto p/ Envio',itens_prontos_em:new Date().toISOString(),criado_por:'Romaneio manual ('+(usuarioLogado?.nome||'—')+')'});
-    novo.carregamento_itens=await api('POST','carregamento_itens',itens.map(x=>({carregamento_id:novo.id,descricao:x.descricao,desenho:x.desenho,qtd:x.qtd,peso_unit:x.peso>0?x.peso:null,pronto:true,pronto_em:new Date().toISOString(),pronto_por:'Romaneio manual',carregado:false})));
+    criado=novo.id; novo.carregamento_itens=await api('POST','carregamento_itens',itens.map(x=>({carregamento_id:novo.id,descricao:x.descricao,desenho:x.desenho,qtd:x.qtd,peso_unit:x.peso>0?x.peso:null,pronto:true,pronto_em:new Date().toISOString(),pronto_por:'Romaneio manual',carregado:false})));
     if(nVol>0){ const volumes=Array.from({length:nVol},()=>({descricao:'',qtd:1,c:0,l:0,a:0,peso:0,itens:[]})); await api('PATCH','carregamentos',{volumes},`?id=eq.${novo.id}&select=id`); novo.volumes=volumes; }
     novo.carregamento_fotos=[]; carregamentos.unshift(novo);
     document.getElementById('modalRomManual')?.remove();
     showToast('✅ Romaneio manual criado — adicione fotos/volumes e gere o romaneio','ok');
     renderExpedicao(); abrirDetalheCarregamento(novo.id);
-  }catch(e){ showToast('Erro ao criar: '+e.message,'err'); if(btn){ btn.disabled=false; btn.textContent='Criar e continuar'; } }
+  }catch(e){ await _fzDesfazCarregamento(criado,e); if(btn){ btn.disabled=false; btn.textContent='Criar e continuar'; } }
+}
+// Carregamento criado sem os itens: remove, para a nova tentativa não deixar um repetido e vazio
+async function _fzDesfazCarregamento(id,e){
+  console.error(e); let ficou=false;
+  if(id) try{ await api('DELETE','carregamentos',null,`?id=eq.${id}`); }catch(_){ ficou=true; }
+  if(ficou) uiAlert('A conexão caiu durante a criação e ficou um carregamento incompleto. Atualize a Expedição e exclua-o antes de criar de novo.');
+  else showToast('Não foi possível criar o carregamento. Nada foi gravado. Tente novamente.','err',6000);
 }
 const _expEhManual=c=>!!c&&!c.pedido_venda_id&&!c.pdv_id&&String(c.criado_por||'').startsWith('Romaneio manual');
 function expAddItemManual(carId){
@@ -32202,8 +32325,9 @@ async function finalizarCarregamento(id){
     if(!c) return;
     const resp=document.getElementById(`exp_resp_${id}`)?.value||'';
     const agora=new Date().toISOString();
-    await api('PATCH','carregamentos',{status:'Enviado', carregado_em:agora, responsavel_carregamento:resp},`?id=eq.${id}&select=id`);
+    // itens primeiro: se cair no meio, o carregamento continua aberto e basta repetir (Enviado com itens não carregados voltaria a cobrá-los)
     await api('PATCH','carregamento_itens',{carregado:true, carregado_em:agora},`?carregamento_id=eq.${id}`);
+    await api('PATCH','carregamentos',{status:'Enviado', carregado_em:agora, responsavel_carregamento:resp},`?id=eq.${id}&select=id`);
     Object.assign(c,{status:'Enviado', carregado_em:agora, responsavel_carregamento:resp});
     (c.carregamento_itens||[]).forEach(it=>{ it.carregado=true; it.carregado_em=agora; });
     showToast('Carregamento marcado como Enviado!');
@@ -32279,7 +32403,8 @@ async function _expDividirEnvio(c, ship, quandoIso, resp, corrigir){
         Object.assign(it,{carregamento_id:novo.id,carregado:false,carregado_em:null}); novo.carregamento_itens.push(it);
       } else {
         const [cp]=await api('POST','carregamento_itens',{carregamento_id:novo.id,descricao:it.descricao||'',qtd:r,pronto:false,ordem_producao_id:it.ordem_producao_id||null,numero_ordem:it.numero_ordem||null,desenho:it.desenho||'',item_desenho_id:it.item_desenho_id||null,peso_unit:it.peso_unit==null?null:it.peso_unit});
-        await api('PATCH','carregamento_itens',{qtd:enviado},`?id=eq.${it.id}&select=id`);
+        try{ await api('PATCH','carregamento_itens',{qtd:enviado},`?id=eq.${it.id}&select=id`); }
+        catch(e){ await api('DELETE','carregamento_itens',null,`?id=eq.${cp.id}`).catch(()=>{}); throw e; } // sem isto a quantidade ficaria nos dois carregamentos
         it.qtd=enviado; novo.carregamento_itens.push(cp);
       }
     }
@@ -32303,6 +32428,7 @@ async function _expDividirEnvio(c, ship, quandoIso, resp, corrigir){
   }catch(e){
     // não deixa um carregamento vazio para trás se algo falhou antes de mover os itens
     if(!novo.carregamento_itens.length) await api('DELETE','carregamentos',null,`?id=eq.${novo.id}`).catch(()=>{});
+    else { if(!carregamentos.includes(novo)) carregamentos.unshift(novo); throw new Error('a separação parou no meio. '+novo.carregamento_itens.length+' item(ns) já estão no Carregamento Nº '+novo.numero+'. Feche, confira os dois carregamentos e continue com o que falta.'); }
     throw e;
   }
 }
@@ -32407,8 +32533,8 @@ async function _expJaExpedidoSalvar(ids){
     try{
       const resp=document.getElementById(`exp_resp_${id}`)?.value;
       const patchC={status:'Enviado',carregado_em:quando}; if(resp!=null&&resp!=='') patchC.responsavel_carregamento=resp;
-      await api('PATCH','carregamentos',patchC,`?id=eq.${id}&select=id`);
       await api('PATCH','carregamento_itens',{carregado:true,carregado_em:quando},`?carregamento_id=eq.${id}&select=id`);
+      await api('PATCH','carregamentos',patchC,`?id=eq.${id}&select=id`);
       if(c.pedido_venda_id) await api('PATCH','pedidos_venda',{status:'Entregue'},`?id=eq.${c.pedido_venda_id}&select=id`);
       Object.assign(c,patchC);
       (c.carregamento_itens||[]).forEach(it=>{ it.carregado=true; it.carregado_em=quando; });
@@ -32842,8 +32968,11 @@ const _REP_ORD=['zero','acaba','abaixo','perto','sem','ok'];
 const _REP_JANELA=90, _REP_HIST=30, _REP_SAIDAS=3, _REP_ESPERA=60; // dias de consumo olhados; mínimo de histórico e de dias com saída para prever; dias aguardando uma compra chegar
 function _repCfg(v){ if(v){ _rep.cfg=v; try{ localStorage.setItem('sl_rep_cfg',JSON.stringify(v)); }catch(e){} } if(!_rep.cfg){ let c={}; try{ c=JSON.parse(localStorage.getItem('sl_rep_cfg')||'{}')||{}; }catch(e){} _rep.cfg={cob:[15,30,45,60].includes(c.cob)?c.cob:30,avisa:[7,15,30].includes(c.avisa)?c.avisa:15}; } return _rep.cfg; }
 const _repDia=s=>{ const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(s||'')); return m?Math.round(Date.UTC(+m[1],m[2]-1,+m[3])/86400000):null; };
+// Dia no relógio daqui: data com hora vem do banco em outro fuso
+const _repDiaLoc=s=>/T\d/.test(String(s||''))?_repDia(_diaLocal(new Date(s))):_repDia(s);
 const _repData=s=>{ const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(s||'')); return m?m[3]+'/'+m[2]+'/'+m[1]:''; };
-const _repMesma=(a,b)=>a===b||(['UN','PC'].includes(a)&&['UN','PC'].includes(b));
+// Peça e unidade são a mesma contagem
+const _repMesma=(a,b)=>a===b||[a,b].every(u=>u==='PC'||u==='UN');
 const _repUnd=u=>{ const x=_undMov(u)||String(u||'').trim().toUpperCase()||'PC'; return x==='MT'?'METRO':x; };
 const _repN=(n,s,p)=>_fmtQ(n)+' '+(n===1?s:p);
 // Texto comparável: sem acento, vírgula como ponto e sem o "MM" depois do número
@@ -32861,20 +32990,22 @@ function _repCompras(chaves){
   const dados=(p,x)=>({sit:'pedido',txt:(p.status==='Confirmado'?'Pedido confirmado':p.status==='Enviado'?'Pedido enviado':'Pedido em rascunho')+' nº '+p.numero,qtd:Number(x.qtd)||0,und:_repUnd(x.und),data:p.data_inclusao,forn:p.fornecedor_nome||'',prev:p.prev_entrega||null});
   const conhecidos=new Set((itens||[]).map(i=>i.id));
   (itens||[]).forEach(i=>{ const cs=casa(i.descritivo||i.descricao_peca,i.espessura); if(!cs.length) return;
-    const pc=!i.comprado&&ped.get(i.id), nc=cot.get(i.id)||0, b={id:i.id,lista:true,maq:i.pdv&&!/ESTOQUE/i.test(i.pdv)?String(i.pdv):'',qtd:Number(i.qtd)||0,und:_repUnd(i.und),data:i.created_at,forn:i.fornecedor||'',vu:Number(i.valor_unitario)||0};
+    const pc=!i.comprado&&ped.get(i.id), nc=cot.get(i.id)||0, b={id:i.id,lista:true,maq:i.pdv&&!/ESTOQUE/i.test(i.pdv)?String(i.pdv):'',qtd:Number(i.qtd)||0,und:_repUnd(i.und),data:i.created_at,ini:i.created_at,forn:i.fornecedor||'',vu:Number(i.valor_unitario)||0};
     por(cs,pc?{...b,...dados(pc.p,pc.x)}:i.comprado?{...b,sit:'comprado',txt:'Comprado',data:i.dt_compra||i.created_at}:nc?{...b,sit:'cotacao',txt:'Em cotação ('+nc+')'}:{...b,sit:'lista',txt:'Na Lista de Compras'}); });
   ped.forEach(({p,x},id)=>{ if(!conhecidos.has(id)) soltos.push({p,x}); });
   soltos.forEach(({p,x})=>{ const cs=casa(x.descricao); if(cs.length) por(cs,{maq:'',vu:Number(x.valor_unit)||0,...dados(p,x)}); });
   (comprasInternas||[]).forEach(c=>{ const cs=casa(c.descricao); if(!cs.length) return;
-    por(cs,{maq:'',qtd:Number(c.quantidade)||0,und:_repUnd(c.unidade),forn:c.fornecedor||'',vu:Number(c.valor_unitario)||0,sit:c.comprado?'comprado':'interna',txt:c.comprado?'Comprado (Compras Internas)':'Em Compras Internas',data:c.comprado?(c.dt_compra||c.dt_solicitacao||c.created_at):(c.dt_solicitacao||c.created_at)}); });
+    por(cs,{maq:'',qtd:Number(c.quantidade)||0,und:_repUnd(c.unidade),forn:c.fornecedor||'',vu:Number(c.valor_unitario)||0,sit:c.comprado?'comprado':'interna',txt:c.comprado?'Comprado (Compras Internas)':'Em Compras Internas',ini:c.dt_solicitacao||c.created_at,data:c.comprado?(c.dt_compra||c.dt_solicitacao||c.created_at):(c.dt_solicitacao||c.created_at)}); });
   return r;
 }
-// Compra já feita: desconta as entradas lançadas depois dela. O que sobra ainda está por chegar.
+// Compra já feita: desconta as entradas lançadas desde que o item entrou na lista (a entrada pode vir antes de alguém marcar
+// "Comprado"). Cada quantidade recebida abate uma compra só, da mais antiga para a mais nova. O que sobra está por chegar.
 function _repAChegar(linhas,entradas,hj){
   const e=entradas.map(m=>({d:_repDia(m.data),q:Number(m.quantidade)||0})).filter(x=>x.d!=null).sort((a,b)=>a.d-b.d);
-  linhas.filter(x=>x.sit==='comprado').sort((a,b)=>(_repDia(a.data)||0)-(_repDia(b.data)||0)).forEach(x=>{
-    const d=_repDia(x.data); let falta=x.qtd; if(d==null){ x.falta=0; return; }
-    for(const m of e){ if(falta<=0) break; if(m.d<d||m.q<=0) continue; if(!x.igual){ falta=0; m.q=0; break; } const u=Math.min(m.q,falta); m.q-=u; falta=_q3(falta-u); }
+  const de=x=>Math.min(_repDiaLoc(x.ini)??1e9,_repDiaLoc(x.data)??1e9);
+  linhas.filter(x=>x.sit==='comprado').sort((a,b)=>de(a)-de(b)||(_repDiaLoc(a.data)||0)-(_repDiaLoc(b.data)||0)).forEach(x=>{
+    const d=_repDiaLoc(x.data), i0=de(x); let falta=x.qtd; if(d==null){ x.falta=0; return; }
+    for(const m of e){ if(falta<=0) break; if(m.d<i0||m.q<=0) continue; if(!x.igual){ falta=0; m.q=0; break; } const u=Math.min(m.q,falta); m.q-=u; falta=_q3(falta-u); }
     x.falta=falta; x.velha=hj-d>_REP_ESPERA; if(falta>0) x.txt=(x.velha?'Comprado há '+(hj-d)+' dias, sem entrada lançada':'Comprado, a chegar'); });
 }
 function _repCalc(){
@@ -32946,6 +33077,7 @@ function _repDesenhar(soLista){
   document.getElementById('repSub').textContent=ab.length?_repN(ab.length,'especificação','especificações')+' abaixo do mínimo'+(jab?', '+_repN(jab,'já pedida','já pedidas'):''):'Nenhuma especificação abaixo do mínimo';
   if(pend) h+='<div class="rep-av rep-av-warn"><span><b>Envio não confirmado.</b> '+_repN(pend.linhas.length,'item ficou','itens ficaram')+' sem confirmação. Ao concluir, nada é repetido.</span><span class="rep-bts"><button type="button" class="btn primary" onclick="_repConcluir()">Concluir envio</button><button type="button" class="btn" onclick="_repDescartar()">Descartar</button></span></div>';
   else if(_rep.ok) h+='<div class="rep-av rep-av-ok"><span>'+_repN(_rep.ok,'item está','itens estão')+' na Lista de Compras.</span>'+(_abaPermitida(1)?'<button type="button" class="btn" onclick="_repAbrirLista()">Abrir a lista</button>':'')+'</div>';
+  _repPends().filter(o=>!_repMeu(o)).forEach(o=>{ h+='<div class="rep-av rep-av-warn"><span><b>Envio de '+_pEsc(o.nome||o.linhas[0].editado_por||'outra pessoa')+' não confirmado.</b> Feito neste aparelho em '+_repQuando(o.em)+', com '+_repN(o.linhas.length,'item','itens')+'. Só essa pessoa pode concluir ou descartar.</span></div>'; });
   if(hist<_REP_HIST) h+='<div class="rep-av"><span>'+(hist?'O histórico de saídas tem só '+_repN(hist,'dia','dias')+'.':'Ainda não há saídas registradas.')+' A previsão de término e o mínimo sugerido aparecem a partir de '+_REP_HIST+' dias de histórico.</span></div>';
   let lista=base.filter(_REP_F[_rep.f][1]); if(_rep.grp==='vend') lista=lista.slice().sort((a,b)=>_vendOrdem(a.vend,b.vend));
   _rep.vis=lista; const mostra=lista.slice(0,_rep.lim), marc=lista.filter(x=>_repQ(x)>0);
@@ -33025,27 +33157,37 @@ async function _repVendedor(i,v){ const x=_rep.vis[i]; if(!x) return; await salv
 // ---- Envio para a Lista de Compras ----
 // O código de cada linha sai da especificação e do que já existe na lista para ela: toque duplo, nova tentativa ou duas pessoas
 // enviando juntas geram o mesmo código, e o banco aceita uma vez só. O envio fica guardado no aparelho até ser confirmado.
-function _repPend(v){ if(v!==undefined){ _rep.pend=v; try{ v?localStorage.setItem('sl_rep_pend',JSON.stringify(v)):localStorage.removeItem('sl_rep_pend'); }catch(e){} } else if(_rep.pend===undefined){ try{ _rep.pend=JSON.parse(localStorage.getItem('sl_rep_pend')||'null'); }catch(e){ _rep.pend=null; } } return _rep.pend&&_rep.pend.linhas?.length?_rep.pend:null; }
+// No aparelho podem ficar envios de mais de uma pessoa; cada uma só vê, conclui ou descarta o seu.
+function _repPends(v){ if(v){ _rep.pend=v; try{ v.length?localStorage.setItem('sl_rep_pend',JSON.stringify(v)):localStorage.removeItem('sl_rep_pend'); return v; }catch(e){ return v; } } try{ const l=JSON.parse(localStorage.getItem('sl_rep_pend')||'null'); _rep.pend=l?[].concat(l):[]; }catch(e){ _rep.pend=_rep.pend||[]; } return _rep.pend.filter(p=>p?.linhas?.length); }
+const _repMeu=p=>!!usuarioLogado&&(p.uid?String(p.uid)===String(usuarioLogado.id):(p.linhas[0].editado_por||'')===(usuarioLogado.nome||''));
+function _repPend(v){ if(v!==undefined) _repPends([..._repPends().filter(p=>!_repMeu(p)),...(v?[v]:[])]); return _repPends().find(_repMeu)||null; }
+const _repQuando=s=>{ const d=new Date(s); return isNaN(d)?'data não registrada':d.toLocaleDateString('pt-BR')+' às '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}); };
 async function _repId(x){ const ids=new Set((itens||[]).map(i=>i.id)), marca=x.comp.filter(c=>c.lista).map(c=>c.id).sort().join(); for(let n=0;;n++){ const id=await _uuidDe('reposicao:'+x.c+':'+marca+':'+n); if(!ids.has(id)) return id; } }
 function _repEnviar(){ return _umaVez('rep:enviar',async()=>{
-  if(_repPend()) return _repGravar();
+  if(_repPend()) return _repConcluirJa();
   const L=_repMarcados().map(x=>({x,q:_repQ(x)})); if(!L.length) return;
   const sem=L.filter(o=>!(o.q>0)); if(sem.length){ uiAlert('Informe a quantidade a comprar de:\n\n'+sem.slice(0,6).map(o=>o.x.c).join('\n')); return; }
   const ja=L.filter(o=>o.x.and.length), par=L.filter(o=>!o.x.and.length&&_repParecidos(o.x.c).length), nomes=l=>l.slice(0,5).map(o=>'• '+o.x.c).join('\n')+(l.length>5?'\n• e mais '+(l.length-5):'');
   if(!await uiConfirm('Enviar '+_repN(L.length,'item','itens')+' para a Lista de Compras?'+(ja.length?'\n\nJá têm compra em andamento:\n'+nomes(ja):'')+(par.length?'\n\nHá nome parecido na lista:\n'+nomes(par):''),{tipo:ja.length||par.length?'aviso':'pergunta',okTxt:'Enviar',cancelTxt:'Revisar'})) return;
   const linhas=[]; for(const {x,q} of L) linhas.push({id:await _repId(x),pdv:null,cliente:null,equipamento:null,descritivo:x.c,qtd:q,und:x.und,peso:x.und==='KG'?q:null,categoria:x.cat||null,descricao_item:'Reposição de estoque. Saldo '+_fmtQ(x.saldo)+' '+x.und+(x.min?', mínimo '+_fmtQ(x.min):''),comprado:false,editado_por:usuarioLogado?.nome||null});
-  _repPend({em:new Date().toISOString(),linhas}); return _repGravar(false,true);
+  _repPend({em:new Date().toISOString(),uid:usuarioLogado?.id||null,nome:usuarioLogado?.nome||null,vistos:L.flatMap(({x})=>x.comp.filter(c=>c.lista).map(c=>c.id)),linhas}); return _repGravar(false,true);
 }); }
 const _repGravados=l=>_repLotes(l,80,b=>api('GET','itens',null,'?select=id&id=in.('+b.map(x=>x.id).join(',')+')')).then(r=>new Set(r.map(x=>x.id)));
 async function _repLotes(l,n,fn){ const r=[]; for(let i=0;i<l.length;i+=n) r.push(...await fn(l.slice(i,i+n))); return r; }
+// Itens iguais aos das linhas que entraram na Lista de Compras por outro caminho, sem a pessoa ter visto ao enviar
+async function _repRepetidos(p,linhas){
+  const fora=new Set([...(p.vistos||[]),...p.linhas.map(l=>l.id)]), alvo=new Map(linhas.map(l=>[_repNorm(l.descritivo),l.descritivo])), r=new Map();
+  const at=await api('GET','itens',null,'?select=id,pdv,descritivo,espessura,qtd,und,created_at&or=(comprado.is.null,comprado.eq.false,created_at.gte."'+new Date(p.em).toISOString()+'")&order=created_at.desc&limit=1000');
+  at.forEach(i=>{ if(fora.has(i.id)||(i.pdv&&!/ESTOQUE/i.test(i.pdv))||(!p.vistos&&!(new Date(i.created_at)>=new Date(p.em)))) return; const c=alvo.get(_repNorm(i.descritivo))||alvo.get(_repNorm(_chaveGenericaItem({descricao:i.descritivo,espessura:i.espessura}))); if(c&&!r.has(c)) r.set(c,i); });
+  return r;
+}
 // quieto: só confere, ao abrir a janela, se o envio pendente já entrou. novo: primeira tentativa.
 async function _repGravar(quieto,novo){
   const p=_repPend(); if(!p) return; let linhas=p.linhas;
   const fim=async n=>{ _repPend(null); linhas.forEach(l=>{ _rep.sel.delete(l.descritivo); delete _rep.q[l.descritivo]; }); _rep.ok=n; await loadAll(true,new Set(['itens','cotacoes'])); _repDesenhar(); };
   try{
     if(novo){ // outra pessoa pode ter incluído o mesmo item agora há pouco, por qualquer tela
-      const sei=new Set((itens||[]).map(i=>i.id)), at=await api('GET','itens',null,'?select=id,pdv,descritivo,espessura&or=(comprado.is.null,comprado.eq.false)&order=created_at.desc&limit=1000'), alvo=new Map(linhas.map(l=>[_repNorm(l.descritivo),l.descritivo]));
-      const dup=[...new Set(at.filter(i=>!sei.has(i.id)&&(!i.pdv||/ESTOQUE/i.test(i.pdv))).map(i=>alvo.get(_repNorm(i.descritivo))||alvo.get(_repNorm(_chaveGenericaItem({descricao:i.descritivo,espessura:i.espessura})))).filter(Boolean))];
+      const dup=[...(await _repRepetidos(p,linhas)).keys()];
       if(dup.length){ _repPend(null); dup.forEach(c=>{ _rep.sel.delete(c); delete _rep.q[c]; }); await loadAll(true,new Set(['itens','cotacoes'])); _repDesenhar(); uiAlert('Nada foi enviado ainda.\n\nOutra pessoa acabou de incluir na Lista de Compras:\n'+dup.slice(0,6).map(c=>'• '+c).join('\n')+'\n\nEsses itens foram desmarcados. Confira e envie os demais.'); return; }
     }
     const ja=await _repGravados(linhas); if(quieto){ if(ja.size===linhas.length){ await fim(ja.size); } return; }
@@ -33059,7 +33201,24 @@ async function _repGravar(quieto,novo){
   }
   await fim(linhas.length); showToast(_repN(linhas.length,'item enviado','itens enviados')+' para a Lista de Compras');
 }
-function _repConcluir(){ return _umaVez('rep:enviar',()=>_repGravar()); }
+function _repConcluir(){ return _umaVez('rep:enviar',_repConcluirJa); }
+// O envio pode ser de horas atrás: confere o que mudou, mostra o que vai entrar e só grava depois da confirmação.
+async function _repConcluirJa(){
+  const p=_repPend(); if(!p) return; let visto=null;
+  const txt=(l,q)=>l.slice(0,8).map(x=>'• '+x.descritivo+': '+q(x)).join('\n')+(l.length>8?'\n• e mais '+(l.length-8):''), qt=x=>_fmtQ(x.qtd)+' '+(x.und||'');
+  for(;;){
+    let ja,dup; try{ ja=await _repGravados(p.linhas); const f=p.linhas.filter(l=>!ja.has(l.id)); dup=f.length?await _repRepetidos(p,f):new Map(); }
+    catch(e){ console.error('reposição:',e); uiAlert('Sem conexão para conferir o envio anterior.\n\nNada foi gravado agora. Tente novamente quando a internet voltar.'); return; }
+    const faltam=p.linhas.filter(l=>!ja.has(l.id)), novos=faltam.filter(l=>!dup.has(l.descritivo)), rep=faltam.filter(l=>dup.has(l.descritivo)), sobra=p.linhas.filter(l=>!rep.includes(l));
+    if(faltam.length&&!novos.length){
+      _repPend(null); p.linhas.forEach(l=>{ _rep.sel.delete(l.descritivo); delete _rep.q[l.descritivo]; }); _rep.ok=ja.size; await loadAll(true,new Set(['itens','cotacoes'])); _repDesenhar();
+      uiAlert('Nada mais precisou ser enviado.\n\nJá foram incluídos na Lista de Compras por outro caminho:\n'+txt(rep,x=>qt(dup.get(x.descritivo)))); return; }
+    const sig=novos.map(l=>l.id).join()+'|'+rep.map(l=>l.id).join();
+    if(!faltam.length||sig===visto){ rep.forEach(l=>{ _rep.sel.delete(l.descritivo); delete _rep.q[l.descritivo]; }); _repPend({...p,linhas:sobra}); return _repGravar(); }
+    if(!await uiConfirm('Concluir o envio de '+_repQuando(p.em)+'?\n\nEntram na Lista de Compras:\n'+txt(novos,qt)+(rep.length?'\n\nFicam de fora, pois já foram incluídos por outro caminho:\n'+txt(rep,x=>qt(dup.get(x.descritivo))):''),{tipo:rep.length?'aviso':'pergunta',okTxt:'Concluir envio',cancelTxt:'Agora não'})) return;
+    visto=sig; // confere de novo depois da confirmação: a janela pode ter ficado aberta
+  }
+}
 function _repDescartar(){ return _umaVez('rep:enviar',async()=>{
   const p=_repPend(); if(!p) return; let g; try{ g=await _repGravados(p.linhas); }catch(e){ uiAlert('Sem conexão para conferir se o envio anterior entrou. Tente novamente quando a internet voltar.'); return; }
   if(!g.size&&!await uiConfirm('Descartar o envio anterior?\n\nNenhum item dele entrou na Lista de Compras.',{tipo:'pergunta',okTxt:'Descartar'})) return;
@@ -33361,6 +33520,15 @@ async function deletarCR(id){
     if(typeof renderContasReceber==='function') renderContasReceber();
     if(typeof renderRecebimentos==='function') renderRecebimentos();
   }catch(e){showToast('Erro ao excluir: '+e.message,'err');console.error(e);}
+}
+
+function exportarExcelCP(){
+  if(!contasPagar.length){ showToast('Nenhuma conta a pagar','err'); return; }
+  const c1=v=>String(v??'').replace(/[\t\r\n]+/g,' '), vl=v=>v==null||v===''?'':String(v).replace('.',',');
+  const rows=[['Vencimento','Fornecedor / Descrição','Categoria','Nº Doc','Valor','Status','Dt Pagamento','Valor Pago']];
+  contasPagar.forEach(c=>rows.push([c1(c.vencimento),c1(c.descricao),c1(c.categoria),c1(c.num_doc),vl(c.valor||0),c1(c.status),c1(c.dt_pagamento),vl(c.valor_pago)]));
+  const blob=new Blob(['\ufeff'+rows.map(r=>r.join('\t')).join('\n')],{type:'text/tab-separated-values'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='contas_pagar_'+_diaLocal()+'.xls';a.click();
 }
 
 function exportarExcelCR(){
@@ -35951,6 +36119,10 @@ async function _processarEntradaNFe(nfeId, n){
   if(n.pedido_compra_id){
     try{ await api('PATCH','pedidos_compra',{status:'Recebido'},`?id=eq.${n.pedido_compra_id}&select=id`); }
     catch(e){ console.error('pedido de compra da NF-e:',e); avisos.push('O pedido de compra não foi marcado como recebido.'); }
+    // mesmo efeito de marcar o pedido como Recebido na tela dele: os itens que vieram da Lista de Compras ficam comprados
+    const pc=(pedidosCompra||[]).find(p=>p.id===n.pedido_compra_id);
+    if(pc&&pc.status!=='Recebido') try{ const l=typeof pc.itens==='string'?JSON.parse(pc.itens||'[]'):(pc.itens||[]); await _fzMarcarComprados(l.map(x=>x.item_id)); }
+    catch(e){ console.error('itens do pedido de compra da NF-e:',e); avisos.push('Os itens do pedido não foram marcados como comprados: marque na Lista de Compras.'); }
   }
   return {conta,avisos};
 }
@@ -38014,7 +38186,58 @@ html body #tab42 .pdc-btn.s{min-height:44px}
 }
 </style>
 <script id="sl-skin-js">
-/* Busca rápida do menu (Ctrl+K): lista os mesmos itens do menu lateral e executa o mesmo clique. Não cria acessos novos. */
+/* Busca geral: procura só no que já está carregado e respeita a permissão de cada aba. Não consulta o servidor. */
+const _cel2={ix:null};
+const _cel2Junto=s=>_cnorm(s).replace(/[^a-z0-9]/g,'');
+function _cel2Indice(){
+  const ix={o:[],p:[],e:[],c:[],semCarga:false}, pdvDe=new Map((pdvs||[]).map(p=>[p.id,p])), num=p=>String(p?.numero??'').replace(/^\s*pdv\s*/i,'').trim();
+  const reg=(g,id,n,cod,nome,outros,fim,r)=>{ n=_cnorm(n); cod=_cnorm(cod); nome=_cnorm(nome); ix[g].push({id,n,cod,cj:_cel2Junto(cod),nome,tx:[n,cod,_cel2Junto(cod),nome,_cnorm(outros),{o:'ordem',p:'pdv',c:'carregamento'}[g]||''].join(' | '),fim,r}); };
+  if(_abaPermitida(5)){
+    const emAnd=new Set((temposOP||[]).filter(t=>!t.dt_hr_final&&!t.historico_only).map(t=>t.ordem_id));
+    for(const o of ordens||[]){ if(!o||o.excluida_em) continue; const st=String(o.status||'').toLowerCase();
+      reg('o',o.id,o.numero,o.desenho,o.descricao,'',/^(conclu|cancel)/.test(st),()=>['Ordem '+o.numero+(o.descricao?' · '+o.descricao:''),[o.desenho?'Desenho '+o.desenho:'',pdvDe.has(o.pdv_id)?rotuloPDV(pdvDe.get(o.pdv_id)):''],/^conclu/.test(st)?'Concluída':/^cancel/.test(st)?'Cancelada':/^terceir/.test(st)?'No terceirizado':emAnd.has(o.id)?'Em andamento':'Aguardando']); }
+  }
+  if(_abaPermitida(42)){
+    const eq=new Map(); for(const d of desenhosRecebidos||[]){ const n=String(d.nome_equipamento||'').trim(); if(d.pdv_id&&n) (eq.get(d.pdv_id)||eq.set(d.pdv_id,new Set()).get(d.pdv_id)).add(n); }
+    for(const p of pdvs||[]){ if(!p||!p.numero||p.ativo===false||['TESTE','INDUSTRIA'].includes(String(p.numero).toUpperCase())) continue;
+      const maq=eq.has(p.id)?[...eq.get(p.id)].join(' / '):String(p.equipamento||'');
+      reg('p',p.id,num(p),'',maq,p.cliente,!!p.encerrado,()=>[rotuloPDV(p)+(maq?' · '+maq:''),[p.cliente],'']); }
+  }
+  if(_abaPermitida(11)) for(const i of estoqueItens||[]){ if(!i||i.excluido_em||i.oculto) continue;
+    reg('e',i.id,'',i.codigo,i.descricao,[i.desenho,_cel2Junto(i.desenho),i.tipo_peca].filter(Boolean).join(' | '),false,()=>[i.descricao||i.tipo_peca||'Item sem nome',[i.codigo?'Código '+i.codigo:'',i.localizacao?'Local '+i.localizacao:''],'']); }
+  if(_abaPermitida(36)){
+    const cs=(carregamentos||[]).length?carregamentos:(_ped.cargas||[]); ix.semCarga=!cs.length;
+    for(const c of cs){ const p=pdvDe.get(c.pdv_id), n=String(c.pdv_numero||num(p)).replace(/^\s*pdv\s*/i,'').trim(), cli=c.cliente_nome||p?.cliente||'';
+      reg('c',c.id,n,c.numero,cli,'',c.status==='Enviado',()=>['Carregamento'+(c.numero?' '+c.numero:'')+(n?' · PDV '+n:''),[cli],c.status||'']); }
+  }
+  return ix;
+}
+const _CEL2_G={o:'Ordens',p:'PDVs e máquinas',e:'Estoque',c:'Carregamentos'};
+// Devolve os grupos já ordenados: número ou código exato, começo igual, depois o resto; em aberto antes de concluído.
+function _cel2Procurar(q){
+  const ix=_cel2.ix||(_cel2.ix=_cel2Indice()), n=_cnorm(q), out=[];
+  const m=n.match(/^(?:(ordem|op|pdv|pedido|maquina|carregamento|item|codigo)\s+)?(?:n[ºo°.]*\s*)?(\d[\d./-]*)$/), num=m?m[2]:'';
+  const so=m&&m[1]?{ordem:'o',op:'o',pdv:'p',pedido:'p',maquina:'p',carregamento:'c',item:'e',codigo:'e'}[m[1]]:'';
+  const alvo=num||n, pal=alvo.split(/\s+/).filter(Boolean), cj=_cel2Junto(alvo);
+  if(!num&&n.length<2) return out;
+  for(const g of 'opec'){ if(so&&so!==g) continue;
+    const r=[]; for(const x of ix[g]){ if(!pal.every(p=>x.tx.includes(p))&&!(cj.length>2&&x.cj.includes(cj))) continue;
+      r.push([(x.n&&x.n===alvo)||(x.cod&&(x.cod===alvo||x.cj===cj))?0:x.n&&x.n.startsWith(alvo)?1:x.cod&&x.cod.startsWith(alvo)?2:x.nome.startsWith(alvo)?3:4,x]); }
+    if(r.length) out.push({g,r:r.sort((a,b)=>a[0]-b[0]||a[1].fim-b[1].fim||(g==='e'?(a[1].nome<b[1].nome?-1:a[1].nome>b[1].nome?1:0):(parseInt(b[1].n,10)||0)-(parseInt(a[1].n,10)||0))),topo:0}); }
+  out.forEach(x=>x.topo=x.r[0][0]); return out.sort((a,b)=>(a.topo>0)-(b.topo>0));
+}
+async function _cel2Abrir(g,id){
+  if(g==='o') return _abaPermitida(5)&&abrirAcoesOrdemPorScan(id,false);
+  if(g==='e') return _abaPermitida(11)&&abrirConsultaItemPorScan(id);
+  if(g==='p'){ if(!_abaPermitida(42)) return; sbGo(42,'Pedidos'); return pedidosAbrir(id); }
+  if(!_abaPermitida(36)) return;
+  sbGo(36,'Expedição'); _expSubaba('car');
+  for(let t=0;t<60&&!carregamentos.some(c=>c.id===id);t++) await new Promise(r=>setTimeout(r,200));
+  if(!document.getElementById('tab36')?.classList.contains('active')) return; // a pessoa já foi para outra tela
+  if(carregamentos.some(c=>c.id===id)) abrirDetalheCarregamento(id); else showToast('Carregamento não encontrado','err');
+}
+function _cel2NaExpedicao(q){ sbGo(36,'Expedição'); _expSubaba('car'); _carregamentoSelecionadoId=null; const b=document.getElementById('buscaExped'); if(b) b.value=q; renderExpedicao(); }
+/* Busca rápida (Ctrl+K): telas do menu lateral (executa o mesmo clique) e registros já carregados. Não cria acessos novos. */
 (function(){
   function itens(){
     const out=[];
@@ -38029,20 +38252,33 @@ html body #tab42 .pdc-btn.s{min-height:44px}
     return out;
   }
   let lista=[],ai=0;
-  function pintar(q){
-    q=(q||'').toLowerCase();
-    lista=itens().filter(i=>i.t.toLowerCase().includes(q)).slice(0,30);ai=0;
-    const ul=document.getElementById('slBuscaLista');
-    ul.innerHTML=lista.map((i,n)=>'<li class="'+(n?'':'a')+'" data-n="'+n+'"><span>'+i.t.replace(/</g,'&lt;')+'</span><small>'+i.g.replace(/</g,'&lt;')+'</small></li>').join('')||'<li><span>Nada encontrado</span></li>';
+  function pintar(q,tudo){
+    q=(q||'').trim();lista=[];ai=0;
+    const n=_cnorm(q),telas=itens().filter(i=>_cnorm(i.t).includes(n)),ul=document.getElementById('slBuscaLista');let h='';
+    const li=(o,t,sub,tag,cl)=>{h+='<li class="'+(cl||'')+(lista.length?'':' a')+'" data-n="'+lista.length+'"><span>'+_pEsc(t)+(sub?'<em>'+_pEsc(sub)+'</em>':'')+'</span>'+(tag?'<small>'+_pEsc(tag)+'</small>':'')+'</li>';lista.push(o)};
+    const tit=t=>{h+='<li class="cel2-h">'+_pEsc(t)+'</li>'};
+    const verTodos=(k,t)=>li({f:()=>pintar(q,k),fica:true},'Ver todos ('+t+')','','','cel2-v');
+    if(!q) telas.slice(0,30).forEach(i=>li(i,i.t,'',i.g));
+    else{
+      const gs=_cel2Procurar(q).filter(x=>!tudo||x.g===tudo);
+      const pTelas=()=>{if(!telas.length||(tudo&&tudo!=='t'))return;tit('Telas');telas.slice(0,tudo?60:5).forEach(i=>li(i,i.t,'',i.g));if(!tudo&&telas.length>5)verTodos('t',telas.length)};
+      const pGrupo=x=>{tit(_CEL2_G[x.g]);x.r.slice(0,tudo?200:5).forEach(([,y])=>{const [t,s,tag]=y.r();li({f:()=>_cel2Abrir(x.g,y.id)},t,s.filter(Boolean).join(' · '),tag)});
+        if(!tudo&&x.r.length>5)verTodos(x.g,x.r.length);if(tudo&&x.r.length>200)h+='<li class="cel2-n"><span>Mostrando 200 de '+x.r.length+'. Digite mais para refinar.</span></li>'};
+      if(tudo) li({f:()=>pintar(q),fica:true},'Voltar aos resultados','','','cel2-v');
+      gs.filter(x=>!x.topo).forEach(pGrupo);pTelas();gs.filter(x=>x.topo).forEach(pGrupo);
+      const pre=/^(?:(ordem|op|pdv|pedido|maquina|item|codigo)\b|)/.exec(n)[1];
+      if(!tudo&&!pre&&n.length>1&&_cel2.ix&&_cel2.ix.semCarga&&!gs.some(x=>!x.topo)){if(!h)h='<li class="cel2-n"><span>Nada encontrado nas telas e nos registros já carregados</span></li>';tit('Carregamentos');li({f:()=>_cel2NaExpedicao(q)},'Procurar na Expedição','Abre a tela com esta busca','')}
+    }
+    ul.innerHTML=h||'<li class="cel2-n"><span>Nada encontrado</span></li>';ul.scrollTop=0;
   }
-  function abrir(){const m=document.getElementById('slBusca');m.classList.add('on');const i=document.getElementById('slBuscaIn');i.value='';pintar('');setTimeout(()=>i.focus(),30)}
+  function abrir(){const m=document.getElementById('slBusca');m.classList.add('on');const i=document.getElementById('slBuscaIn');i.value='';_cel2.ix=null;pintar('');setTimeout(()=>i.focus(),30)}
   function fechar(){document.getElementById('slBusca').classList.remove('on')}
-  function ir(n){const it=lista[n];if(!it)return;fechar();it.el.click()}
-  function marcar(){document.querySelectorAll('#slBuscaLista li').forEach((l,n)=>l.classList.toggle('a',n===ai));const a=document.querySelector('#slBuscaLista li.a');a&&a.scrollIntoView({block:'nearest'})}
+  function ir(n){const it=lista[n];if(!it)return;if(!it.fica)fechar();if(it.f)it.f();else it.el.click()}
+  function marcar(){document.querySelectorAll('#slBuscaLista li').forEach(l=>l.classList.toggle('a',l.dataset.n===String(ai)));const a=document.querySelector('#slBuscaLista li.a');a&&a.scrollIntoView({block:'nearest'})}
   function montar(){
     if(document.getElementById('slBusca'))return;
     const m=document.createElement('div');m.id='slBusca';
-    m.innerHTML='<div class="cx"><input id="slBuscaIn" placeholder="'+(innerWidth<769?'Para onde você quer ir?':'Para onde você quer ir? (ex.: ordens, estoque, expedição)')+'" autocomplete="off"><ul id="slBuscaLista"></ul><div class="rod">↑ ↓ para escolher · Enter para abrir · Esc para fechar</div></div>';
+    m.innerHTML='<div class="cx"><input id="slBuscaIn" placeholder="'+(innerWidth<769?'Ordem, peça, item, PDV ou tela':'Ordem, desenho, peça, item de estoque, PDV ou tela')+'" aria-label="Buscar no sistema" autocomplete="off"><ul id="slBuscaLista"></ul><div class="rod">↑ ↓ para escolher · Enter para abrir · Esc para fechar</div></div>';
     document.body.appendChild(m);
     m.addEventListener('mousedown',e=>{if(e.target===m)fechar()});
     document.getElementById('slBuscaIn').addEventListener('input',e=>pintar(e.target.value));
@@ -42419,7 +42655,7 @@ function soltarCena(host){ var c=host&&host._v8; if(!c) return; c.fim=true; if(c
 (function(){
  var bc=$('sbBreadcrumbText'); if(bc){ var w=bc.parentNode; w.className='v8-caminho'; w.innerHTML='<span id="v8-cam-g"></span>'; w.appendChild(bc); }
  var hb=D.querySelector('.header button[onclick*="abrirHomeScreen"]'); if(hb){ hb.id=hb.id||'v8-btn-inicio'; hb.innerHTML=svg('grade'); hb.setAttribute('aria-label','Tela inicial'); }
- function busca(){ var b=$('slBuscaBtn'); if(b) b.innerHTML=svg('busca')+'<span>Buscar uma tela</span><kbd>Ctrl K</kbd>',b.setAttribute('aria-label','Buscar uma tela'); }
+ function busca(){ var b=$('slBuscaBtn'); if(b) b.innerHTML=svg('busca')+'<span>Buscar no sistema</span><kbd>Ctrl K</kbd>',b.setAttribute('aria-label','Buscar no sistema'); }
  busca(); if(D.readyState==='loading') D.addEventListener('DOMContentLoaded',busca);
  var u=D.querySelector('.header .user-badge'); if(u){ var s=u.lastElementChild; if(s&&!s.id) s.innerHTML=svg('baixo'); tecla(u); }
  D.querySelectorAll('#userMenu .user-menu-item').forEach(semEmoji); setTimeout(function(){ semEmoji($('menuBtnFx')); },1600);
@@ -43871,6 +44107,16 @@ html body #tabelaRevisao tr{display:grid;grid-template-columns:minmax(0,2fr) min
 html body #tabelaRevisao :is(th,td){padding-left:6px!important;padding-right:6px!important;min-width:0;height:auto!important;box-sizing:border-box}
 html body #tabelaRevisao th:nth-child(3){grid-column:span 3}
 html body #tabelaRevisao :is(input,select){width:100%!important;box-sizing:border-box}
+
+/* ===== Busca geral (prefixo cel2-) ===== */
+html body #slBusca li.cel2-h{min-height:0;padding:12px 14px 4px;color:var(--ds-chrome-ink);font-size:12.5px;font-weight:600;cursor:default;background:none}
+html body #slBusca li.cel2-h:hover{background:none;color:var(--ds-chrome-ink)}
+html body #slBusca li.cel2-v{font-weight:600;text-decoration:underline;text-underline-offset:3px}
+html body #slBusca li.cel2-n{cursor:default;background:none}
+html body #slBusca li>span{min-width:0;overflow-wrap:anywhere;padding:6px 0;line-height:1.3}
+html body #slBusca li>span em{display:block;font-style:normal;font-weight:400;font-size:13px;color:var(--ds-chrome-ink)}
+html body #slBusca li.a>span em{color:var(--v8-ouro-ink)}
+html body #slBusca li>small{flex:none;white-space:nowrap}
 
 /* ===== Ajustes de celular (prefixo cel-) ===== */
 @media screen and (max-width:768px){
