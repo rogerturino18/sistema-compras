@@ -5819,6 +5819,7 @@ body.msn-on #btnCentralPendencias{bottom:62px!important}
 </div><!-- #appContent -->
 <script>
 const SB_URL='https://ejksgpqnhvbuskfexbbn.supabase.co';
+const _ARQ_URL=SB_URL+'/storage/v1/object/arquivos/';
 const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVqa3NncHFuaHZidXNrZmV4YmJuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE5OTk5NDgsImV4cCI6MjEwNzU3NTk0OH0.6mXkGhKLc_JPzt7-UgkohUENOK5nSgsNiOOr2k1USyE';
 
 // ===== ATUALIZAÇÃO AUTOMÁTICA (Realtime) =====
@@ -5853,7 +5854,7 @@ const _tabsEscritas = new Set(); let _escritaFora = false;
       // Segurança (etapa 2): toda chamada ao banco leva o token da sessão; o banco só responde a quem está logado.
       try{
         const u2=typeof input==='string'?input:(input&&input.url)||'';
-        if(u2.startsWith(base)||u2.startsWith(SB_URL+'/functions/v1/')){
+        if(u2.startsWith(base)||u2.startsWith(SB_URL+'/functions/v1/')||u2.startsWith(_ARQ_URL)){
           const tk=_tokenSessao();
           if(tk){
             const h=new Headers((init&&init.headers)||(input&&typeof input!=='string'&&input.headers)||{});
@@ -6267,7 +6268,7 @@ let usuarioLogado=null;
 
 // Carimbo de build — usado para conferir rapidamente qual versão está no ar
 // (ver no menu do usuário ou no console). Atualizar a cada deploy relevante.
-const APP_BUILD='2027-01-01 · build 593';
+const APP_BUILD='2027-01-01 · build 594';
 // Módulos ocultos do sistema (dashboard, sidebar, stats e notificações).
 // Financeiro foi reabilitado a pedido do usuário (28/09) — lista vazia = nada oculto.
 const MODULOS_OCULTOS = [];
@@ -6591,10 +6592,45 @@ async function _umaVez(chave,fn){
   try{ return await fn(); } finally{ _acoesEmCurso.delete(chave); }
 }
 
+// ── Desenhos e fotos fora do banco ──
+// O arquivo fica uma única vez na área privada "arquivos"; o registro guarda só o endereço ("arq:" + conteúdo identificado + tipo).
+// Registros antigos, com o arquivo dentro do banco, continuam funcionando. Quem chama api() sempre recebe e envia a imagem normal.
+const _ARQ_CAMPOS={ordens_producao:['foto_desenho','foto_pronto'],carregamento_fotos:['foto_base64']};
+const _ARQ_EXT={'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png','image/webp':'webp'};
+const _arqPerto=new Map(); // últimos arquivos abertos, para não baixar de novo
+function _arqLembrar(ref,url){ _arqPerto.delete(ref); _arqPerto.set(ref,url); while(_arqPerto.size>12) _arqPerto.delete(_arqPerto.keys().next().value); }
+function _arqBlobUrl(b){ return new Promise((ok,err)=>{ const r=new FileReader(); r.onload=()=>ok(r.result); r.onerror=()=>err(new Error('Não foi possível ler o arquivo')); r.readAsDataURL(b); }); }
+async function _arqGuardar(url){
+  const tipo=(/^data:([^;,]+);base64,/.exec(url)||[])[1], ext=_ARQ_EXT[tipo]; if(!ext||!(window.crypto&&crypto.subtle)) return url;
+  const bin=atob(url.slice(url.indexOf(',')+1)), bytes=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
+  const nome=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('')+'.'+ext, ref='arq:'+nome;
+  if(!_arqPerto.has(ref)){
+    const r=await fetch(_ARQ_URL+nome,{method:'POST',headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY,'Content-Type':tipo,'cache-control':'max-age=31536000'},body:new Blob([bytes],{type:tipo})});
+    if(!r.ok){ const t=await r.text(); if(!/duplicate|already exists/i.test(t)){ console.warn('arquivo guardado no próprio registro:',r.status,t.slice(0,200)); return url; } } // já existir é o esperado: mesmo arquivo
+  }
+  _arqLembrar(ref,url); return ref;
+}
+async function _arqBlob(ref){
+  for(let n=0;;n++){
+    try{ const r=await fetch(_ARQ_URL+ref.slice(4),{headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY}}); if(!r.ok) throw new Error('Arquivo não disponível ('+r.status+')'); return await r.blob(); }
+    catch(e){ if(n) throw e; await new Promise(z=>setTimeout(z,600)); }
+  }
+}
+async function _arqAbrir(ref){ const ja=_arqPerto.get(ref); if(ja) return ja; const url=await _arqBlobUrl(await _arqBlob(ref)); _arqLembrar(ref,url); return url; }
+async function _arqEnvio(campos,data){ // troca a imagem pelo endereço, sem mexer no objeto de quem chamou
+  const um=async d=>{ let n=d; for(const c of campos) if(typeof d?.[c]==='string'&&d[c].startsWith('data:')){ const ref=await _arqGuardar(d[c]); if(ref!==d[c]){ if(n===d) n={...d}; n[c]=ref; } } return n; };
+  if(!Array.isArray(data)) return um(data); const l=[]; for(const d of data) l.push(await um(d)); return l;
+}
+async function _arqVolta(campos,linhas,gravou){ // troca o endereço pela imagem, 4 por vez
+  const fila=[]; for(const l of linhas) for(const c of campos) if(typeof l?.[c]==='string'&&l[c].startsWith('arq:')){ if(!gravou) fila.push([l,c]); else if(_arqPerto.has(l[c])) l[c]=_arqPerto.get(l[c]); else delete l[c]; } // depois de gravar não baixa nada: ao abrir, busca
+  await Promise.all(Array.from({length:Math.min(4,fila.length)},async()=>{ while(fila.length){ const [l,c]=fila.shift(); l[c]=await _arqAbrir(l[c]); } }));
+}
+
 async function api(method,table,data=null,filter=''){
   _apiIniciarChamada(method);
-  const _t0=performance.now(); let _erro=true, _kb=0, _rows=null;
+  const _t0=performance.now(); let _erro=true, _kb=0, _rows=null; const _arq=_ARQ_CAMPOS[table];
   try{
+    if(_arq&&data&&(method==='POST'||method==='PATCH')) data=await _arqEnvio(_arq,data);
     const res=await fetch(`${SB_URL}/rest/v1/${table}${filter}`,{
       method,
       headers:{'apikey':SB_KEY,'Authorization':`Bearer ${SB_KEY}`,'Content-Type':'application/json','Prefer':'return=representation'},
@@ -6603,6 +6639,7 @@ async function api(method,table,data=null,filter=''){
     const text=await res.text();
     if(!res.ok) throw new Error(text);
     const out=text?JSON.parse(text):[];
+    if(_arq&&Array.isArray(out)) await _arqVolta(_arq,out,method!=='GET');
     _erro=false; _kb=text.length/1024; _rows=Array.isArray(out)?out.length:null;
     return out;
   } finally {
@@ -12896,7 +12933,7 @@ async function backupFotos(){
     await _bkpEmParalelo(pend,3,async([t,c,id,nome])=>{
       try{
         const v=(await _desGet(`${t}?select=${c}&id=eq.${encodeURIComponent(id)}`)).rows[0]?.[c]; if(!v) return;
-        const blob=/^data:/.test(v)?await (await fetch(v)).blob():new Blob([v],{type:'text/plain'});
+        const blob=/^arq:/.test(v)?await _arqBlob(v):/^data:/.test(v)?await (await fetch(v)).blob():new Blob([v],{type:'text/plain'});
         const ext=({'image/jpeg':'jpg','image/png':'png','image/webp':'webp','application/pdf':'pdf','text/plain':'txt'})[blob.type.split(';')[0]]||'bin';
         const fh=await dir.getFileHandle(nome+'.'+ext,{create:true}), w=await fh.createWritable(); await w.write(blob); await w.close();
         feitas++; if(feitas%25===0) showToast(`Copiando fotos: ${feitas} de ${pend.length}.`);
@@ -31174,7 +31211,7 @@ async function adicionarFotoItemCarregamento(input, carregamentoId, itemId){
   for(let i=0;i<files.length;i++){
     if(files.length>1) showToast('Enviando foto '+(i+1)+' de '+files.length+'…','ok',20000);
     try{
-      const dataUrl=await _comprimirFotoParaBase64(files[i], 1600, 0.85);
+      const dataUrl=await _comprimirFotoParaBase64(files[i], 1400, 0.8);
       const [foto]=await api('POST','carregamento_fotos',{
         carregamento_id: carregamentoId,
         item_id: itemId,
